@@ -616,7 +616,7 @@ describe("ProjectReclassificationEditor", () => {
     await flush();
 
     expect(screen.getByText(/Changes are unavailable here/)).toBeTruthy();
-    expect(screen.getByRole("note").textContent).toContain("Source Agents View");
+    expect(screen.getByRole("note").textContent).toContain("source Agent Session Control instance");
     const otherPath = "/srv/worktrees/example/repo/other-branch";
     await fireEvent.click(screen.getByRole("button", { name: otherPath }));
     await vi.advanceTimersByTimeAsync(300);

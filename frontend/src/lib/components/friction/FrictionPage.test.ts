@@ -687,8 +687,8 @@ describe("FrictionPage", () => {
       await render();
       expect(document.body.textContent).toContain(
         canEnable
-          ? "restarts AgentsView"
-          : "This AgentsView server can't turn on Friction Log from this page.",
+          ? "restarts Agent Session Control"
+          : "This Agent Session Control server can't turn on Friction Log from this page.",
       );
       if (!canEnable) {
         expect(document.body.textContent).not.toContain("config.toml");

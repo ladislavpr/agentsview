@@ -2227,10 +2227,10 @@ describe("App telemetry", () => {
     router.route = "activity";
     component = mount(App, { target: document.body });
     await flushEffects();
-    expect(document.title).toBe("Activity · AgentsView");
+    expect(document.title).toBe("Activity · Agent Session Control");
     router.navigate("usage");
     await flushEffects();
-    expect(document.title).toBe("Usage · AgentsView");
+    expect(document.title).toBe("Usage · Agent Session Control");
     router.navigateToSession("hostA~abc");
     await flushEffects();
     expect(document.title).toContain("Session (");
@@ -2248,7 +2248,7 @@ describe("App telemetry", () => {
       router.navigateToSession("hostA~abc");
       await flushEffects();
       expect(sessions.activeSession).toBeUndefined();
-      expect(document.title).toBe("Session (8e9ac634) · AgentsView");
+      expect(document.title).toBe("Session (8e9ac634) · Agent Session Control");
 
       sessions.sessions = [
         hydratedSession("hostA~abc", "codex", {
@@ -2258,13 +2258,13 @@ describe("App telemetry", () => {
       ];
       await flushEffects();
       expect(sessions.activeSession?.display_name).toBe("Private title");
-      expect(document.title).toBe("Session (8e9ac634) · AgentsView");
+      expect(document.title).toBe("Session (8e9ac634) · Agent Session Control");
 
       sessions.sessions = [];
       sessions.activeSessionNotFound = true;
       await flushEffects();
       expect(sessions.activeSessionNotFound).toBe(true);
-      expect(document.title).toBe("Session (8e9ac634) · AgentsView");
+      expect(document.title).toBe("Session (8e9ac634) · Agent Session Control");
     } finally {
       sessions.sessions = originalSessions;
       sessions.activeSessionNotFound = originalNotFound;

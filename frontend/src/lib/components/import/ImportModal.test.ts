@@ -87,7 +87,7 @@ it("shows setup instructions when disconnected", async () => {
   expect(syncButton().disabled).toBe(true);
   expect(
     screen.getByText(
-      "Open Chrome with the AgentsView extension enabled. If you ran setup after starting AgentsView, restart AgentsView.",
+      "Open Chrome with the Agent Session Control extension enabled. If you ran setup after starting Agent Session Control, restart Agent Session Control.",
     ),
   ).toBeTruthy();
   expect(screen.getByText("Terminal")).toBeTruthy();
@@ -118,7 +118,7 @@ it("syncs ChatGPT through Chrome above the ZIP upload and opens ChatGPT sign-in 
   );
   await waitFor(() => expect(screen.getByText("Signed out")).toBeTruthy());
   const signedOut =
-    "Sign in to chatgpt.com in the Chrome profile with the AgentsView extension. Enable the extension in only one Chrome profile. Sync uses the first profile that connects.";
+    "Sign in to chatgpt.com in the Chrome profile with the Agent Session Control extension. Enable the extension in only one Chrome profile. Sync uses the first profile that connects.";
   expect(screen.getByText(signedOut)).toBeTruthy();
   expect(screen.queryByText("Server auth text")).toBeNull();
   await fireEvent.click(screen.getByRole("button", { name: signedOut }));
@@ -344,13 +344,13 @@ it("offers browser sign-in after auth failure", async () => {
   await waitFor(() => expect(screen.getByText("Signed out")).toBeTruthy());
   expect(
     screen.getByText(
-      "Sign in to claude.ai in the Chrome profile with the AgentsView extension. Enable the extension in only one Chrome profile. Sync uses the first profile that connects.",
+      "Sign in to claude.ai in the Chrome profile with the Agent Session Control extension. Enable the extension in only one Chrome profile. Sync uses the first profile that connects.",
     ),
   ).toBeTruthy();
   expect(screen.queryByText("Server auth text")).toBeNull();
   await fireEvent.click(
     screen.getByRole("button", {
-      name: "Sign in to claude.ai in the Chrome profile with the AgentsView extension. Enable the extension in only one Chrome profile. Sync uses the first profile that connects.",
+      name: "Sign in to claude.ai in the Chrome profile with the Agent Session Control extension. Enable the extension in only one Chrome profile. Sync uses the first profile that connects.",
     }),
   );
   expect(open).toHaveBeenCalledExactlyOnceWith(
@@ -375,7 +375,7 @@ it.each(["browser_sync_auth_required", "chrome_host_update_required"])(
       chromeStatus.mockResolvedValue({ connected: false });
       await fireEvent.focus(window);
       await tick();
-      expect(screen.getByText("Restart AgentsView if you upgraded it.")).toBeTruthy();
+      expect(screen.getByText("Restart Agent Session Control if you upgraded it.")).toBeTruthy();
       expect(screen.getByText("agentsview source chrome setup")).toBeTruthy();
     }
     expect(syncButton().disabled).toBe(false);
@@ -562,7 +562,7 @@ it("localizes auth state from its code", async () => {
   await waitFor(() => expect(screen.getByText("Déconnecté")).toBeTruthy());
   expect(
     screen.getByText(
-      "Connectez-vous à claude.ai dans le profil Chrome avec l'extension AgentsView. Activez l'extension dans un seul profil Chrome. La synchronisation utilise le premier profil qui se connecte.",
+      "Connectez-vous à claude.ai dans le profil Chrome avec l'extension Agent Session Control. Activez l'extension dans un seul profil Chrome. La synchronisation utilise le premier profil qui se connecte.",
     ),
   ).toBeTruthy();
   expect(screen.queryByText("English auth message")).toBeNull();

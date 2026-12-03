@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "AgentsView Browser Sync",
+  "name": "Agent Session Control Browser Sync",
   "version": "0.1.0",
   "minimum_chrome_version": "105",
   "host_permissions": [

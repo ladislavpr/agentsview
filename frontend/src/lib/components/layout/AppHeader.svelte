@@ -45,6 +45,7 @@
   import TranscriptControls from "./TranscriptControls.svelte";
   import ImportModal from "../import/ImportModal.svelte";
   import { browserSync, browserSyncPlatforms } from "../../stores/browserSync.svelte.js";
+  import appIcon from "../../../assets/app-icon.png?inline";
 
   const isMac = navigator.platform.toUpperCase().includes("MAC");
   const modKey = isMac ? "⌘" : "Ctrl";
@@ -188,14 +189,8 @@
       onclick={() => router.navigate("sessions")}
       title={m.nav_home()}
     >
-      <svg class="header-logo" width="18" height="18" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="6" fill="var(--accent-blue, #3b82f6)"/>
-        <rect x="13" y="10" width="6" height="16" rx="2" fill="var(--bg-surface, #fff)"/>
-        <rect x="11" y="5" width="10" height="7" rx="2" fill="var(--bg-surface, #fff)"/>
-        <circle cx="18" cy="8.5" r="2" fill="var(--accent-blue, #3b82f6)"/>
-        <circle cx="18" cy="8.5" r="1" fill="#1d4ed8"/>
-      </svg>
-      <span class="header-title">AgentsView</span>
+      <img class="header-logo" src={appIcon} width="18" height="18" alt="" aria-hidden="true" />
+      <span class="header-title">Agent Session Control</span>
     </button>
 
     <span class="project-picker">

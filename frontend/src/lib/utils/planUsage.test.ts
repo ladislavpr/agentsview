@@ -92,7 +92,7 @@ describe("describePlanUsage", () => {
     [
       "a root that could not be checked",
       plan({ outcome_kind: "could_not_check", outcome_at: OUTCOME_AT }),
-      "AgentsView could not check plan usage",
+      "Agent Session Control could not check plan usage",
     ],
     [
       "an account without usage",
@@ -163,7 +163,7 @@ describe("describePlanUsage", () => {
     );
     expect(display?.headline).toBe(`Plan usage, as of ${formatTimestamp(AS_OF)}`);
     expect(display?.staleNote).toBe(
-      `Since then: AgentsView could not check plan usage (${formatTimestamp(OUTCOME_AT)}). ` +
+      `Since then: Agent Session Control could not check plan usage (${formatTimestamp(OUTCOME_AT)}). ` +
         "These figures may be out of date.",
     );
     expect(display?.hasFigures).toBe(true);

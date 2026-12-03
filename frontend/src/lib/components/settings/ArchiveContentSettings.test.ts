@@ -89,7 +89,7 @@ describe("ArchiveContentSettings", () => {
 
     await fireEvent.click(getByRole("radio", { name: "Drop" }));
     expect(await findByRole("button", { name: "Restart now" })).toBeTruthy();
-    expect(getByRole("status").textContent).toContain("after AgentsView restarts");
+    expect(getByRole("status").textContent).toContain("after Agent Session Control restarts");
 
     await fireEvent.click(getByRole("radio", { name: "Keep" }));
     await vi.waitFor(() => expect(queryByRole("status")).toBeNull());

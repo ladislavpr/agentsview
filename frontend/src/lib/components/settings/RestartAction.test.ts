@@ -33,7 +33,7 @@ describe("RestartAction", () => {
         recoverySteps === false,
       );
       expect(getByRole("status").textContent).toContain(
-        "Restart AgentsView the way you started it",
+        "Restart Agent Session Control the way you started it",
       );
     },
   );

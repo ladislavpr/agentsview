@@ -415,7 +415,7 @@ pub fn run() {
                         let window = main_window(app)?;
                         spawn_startup_error_render(
                             window,
-                            "AgentsView could not start",
+                            "Agent Session Control could not start",
                             "The local backend failed to launch.",
                             err.to_string().as_str(),
                         );
@@ -428,7 +428,7 @@ pub fn run() {
                     let window = main_window(app)?;
                     spawn_preflight_error_render(
                         window,
-                        "AgentsView needs an update",
+                        "Agent Session Control needs an update",
                         too_new_archive_status_message(message.as_str()).as_str(),
                         too_new_archive_footer_message(),
                     );
@@ -441,7 +441,7 @@ pub fn run() {
                     let window = main_window(app)?;
                     spawn_startup_error_render(
                         window,
-                        "AgentsView could not verify the archive",
+                        "Agent Session Control could not verify the archive",
                         "The database compatibility check failed, so the backend was not started.",
                         message.as_str(),
                     );
@@ -1832,7 +1832,7 @@ fn forward_sidecar_logs(
         if !timeout_state.load(Ordering::SeqCst) {
             let _ = timeout_window.eval(
                 "window.__setStatus(\
-                 'AgentsView backend is still starting. Large migrations or initial syncs can take several minutes.');",
+                 'Agent Session Control backend is still starting. Large migrations or initial syncs can take several minutes.');",
             );
         }
     });
@@ -1949,7 +1949,7 @@ fn forward_sidecar_logs(
                         spawn_launch_error_render(
                             window.clone(),
                             generation,
-                            "AgentsView backend failed",
+                            "Agent Session Control backend failed",
                             "The local backend exited before startup completed.",
                             startup_failure_detail(
                                 "The sidecar process ended before it reported a ready backend.",
@@ -1978,7 +1978,7 @@ fn forward_sidecar_logs(
                         spawn_launch_error_render(
                             window.clone(),
                             generation,
-                            "AgentsView backend failed",
+                            "Agent Session Control backend failed",
                             "The desktop wrapper received an error from the backend process.",
                             startup_failure_detail(
                                 redacted.as_str(),
@@ -2144,13 +2144,13 @@ fn preflight_error_script(title: &str, message: &str, footer: &str) -> String {
 }
 
 fn too_new_archive_status_message(_detail: &str) -> String {
-    "This session archive was updated by a newer version of AgentsView. \
+    "This session archive was updated by a newer version of Agent Session Control. \
      Update the app before opening it so your data is not read or synced by an older version."
         .to_string()
 }
 
 fn too_new_archive_footer_message() -> &'static str {
-    "AgentsView is checking for updates now. If no update appears, use Check for Updates from the AgentsView menu or install the latest release manually."
+    "Agent Session Control is checking for updates now. If no update appears, use Check for Updates from the Agent Session Control menu or install the latest release manually."
 }
 
 fn js_string_literal(value: &str) -> String {
@@ -2385,7 +2385,7 @@ fn redirect_when_ready(
         spawn_launch_error_render(
             window,
             generation,
-            "AgentsView interface did not respond",
+            "Agent Session Control interface did not respond",
             "The backend reported a port, but the desktop window could not connect to it.",
             format!("Backend URL: {backend_url}").as_str(),
         );
@@ -2454,7 +2454,7 @@ fn poll_background_status_after_launcher_exit(
                         spawn_launch_error_render(
                             window,
                             generation,
-                            "AgentsView backend is not responding",
+                            "Agent Session Control backend is not responding",
                             "A backend process is running, but it is not answering health checks.",
                             startup_failure_detail(
                                 "The daemon runtime record points to a live process, but repeated health checks did not get a usable response.",
@@ -2466,15 +2466,15 @@ fn poll_background_status_after_launcher_exit(
                     }
                     let _ = window.eval(
                         "window.__setStatus(\
-                         'AgentsView found a backend process, but health checks are not responding yet.');",
+                         'Agent Session Control found a backend process, but health checks are not responding yet.');",
                     );
                 }
                 BackendStatusProbe::NotRunning(status) => {
                     spawn_launch_error_render(
                         window,
                         generation,
-                        "AgentsView backend stopped",
-                        "The background launcher exited, and no AgentsView server is running.",
+                        "Agent Session Control backend stopped",
+                        "The background launcher exited, and no Agent Session Control server is running.",
                         startup_failure_detail(
                             "The background backend disappeared before it became ready.",
                             status.as_str(),
@@ -2487,8 +2487,8 @@ fn poll_background_status_after_launcher_exit(
                     spawn_launch_error_render(
                         window,
                         generation,
-                        "AgentsView backend is incompatible",
-                        "AgentsView found a running backend that this desktop app cannot use.",
+                        "Agent Session Control backend is incompatible",
+                        "Agent Session Control found a running backend that this desktop app cannot use.",
                         status.as_str(),
                     );
                     return;
@@ -2497,8 +2497,8 @@ fn poll_background_status_after_launcher_exit(
                     spawn_launch_error_render(
                         window,
                         generation,
-                        "AgentsView backend is read-only",
-                        "AgentsView Desktop needs a writable local backend to sync and migrate the archive.",
+                        "Agent Session Control backend is read-only",
+                        "Agent Session Control needs a writable local backend to sync and migrate the archive.",
                         startup_failure_detail(
                             "A read-only backend is running for this archive, but desktop startup requires a writable daemon.",
                             status.as_str(),
@@ -2511,7 +2511,7 @@ fn poll_background_status_after_launcher_exit(
                     spawn_launch_error_render(
                         window,
                         generation,
-                        "AgentsView backend status is unusable",
+                        "Agent Session Control backend status is unusable",
                         "The background launcher exited, but the backend did not report a usable writable server.",
                         startup_failure_detail(
                             "The status command returned output that is not a ready writable daemon or an active startup lock.",
@@ -2527,7 +2527,7 @@ fn poll_background_status_after_launcher_exit(
                         spawn_launch_error_render(
                             window,
                             generation,
-                            "AgentsView backend status is unavailable",
+                            "Agent Session Control backend status is unavailable",
                             "The background launcher exited, but the desktop app could not confirm backend status.",
                             startup_failure_detail(
                                 format!(
@@ -2552,7 +2552,7 @@ fn poll_background_status_after_launcher_exit(
                 long_startup_notice_shown = true;
                 let _ = window.eval(
                     "window.__setStatus(\
-                     'AgentsView is still preparing the local archive. Large migrations or full resyncs can take many minutes.');",
+                     'Agent Session Control is still preparing the local archive. Large migrations or full resyncs can take many minutes.');",
                 );
             }
             tokio::time::sleep(background_status_poll_interval(
@@ -2967,11 +2967,11 @@ fn spawn_webview_health_fallback(
                     handle
                         .dialog()
                         .message(format!(
-                            "AgentsView could not render its window, likely due to a \
+                            "Agent Session Control could not render its window, likely due to a \
                              graphics driver (EGL) issue. It has been opened in your \
                              web browser instead:\n\n{url}"
                         ))
-                        .title("AgentsView")
+                        .title("Agent Session Control")
                         .show(|_| {});
                 }
                 Err(err) => {
@@ -2980,12 +2980,12 @@ fn spawn_webview_health_fallback(
                     handle
                         .dialog()
                         .message(format!(
-                            "AgentsView could not render its window, likely due to a \
+                            "Agent Session Control could not render its window, likely due to a \
                              graphics driver (EGL) issue, and no web browser could be \
                              opened automatically. Open this URL in a browser to use \
-                             AgentsView:\n\n{url}"
+                             Agent Session Control:\n\n{url}"
                         ))
-                        .title("AgentsView")
+                        .title("Agent Session Control")
                         .show(|_| {});
                 }
             }
@@ -3106,14 +3106,15 @@ fn parse_writable_listening_port_from_status(buffer: &str) -> Option<u16> {
 }
 
 fn setup_menu(app: &mut App) -> Result<(), DynError> {
-    let about = MenuItemBuilder::with_id(ABOUT_MENU_ID, "About AgentsView").build(app)?;
+    let about =
+        MenuItemBuilder::with_id(ABOUT_MENU_ID, "About Agent Session Control").build(app)?;
     let open_logs_folder =
         MenuItemBuilder::with_id(OPEN_LOGS_FOLDER_MENU_ID, "Open Logs Folder").build(app)?;
     let check_updates =
         MenuItemBuilder::with_id(CHECK_UPDATES_MENU_ID, "Check for Updates...").build(app)?;
 
     #[cfg(target_os = "macos")]
-    let app_submenu = SubmenuBuilder::new(app, "AgentsView")
+    let app_submenu = SubmenuBuilder::new(app, "Agent Session Control")
         .item(&about)
         .separator()
         .item(&open_logs_folder)
@@ -3188,13 +3189,15 @@ fn setup_menu(app: &mut App) -> Result<(), DynError> {
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn setup_status_item(app: &mut App) -> Result<(), DynError> {
-    let show = MenuItemBuilder::with_id(SHOW_MAIN_WINDOW_MENU_ID, "Show AgentsView").build(app)?;
+    let show = MenuItemBuilder::with_id(SHOW_MAIN_WINDOW_MENU_ID, "Show Agent Session Control")
+        .build(app)?;
     let open_logs =
         MenuItemBuilder::with_id(OPEN_LOGS_FOLDER_MENU_ID, "Open Logs Folder").build(app)?;
     let check_updates =
         MenuItemBuilder::with_id(CHECK_UPDATES_MENU_ID, "Check for Updates...").build(app)?;
     let quit =
-        MenuItemBuilder::with_id(QUIT_FROM_STATUS_ITEM_MENU_ID, "Quit AgentsView").build(app)?;
+        MenuItemBuilder::with_id(QUIT_FROM_STATUS_ITEM_MENU_ID, "Quit Agent Session Control")
+            .build(app)?;
     #[cfg(target_os = "macos")]
     let hide_from_dock = CheckMenuItemBuilder::with_id(
         DOCK_MODE_MENU_ID,
@@ -3225,7 +3228,7 @@ fn setup_status_item(app: &mut App) -> Result<(), DynError> {
     let menu = menu.item(&quit).build()?;
 
     let builder = TrayIconBuilder::with_id("agentsview")
-        .tooltip("AgentsView")
+        .tooltip("Agent Session Control")
         .menu(&menu);
 
     #[cfg(target_os = "macos")]
@@ -4768,6 +4771,45 @@ mod tests {
         BackendEndpoint::new(BackendHost::Ipv4, port)
     }
 
+    // This fork ships as "Agent Session Control". Upstream merges keep adding
+    // user-visible text that names the upstream product; catch it here. Only
+    // the About attribution may keep the upstream name.
+    #[test]
+    fn user_visible_desktop_text_uses_fork_product_name() {
+        const ALLOWED: &[&str] = &["Based on AgentsView by Kenn Software LLC"];
+        let lib = include_str!("lib.rs");
+        // Production code ends where this test module starts; test fixtures
+        // below it may name upstream paths.
+        let production = lib.split("#[cfg(test)]\nmod tests {").next().unwrap_or(lib);
+        let sources = [
+            ("desktop/src-tauri/src/lib.rs", production),
+            ("desktop/ui/index.html", include_str!("../../ui/index.html")),
+        ];
+
+        let mut offenders = Vec::new();
+        for (path, source) in sources {
+            for (index, line) in source.lines().enumerate() {
+                let trimmed = line.trim_start();
+                if trimmed.starts_with("//") || trimmed.starts_with("<!--") {
+                    continue;
+                }
+                let mut visible = line.to_string();
+                for allowed in ALLOWED {
+                    visible = visible.replace(allowed, "");
+                }
+                if visible.contains("AgentsView") {
+                    offenders.push(format!("{path}:{}: {}", index + 1, line.trim()));
+                }
+            }
+        }
+
+        assert!(
+            offenders.is_empty(),
+            "Upstream product name in user-visible desktop text. Use \"Agent Session Control\" instead:\n{}",
+            offenders.join("\n")
+        );
+    }
+
     #[test]
     fn sidecar_args_use_cobra_long_flags() {
         assert_eq!(
@@ -4934,7 +4976,7 @@ mod tests {
         );
         let footer = too_new_archive_footer_message();
 
-        assert!(message.contains("updated by a newer version of AgentsView"));
+        assert!(message.contains("updated by a newer version of Agent Session Control"));
         assert!(!message.contains("database data version"));
         assert!(!message.contains("bundled backend"));
         assert!(footer.contains("checking for updates now"));
@@ -5951,14 +5993,16 @@ agentsview running at http://127.0.0.1:18082
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn macos_status_item_icon_is_a_key_only_template() {
+    fn macos_status_item_icon_is_a_rings_only_template() {
         let icon = macos_status_item_icon().expect("load macOS status item icon");
 
         assert_eq!((icon.width(), icon.height()), (32, 32));
         assert_eq!(image_alpha_at(&icon, 3, 3), 0, "tile stays transparent");
-        assert!(image_alpha_at(&icon, 8, 8) > 200, "key head is opaque");
-        assert_eq!(image_alpha_at(&icon, 20, 9), 0, "keyhole is transparent");
-        assert!(image_alpha_at(&icon, 16, 24) > 200, "key stem is opaque");
+        assert!(image_alpha_at(&icon, 16, 2) > 200, "outer ring is opaque");
+        assert_eq!(image_alpha_at(&icon, 16, 5), 0, "outer gap is transparent");
+        assert!(image_alpha_at(&icon, 16, 8) > 200, "inner ring is opaque");
+        assert_eq!(image_alpha_at(&icon, 16, 11), 0, "inner gap is transparent");
+        assert!(image_alpha_at(&icon, 16, 16) > 200, "center dot is opaque");
     }
 
     #[cfg(target_os = "macos")]

@@ -3,6 +3,7 @@
   import { m } from "../../i18n/index.js";
   import { sync } from "../../stores/sync.svelte.js";
   import { ui } from "../../stores/ui.svelte.js";
+  import appIcon from "../../../assets/app-icon.png?inline";
 
   const buildDate = $derived.by(() => {
     const raw = sync.serverVersion?.build_date;
@@ -21,27 +22,17 @@
 </script>
 
 <Modal
-  ariaLabel="AgentsView"
+  ariaLabel="Agent Session Control"
   closeLabel={m.about_close()}
   width="320px"
   onclose={() => (ui.activeModal = null)}
 >
   <div class="about-header">
-    <svg class="about-logo" width="40" height="40" viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="6" fill="var(--accent-blue, #3b82f6)"/>
-      <rect x="13" y="10" width="6" height="16" rx="2" fill="var(--bg-surface, #fff)"/>
-      <rect x="11" y="5" width="10" height="7" rx="2" fill="var(--bg-surface, #fff)"/>
-      <circle cx="18" cy="8.5" r="2" fill="var(--accent-blue, #3b82f6)"/>
-      <circle cx="18" cy="8.5" r="1" fill="#1d4ed8"/>
-    </svg>
-    <div class="about-name">AgentsView</div>
+    <img class="about-logo" src={appIcon} width="40" height="40" alt="" aria-hidden="true" />
+    <div class="about-name">Agent Session Control</div>
   </div>
 
   <div class="about-body">
-    <div class="about-row">
-      <span class="about-label">{m.about_author()}</span>
-      <span class="about-value">Kenn Software LLC</span>
-    </div>
     {#if sync.serverVersion}
       <div class="about-row">
         <span class="about-label">{m.about_version()}</span>
@@ -65,7 +56,8 @@
   </div>
 
   <div class="about-footer">
-    {m.about_footer()}
+    <div>{m.about_footer()}</div>
+    <div class="about-attribution">{m.about_attribution()}</div>
   </div>
 </Modal>
 
@@ -112,6 +104,10 @@
   .about-value.mono {
     font-family: var(--font-mono);
     font-size: 11px;
+  }
+
+  .about-attribution {
+    margin-top: 4px;
   }
 
   .about-footer {

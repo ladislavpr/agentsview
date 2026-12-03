@@ -9,6 +9,6 @@ it("tells people to update through their install source without a command", () =
   render(UpdateModal);
 
   const text = document.body.textContent;
-  expect(text).toContain("Update AgentsView the way you installed it.");
+  expect(text).toContain("Update Agent Session Control the way you installed it.");
   expect(text).not.toContain("agentsview update");
 });
