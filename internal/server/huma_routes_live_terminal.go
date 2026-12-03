@@ -54,11 +54,18 @@ type liveKeyInput struct {
 }
 
 func (s *Server) humaLiveFocus(ctx context.Context, in *liveSessionInput) (*noContentOutput, error) {
-	return s.liveTerminalAction(ctx, "focus", func() error { return s.liveTerminal.Focus(ctx, in.ID) })
+	return s.liveTerminalAction(ctx, "focus", func() error {
+		// The server opens no built-in terminals yet, so none is named.
+		_, err := s.liveTerminal.Focus(ctx, in.ID)
+		return err
+	})
 }
 
 func (s *Server) humaLiveRaise(ctx context.Context, in *liveSessionInput) (*noContentOutput, error) {
-	return s.liveTerminalAction(ctx, "raise", func() error { return s.liveTerminal.Raise(ctx, in.ID) })
+	return s.liveTerminalAction(ctx, "raise", func() error {
+		_, err := s.liveTerminal.Raise(ctx, in.ID)
+		return err
+	})
 }
 
 func (s *Server) humaLiveText(ctx context.Context, in *liveTextInput) (*noContentOutput, error) {

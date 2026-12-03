@@ -302,3 +302,41 @@ func sessionByPID(t *testing.T, snap Snapshot, pid int) Session {
 	require.FailNowf(t, "session missing", "pid %d", pid)
 	return Session{}
 }
+
+// fakeBuiltin maps ttys to built-in terminal IDs.
+type fakeBuiltin map[string]string
+
+func (f fakeBuiltin) TerminalByTTY(tty string) (string, bool) {
+	id, ok := f[tty]
+	return id, ok
+}
+
+func TestScannerNamesBuiltinTerminals(t *testing.T) {
+	dir := claudeFixture(t)
+	now := scanNow
+	cmds := &fakeCommands{t: t, fail: map[string]bool{}}
+	scanner := NewScanner(ScannerConfig{
+		ClaudeDir: dir,
+		Run:       cmds.run,
+		Now:       func() time.Time { return now },
+		// gamma's own tty, and the tmux client tty beta's pane shows in.
+		Builtin: fakeBuiltin{"/dev/ttys004": "t-gamma", "/dev/ttys003": "t-beta"},
+	})
+
+	snap, err := scanner.Scan(t.Context())
+	require.NoError(t, err)
+	byID := map[string]Session{}
+	for _, s := range snap.Sessions {
+		byID[s.ID] = s
+	}
+	builtin := func(id, tty string) Terminal {
+		return Terminal{App: TerminalAppBuiltin, AppName: "Built-in terminal", ID: id, TTY: tty}
+	}
+
+	assert.Equal(t, Terminal{App: "iterm", AppName: "iTerm2", TTY: "/dev/ttys001"}, byID[alphaID].Terminal)
+	beta := builtin("t-beta", "/dev/ttys003")
+	beta.Tmux = &TmuxPane{Session: "work", Window: 1, Pane: 0}
+	assert.Equal(t, beta, byID[betaID].Terminal)
+	assert.Equal(t, builtin("t-gamma", "/dev/ttys004"), byID[gammaID].Terminal)
+	assert.False(t, byID[gammaID].Orphaned, "the app shows it")
+}

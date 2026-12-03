@@ -39,6 +39,17 @@ type ScannerConfig struct {
 	StaleAfter time.Duration
 	// Now returns the current time; time.Now when nil.
 	Now func() time.Time
+	// Builtin, when set, names the built-in terminal a tty belongs to: a
+	// session shown there gets terminal app TerminalAppBuiltin.
+	Builtin BuiltinTerminals
+}
+
+// BuiltinTerminals finds the server's built-in terminals by tty;
+// *pty.Host is one.
+type BuiltinTerminals interface {
+	// TerminalByTTY returns the ID of the running built-in terminal on
+	// tty.
+	TerminalByTTY(tty string) (string, bool)
 }
 
 // Scanner takes snapshots of the running Claude Code sessions. It keeps
@@ -270,7 +281,23 @@ func (s *Scanner) buildSession(
 	session.Stale = isStale(mtime, s.cfg.StaleAfter, now)
 	recent := !mtime.IsZero() && now.Sub(mtime) < recentActivity
 	session.Orphaned = s.placements[pid].orphaned && !recent
+	s.markBuiltin(&session.Terminal, &session.Orphaned)
 	return session
+}
+
+// markBuiltin names the built-in terminal whose pty is the session's tab.
+// It runs on every scan, unlike placement: the check costs no command, and
+// the process tree would name whatever terminal started the server.
+func (s *Scanner) markBuiltin(t *Terminal, orphaned *bool) {
+	if s.cfg.Builtin == nil {
+		return
+	}
+	id, ok := s.cfg.Builtin.TerminalByTTY(t.TTY)
+	if !ok {
+		return
+	}
+	t.App, t.AppName, t.ID, t.HostApp = TerminalAppBuiltin, "Built-in terminal", id, ""
+	*orphaned = false
 }
 
 // transcript returns the facts of one transcript, reading it only when its

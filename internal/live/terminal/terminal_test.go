@@ -43,7 +43,7 @@ func TestOperationsRefuse(t *testing.T) {
 		{
 			name:    "unknown id",
 			session: iterm,
-			op:      func(c *Controller) error { return c.Focus(t.Context(), "other") },
+			op:      func(c *Controller) error { return errOf(c.Focus(t.Context(), "other")) },
 			want:    ErrNotFound,
 		},
 		{
@@ -77,20 +77,20 @@ func TestOperationsRefuse(t *testing.T) {
 		{
 			name:    "focus in a detached tmux session",
 			session: detached,
-			op:      func(c *Controller) error { return c.Focus(t.Context(), "s1") },
+			op:      func(c *Controller) error { return errOf(c.Focus(t.Context(), "s1")) },
 			want:    ErrNoTerminal,
 		},
 		{
 			name:    "raise in an unknown terminal",
 			session: unknown,
-			op:      func(c *Controller) error { return c.Raise(t.Context(), "s1") },
+			op:      func(c *Controller) error { return errOf(c.Raise(t.Context(), "s1")) },
 			want:    ErrNoTerminal,
 		},
 		{
 			name:     "AppleScript terminal off macOS",
 			session:  iterm,
 			notMacOS: true,
-			op:       func(c *Controller) error { return c.Focus(t.Context(), "s1") },
+			op:       func(c *Controller) error { return errOf(c.Focus(t.Context(), "s1")) },
 			want:     ErrUnsupported,
 		},
 		{
@@ -163,7 +163,7 @@ func TestTmuxSendKey(t *testing.T) {
 func TestFocusInTmuxSelectsThePaneThenTheClientsTab(t *testing.T) {
 	c, runner, _ := newTestController(t, standardResponses(""), session("s1", "iterm", "iTerm2", true))
 
-	require.NoError(t, c.Focus(t.Context(), "s1"))
+	require.NoError(t, errOf(c.Focus(t.Context(), "s1")))
 
 	lines := runner.lines()
 	require.Len(t, lines, 6)
@@ -176,7 +176,7 @@ func TestFocusBringsTheHostAppForward(t *testing.T) {
 	s.Terminal.HostApp = "/Applications/Some Editor.app"
 	c, runner, _ := newTestController(t, standardResponses(""), s)
 
-	require.NoError(t, c.Focus(t.Context(), "s1"))
+	require.NoError(t, errOf(c.Focus(t.Context(), "s1")))
 
 	// Without a folder, which could open a new window.
 	assert.Equal(t, []cmd{
@@ -228,7 +228,7 @@ func TestRaise(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c, runner, _ := newTestController(t, standardResponses(tt.printed), tt.session)
-			require.NoError(t, c.Raise(t.Context(), "s1"))
+			require.NoError(t, errOf(c.Raise(t.Context(), "s1")))
 			assert.Equal(t, tt.want, runner.lines())
 		})
 	}
@@ -277,11 +277,11 @@ func TestRaiseOvertakenByAFocusIsDropped(t *testing.T) {
 		var wg sync.WaitGroup
 		// A focus holds the queue; a raise asked for behind it, then
 		// another focus asked for after the raise.
-		wg.Go(func() { assert.NoError(t, c.Focus(t.Context(), "a")) })
+		wg.Go(func() { assert.NoError(t, errOf(c.Focus(t.Context(), "a"))) })
 		synctest.Wait()
-		wg.Go(func() { assert.NoError(t, c.Raise(t.Context(), "b")) })
+		wg.Go(func() { assert.NoError(t, errOf(c.Raise(t.Context(), "b"))) })
 		synctest.Wait()
-		wg.Go(func() { assert.NoError(t, c.Focus(t.Context(), "a")) })
+		wg.Go(func() { assert.NoError(t, errOf(c.Focus(t.Context(), "a"))) })
 		synctest.Wait()
 		close(runner.release)
 		wg.Wait()
@@ -294,9 +294,9 @@ func TestFocusWaitsForARunningRaise(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c, runner := newBlockingController(t)
 		var wg sync.WaitGroup
-		wg.Go(func() { assert.NoError(t, c.Raise(t.Context(), "b")) })
+		wg.Go(func() { assert.NoError(t, errOf(c.Raise(t.Context(), "b"))) })
 		synctest.Wait()
-		wg.Go(func() { assert.NoError(t, c.Focus(t.Context(), "a")) })
+		wg.Go(func() { assert.NoError(t, errOf(c.Focus(t.Context(), "a"))) })
 		synctest.Wait()
 		assert.Equal(t, []string{"raise"}, kinds(runner.scripts()), "the focus waits")
 
@@ -310,7 +310,7 @@ func TestQueuedOperationGivesUpWithItsContext(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c, runner := newBlockingController(t)
 		var wg sync.WaitGroup
-		wg.Go(func() { assert.NoError(t, c.Focus(t.Context(), "a")) })
+		wg.Go(func() { assert.NoError(t, errOf(c.Focus(t.Context(), "a"))) })
 		synctest.Wait()
 
 		ctx, cancel := context.WithCancel(t.Context())

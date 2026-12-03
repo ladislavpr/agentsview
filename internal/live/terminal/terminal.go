@@ -66,6 +66,26 @@ type Config struct {
 	// Run runs commands (ps, tmux, osascript, open, kitten, wezterm). It
 	// runs the real executables when nil.
 	Run live.Runner
+	// Builtin is the server's built-in terminals; sessions in one are
+	// refused with ErrNoTerminal when nil.
+	Builtin Builtin
+}
+
+// Builtin is the server's built-in terminals; *pty.Host is one.
+type Builtin interface {
+	// TerminalByTTY returns the ID of the running built-in terminal on
+	// tty.
+	TerminalByTTY(tty string) (string, bool)
+	// Write types data into a running terminal.
+	Write(ctx context.Context, id string, data []byte) error
+}
+
+// Focused tells what Focus or Raise did.
+type Focused struct {
+	// BuiltinTerminal is the ID of the built-in terminal that shows the
+	// session, for the app to show it in its own window; no OS window was
+	// touched. Empty when the session's terminal app came forward.
+	BuiltinTerminal string
 }
 
 // Controller acts on live sessions' terminals. Its operations run one at a
@@ -76,6 +96,7 @@ type Config struct {
 type Controller struct {
 	sessions Sessions
 	run      live.Runner
+	builtin  Builtin
 
 	// queue holds one token while an operation runs; waiters queue on it
 	// in order.
@@ -102,6 +123,7 @@ func New(cfg Config) *Controller {
 	return &Controller{
 		sessions:        cfg.Sessions,
 		run:             run,
+		builtin:         cfg.Builtin,
 		queue:           make(chan struct{}, 1),
 		macOS:           isMacOS,
 		tmuxBin:         defaultTmuxBin(),
@@ -116,12 +138,18 @@ func New(cfg Config) *Controller {
 // Focus brings the session's terminal window and tab to the front and
 // activates the terminal app; in tmux it also selects the session's pane.
 // A session outside any terminal but inside an app (an editor's Claude Code
-// extension) brings that app forward.
-func (c *Controller) Focus(ctx context.Context, id string) error {
+// extension) brings that app forward. A session in a built-in terminal is
+// for the app to show: Focus returns its terminal's ID.
+func (c *Controller) Focus(ctx context.Context, id string) (Focused, error) {
 	c.focusRequests.Add(1)
-	return c.oneAtATime(ctx, func() error {
+	var focused Focused
+	err := c.oneAtATime(ctx, func() error {
 		s, err := c.lookup(ctx, id)
 		if err != nil {
+			return err
+		}
+		if s.Terminal.App == live.TerminalAppBuiltin {
+			focused.BuiltinTerminal, err = c.showBuiltin(ctx, s)
 			return err
 		}
 		a, err := c.adapterFor(s.Terminal.App)
@@ -144,21 +172,28 @@ func (c *Controller) Focus(ctx context.Context, id string) error {
 		}
 		return a.focus(ctx, c, t.tab())
 	})
+	return focused, err
 }
 
 // Raise brings the session's window to the front without activating its
 // terminal app, so the keyboard stays where it is. It does nothing when the
 // terminal cannot do that (only iTerm2 can), when the window is minimized
 // or hidden, or when a focus was asked for since. In tmux the session's
-// pane is selected only once its window was raised.
-func (c *Controller) Raise(ctx context.Context, id string) error {
+// pane is selected only once its window was raised. For a session in a
+// built-in terminal it returns the terminal's ID, as Focus does.
+func (c *Controller) Raise(ctx context.Context, id string) (Focused, error) {
 	focusesBefore := c.focusRequests.Load()
-	return c.oneAtATime(ctx, func() error {
+	var focused Focused
+	err := c.oneAtATime(ctx, func() error {
 		if c.focusRequests.Load() != focusesBefore {
 			return nil
 		}
 		s, err := c.lookup(ctx, id)
 		if err != nil {
+			return err
+		}
+		if s.Terminal.App == live.TerminalAppBuiltin {
+			focused.BuiltinTerminal, err = c.showBuiltin(ctx, s)
 			return err
 		}
 		a, err := c.adapterFor(s.Terminal.App)
@@ -179,6 +214,36 @@ func (c *Controller) Raise(ctx context.Context, id string) error {
 		}
 		return c.selectTmuxPane(ctx, t)
 	})
+	return focused, err
+}
+
+// showBuiltin checks that the session's built-in terminal still shows it
+// and returns the terminal's ID; in tmux it selects the session's pane.
+func (c *Controller) showBuiltin(ctx context.Context, s live.Session) (string, error) {
+	t, err := c.place(ctx, s)
+	if err != nil {
+		return "", err
+	}
+	id, err := c.builtinTerminal(t.tab())
+	if err != nil {
+		return "", err
+	}
+	if err := c.selectTmuxPane(ctx, t); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// builtinTerminal returns the built-in terminal whose pty is t's tty.
+func (c *Controller) builtinTerminal(t target) (string, error) {
+	if c.builtin == nil {
+		return "", ErrNoTerminal
+	}
+	id, ok := c.builtin.TerminalByTTY(t.tty)
+	if !ok {
+		return "", ErrNoTerminal
+	}
+	return id, nil
 }
 
 // SendText types text into the session and presses Enter. A trailing

@@ -35,6 +35,7 @@ var adapters = map[string]struct {
 	"alacritty":    {genericAdapter{}, true},
 	"kitty":        {kittyAdapter{}, false},
 	"wezterm":      {weztermAdapter{}, false},
+	"builtin":      {builtinAdapter{}, false},
 }
 
 // adapterFor returns the adapter for a terminal app ID: ErrNoTerminal for

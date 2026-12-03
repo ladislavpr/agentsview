@@ -154,3 +154,6 @@ func newTestController(
 	}
 	return c, runner, &pauses
 }
+
+// errOf drops what Focus or Raise did, for tests that check only the error.
+func errOf(_ Focused, err error) error { return err }

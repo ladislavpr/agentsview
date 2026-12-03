@@ -61,10 +61,15 @@ type ToolUse struct {
 	Warnings    []string `json:"warnings" doc:"Risky patterns in a Bash command"`
 }
 
+// TerminalAppBuiltin is the terminal app ID of the server's own built-in
+// terminals (internal/live/pty).
+const TerminalAppBuiltin = "builtin"
+
 // Terminal tells where a session shows.
 type Terminal struct {
-	App     string    `json:"app" doc:"Terminal app ID: iterm, terminal-app, ghostty, kitty, wezterm, alacritty, warp, cmux or unknown"`
+	App     string    `json:"app" doc:"Terminal app ID: builtin, iterm, terminal-app, ghostty, kitty, wezterm, alacritty, warp, cmux or unknown"`
 	AppName string    `json:"app_name" doc:"Display name of the terminal app"`
+	ID      string    `json:"id,omitempty" doc:"Built-in terminal ID, when app is builtin"`
 	TTY     string    `json:"tty,omitempty" doc:"TTY of the terminal tab (the tmux client's in tmux)"`
 	Tmux    *TmuxPane `json:"tmux,omitempty"`
 	HostApp string    `json:"host_app,omitempty" doc:"App bundle a session outside any known terminal runs in, such as an editor"`

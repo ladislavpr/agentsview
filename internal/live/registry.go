@@ -120,10 +120,17 @@ func sessionPIDs(pids []int, reg *registry) []int {
 }
 
 // projectDir is the folder under projectsDir holding a working directory's
-// transcripts. Claude Code replaces every UTF-16 code unit except ASCII
-// letters and digits with "-", so dots, underscores and spaces map the same
-// way and a character outside the Basic Multilingual Plane becomes two.
+// transcripts.
 func projectDir(projectsDir, cwd string) string {
+	return filepath.Join(projectsDir, ProjectDirName(cwd))
+}
+
+// ProjectDirName is the name of the folder under Claude Code's projects
+// directory that holds a working directory's transcripts. Claude Code
+// replaces every UTF-16 code unit except ASCII letters and digits with "-",
+// so dots, underscores and spaces map the same way and a character outside
+// the Basic Multilingual Plane becomes two.
+func ProjectDirName(cwd string) string {
 	var b strings.Builder
 	for _, r := range cwd {
 		switch {
@@ -135,7 +142,7 @@ func projectDir(projectsDir, cwd string) string {
 			b.WriteByte('-')
 		}
 	}
-	return filepath.Join(projectsDir, b.String())
+	return b.String()
 }
 
 // projectName is the last segment of a working directory, or the directory

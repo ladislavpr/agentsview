@@ -23,7 +23,7 @@ func (s *Server) registerLiveRoutes() {
 		if lifetime == nil {
 			lifetime = context.Background()
 		}
-		s.live = live.NewMonitor(lifetime, live.NewDefaultSource(liveClaudeDir(s.cfg)))
+		s.live = live.NewMonitor(lifetime, live.NewDefaultSource(liveClaudeDir(s.cfg), nil))
 	}
 	group := huma.NewGroup(s.api, "/api/v1/live")
 	configureRouteGroup(group, "Live")

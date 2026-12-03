@@ -80,7 +80,7 @@ func TestITerm(t *testing.T) {
 
 	t.Run("focus selects the session by tty and activates iTerm", func(t *testing.T) {
 		c, runner, _ := newTestController(t, standardResponses(""), iterm)
-		require.NoError(t, c.Focus(t.Context(), "s1"))
+		require.NoError(t, errOf(c.Focus(t.Context(), "s1")))
 		require.Len(t, runner.scripts(), 1)
 		script := runner.scripts()[0]
 		assert.Contains(t, script, "tell application \"iTerm\"\n  activate\n")
@@ -91,7 +91,7 @@ func TestITerm(t *testing.T) {
 
 	t.Run("raise never launches or activates iTerm", func(t *testing.T) {
 		c, runner, _ := newTestController(t, standardResponses("false"), iterm)
-		require.NoError(t, c.Raise(t.Context(), "s1"))
+		require.NoError(t, errOf(c.Raise(t.Context(), "s1")))
 		require.Len(t, runner.scripts(), 1)
 		script := runner.scripts()[0]
 		assert.Regexp(t, `^if application id "com.googlecode.iterm2" is not running then return false\n`, script)
@@ -162,7 +162,7 @@ func TestGenericTerminals(t *testing.T) {
 		t.Run(app.id, func(t *testing.T) {
 			c, runner, _ := newTestController(t, standardResponses(""), session("s1", app.id, app.name, false))
 
-			require.NoError(t, c.Focus(t.Context(), "s1"))
+			require.NoError(t, errOf(c.Focus(t.Context(), "s1")))
 			require.NoError(t, c.SendKey(t.Context(), "s1", "return"))
 
 			cmds := runner.commands()
@@ -225,13 +225,13 @@ func TestKitty(t *testing.T) {
 	}{
 		{
 			name: "focus finds the window by the claude pid",
-			op:   func(c *Controller) error { return c.Focus(t.Context(), "s1") },
+			op:   func(c *Controller) error { return errOf(c.Focus(t.Context(), "s1")) },
 			want: []string{"ps -o tty= -o comm= -p 4242", kitten("ls"), kitten("focus-window", "--match", "id:7"), "open -a kitty"},
 		},
 		{
 			name: "focus in tmux finds the window by the tmux client pid",
 			tmux: true,
-			op:   func(c *Controller) error { return c.Focus(t.Context(), "s1") },
+			op:   func(c *Controller) error { return errOf(c.Focus(t.Context(), "s1")) },
 			want: []string{
 				"ps -o tty= -o comm= -p 4242",
 				"tmux list-panes -a -F #{pane_tty}\t#{pane_id}\t#{session_name}\t#{window_index}",
@@ -246,7 +246,7 @@ func TestKitty(t *testing.T) {
 		{
 			name:     "focus still brings kitty forward without remote control",
 			kittyErr: errors.New("remote control is disabled"),
-			op:       func(c *Controller) error { return c.Focus(t.Context(), "s1") },
+			op:       func(c *Controller) error { return errOf(c.Focus(t.Context(), "s1")) },
 			want:     []string{"ps -o tty= -o comm= -p 4242", kitten("ls"), "open -a kitty"},
 		},
 		{
@@ -311,7 +311,7 @@ func TestWezTerm(t *testing.T) {
 	}
 
 	c, runner, _ := newTestController(t, respond, session("s1", "wezterm", "WezTerm", false))
-	require.NoError(t, c.Focus(t.Context(), "s1"))
+	require.NoError(t, errOf(c.Focus(t.Context(), "s1")))
 	require.NoError(t, c.SendText(t.Context(), "s1", "-v please"))
 	require.NoError(t, c.SendKey(t.Context(), "s1", "up"))
 	require.NoError(t, c.SendKey(t.Context(), "s1", "n"))
@@ -340,7 +340,7 @@ func TestCmux(t *testing.T) {
 
 	c, runner, _ := newTestController(t, standardResponses(""), session("s1", "cmux", "Cmux", false))
 	c.cmuxSessionFile = func() string { return file }
-	require.NoError(t, c.Focus(t.Context(), "s1"))
+	require.NoError(t, errOf(c.Focus(t.Context(), "s1")))
 	require.NoError(t, c.SendText(t.Context(), "s1", `ok "go"`))
 
 	scripts := runner.scripts()
