@@ -29,8 +29,8 @@
     "active": true,
     "targets": "all",
     "copyright": "Copyright 2026 Kenn Software LLC",
-    "shortDescription": "Local viewer for AI agent sessions",
-    "longDescription": "AgentsView is a local web viewer for AI agent coding sessions.",
+    "shortDescription": "Live control and archive for AI agent sessions",
+    "longDescription": "Agent Session Control shows and controls running AI agent coding sessions and keeps a searchable local archive of them. Based on AgentsView by Kenn Software LLC (MIT License).",
     "createUpdaterArtifacts": "v1Compatible",
     "externalBin": [
       "binaries/agentsview"
