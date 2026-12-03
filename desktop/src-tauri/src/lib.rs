@@ -108,6 +108,9 @@ const DESKTOP_LOG_FILE_NAME: &str = "agentsview-desktop.log";
 const DESKTOP_LOG_QUEUE_CAPACITY: usize = 64;
 const STARTUP_OUTPUT_MAX_CHARS: usize = 12_000;
 const DEEP_LINK_SCHEME: &str = "agentsview";
+// The app's folder under the home directory: its desktop.env, and its archive
+// (AGENTSVIEW_DATA_DIR) unless the environment names another.
+const APP_DIR_NAME: &str = ".agent-session-control";
 const DEEP_LINK_SESSIONS_HOST: &str = "sessions";
 const ABOUT_MENU_ID: &str = "about";
 const CHECK_UPDATES_MENU_ID: &str = "check_updates";
@@ -1137,7 +1140,7 @@ fn sidecar_env() -> Vec<(OsString, OsString)> {
         should_probe_login_shell(skip_login_shell.as_ref(), cfg!(target_os = "windows"));
     let is_windows = cfg!(target_os = "windows");
 
-    build_sidecar_env(
+    let mut env = build_sidecar_env(
         std::env::vars_os().collect(),
         if should_probe {
             cached_login_shell_env()
@@ -1148,7 +1151,23 @@ fn sidecar_env() -> Vec<(OsString, OsString)> {
         std::env::var_os("AGENTSVIEW_DESKTOP_PATH"),
         is_windows,
         is_windows,
-    )
+    );
+    if let Some(home) = resolve_home_dir() {
+        default_data_dir(&mut env, &home, is_windows);
+    }
+    env
+}
+
+// default_data_dir points the backend at the app's own archive
+// (~/.agent-session-control/agentsview) unless the environment names one, so
+// the app never opens the archive of a stock AgentsView install.
+fn default_data_dir(env: &mut Vec<(OsString, OsString)>, home: &Path, case_insensitive_keys: bool) {
+    let key = normalize_env_key(std::ffi::OsStr::new("AGENTSVIEW_DATA_DIR"), case_insensitive_keys);
+    if env.iter().any(|(k, v)| *k == key && !v.is_empty()) {
+        return;
+    }
+    env.retain(|(k, _)| *k != key);
+    env.push((key, home.join(APP_DIR_NAME).join("agentsview").into_os_string()));
 }
 
 // The login shell is a snapshot of the user's launch environment. Cache both
@@ -1183,14 +1202,14 @@ fn default_login_shell() -> String {
     "/bin/sh".to_string()
 }
 
-// read_desktop_env_file parses ~/.agentsview/desktop.env as
+// read_desktop_env_file parses ~/.agent-session-control/desktop.env as
 // KEY=VALUE lines. This provides a manual override path before
 // desktop settings UI exists.
 fn read_desktop_env_file() -> Vec<(OsString, OsString)> {
     let Some(home) = resolve_home_dir() else {
         return Vec::new();
     };
-    let path = home.join(".agentsview").join("desktop.env");
+    let path = home.join(APP_DIR_NAME).join("desktop.env");
     let Ok(content) = fs::read_to_string(path) else {
         return Vec::new();
     };
@@ -6747,6 +6766,35 @@ agentsview running at http://127.0.0.1:18082
             ),
         );
         assert_eq!(count, b"x");
+    }
+
+    #[test]
+    fn default_data_dir_uses_the_app_folder_unless_one_is_named() {
+        let home = Path::new("/home/u");
+        let data_dir = |env: &[(OsString, OsString)]| {
+            env.iter()
+                .filter(|(k, _)| k == "AGENTSVIEW_DATA_DIR")
+                .map(|(_, v)| v.clone())
+                .collect::<Vec<_>>()
+        };
+
+        let mut unset = vec![(OsString::from("HOME"), OsString::from("/home/u"))];
+        default_data_dir(&mut unset, home, false);
+        assert_eq!(
+            data_dir(&unset),
+            vec![OsString::from("/home/u/.agent-session-control/agentsview")]
+        );
+
+        let mut named = vec![(OsString::from("AGENTSVIEW_DATA_DIR"), OsString::from("/data/x"))];
+        default_data_dir(&mut named, home, false);
+        assert_eq!(data_dir(&named), vec![OsString::from("/data/x")]);
+
+        let mut empty = vec![(OsString::from("AGENTSVIEW_DATA_DIR"), OsString::new())];
+        default_data_dir(&mut empty, home, false);
+        assert_eq!(
+            data_dir(&empty),
+            vec![OsString::from("/home/u/.agent-session-control/agentsview")]
+        );
     }
 
     #[test]
