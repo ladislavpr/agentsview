@@ -228,7 +228,7 @@ func (s *Server) authMiddlewareRequired(next http.Handler, force bool) http.Hand
 // browser EventSource cannot set headers.
 func isSSEPath(path string) bool {
 	return strings.HasSuffix(path, "/watch") || path == "/api/v1/events" ||
-		path == "/api/v1/changes/stream"
+		path == "/api/v1/changes/stream" || path == "/api/v1/live/events"
 }
 
 func isRemoteSyncPath(path string) bool {

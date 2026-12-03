@@ -5948,6 +5948,168 @@ components:
         - state
         - project
       type: object
+    LivePreview:
+      additionalProperties: false
+      properties:
+        assistant_is_newer:
+          description: The assistant text came after the last user message
+          type: boolean
+        last_assistant_text:
+          type: string
+        last_tools:
+          description: Tool calls of the last assistant turn
+          items:
+            $ref: "#/components/schemas/LiveToolUse"
+          type: array
+        last_user_message:
+          type: string
+        message_count:
+          description: Messages in the transcript tail since the last /clear
+          format: int64
+          type: integer
+      required:
+        - assistant_is_newer
+        - last_tools
+        - message_count
+      type: object
+    LiveSession:
+      additionalProperties: false
+      properties:
+        branch:
+          description: Git branch recorded in the transcript
+          type: string
+        cwd:
+          description: Working directory of the claude process
+          type: string
+        id:
+          description: Claude Code session ID, or pid-<pid> when the session has none yet
+          type: string
+        last_activity:
+          description: Transcript modification time (RFC 3339)
+          type: string
+        orphaned:
+          description: "No terminal shows the session: a detached tmux session or a closed terminal"
+          type: boolean
+        pending_tool_use:
+          description: The last assistant turn requested a tool whose result has not arrived
+          type: boolean
+        pid:
+          description: Process ID of the claude process
+          format: int64
+          type: integer
+        preview:
+          $ref: "#/components/schemas/LivePreview"
+        project:
+          description: Last path segment of the working directory
+          type: string
+        stale:
+          description: The transcript has not changed for the stale threshold
+          type: boolean
+        started_at:
+          description: First timestamp in the transcript
+          type: string
+        status:
+          enum:
+            - working
+            - idle
+            - waiting
+            - errored
+            - finished
+          type: string
+        status_from_registry:
+          description: True when Claude Code's session registry reported the status
+          type: boolean
+        terminal:
+          $ref: "#/components/schemas/LiveTerminal"
+        title:
+          description: The /rename title, else Claude Code's AI title, else the first prompt
+          type: string
+        transcript_path:
+          description: Path of the session's JSONL transcript
+          type: string
+      required:
+        - id
+        - pid
+        - cwd
+        - project
+        - status
+        - status_from_registry
+        - preview
+        - pending_tool_use
+        - stale
+        - orphaned
+        - terminal
+      type: object
+    LiveSnapshot:
+      additionalProperties: false
+      properties:
+        scanned_at:
+          format: date-time
+          type: string
+        sessions:
+          items:
+            $ref: "#/components/schemas/LiveSession"
+          type: array
+      required:
+        - sessions
+        - scanned_at
+      type: object
+    LiveTerminal:
+      additionalProperties: false
+      properties:
+        app:
+          description: "Terminal app ID: iterm, terminal-app, ghostty, kitty, wezterm, alacritty, warp, cmux or unknown"
+          type: string
+        app_name:
+          description: Display name of the terminal app
+          type: string
+        host_app:
+          description: App bundle a session outside any known terminal runs in, such as an editor
+          type: string
+        tmux:
+          $ref: "#/components/schemas/LiveTmuxPane"
+        tty:
+          description: TTY of the terminal tab (the tmux client's in tmux)
+          type: string
+      required:
+        - app
+        - app_name
+      type: object
+    LiveTmuxPane:
+      additionalProperties: false
+      properties:
+        pane:
+          format: int64
+          type: integer
+        session:
+          type: string
+        window:
+          format: int64
+          type: integer
+      required:
+        - session
+        - window
+        - pane
+      type: object
+    LiveToolUse:
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+        input:
+          description: Short summary of the tool input
+          type: string
+        name:
+          type: string
+        warnings:
+          description: Risky patterns in a Bash command
+          items:
+            type: string
+          type: array
+      required:
+        - name
+        - warnings
+      type: object
     MachinesResponse:
       additionalProperties: false
       properties:
@@ -17364,6 +17526,152 @@ paths:
       summary: Get Kata connection status
       tags:
         - Kata
+  /api/v1/live/events:
+    get:
+      operationId: get-api-v1-live-events
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: Watch running Claude Code sessions
+      tags:
+        - Live
+  /api/v1/live/sessions:
+    get:
+      operationId: get-api-v1-live-sessions
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveSnapshot"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: List running Claude Code sessions
+      tags:
+        - Live
   /api/v1/machines:
     get:
       operationId: get-api-v1-machines

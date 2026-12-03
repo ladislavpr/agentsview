@@ -15,6 +15,7 @@ export * as HealthService from "./health/health.ts";
 export * as ImportService from "./import/import.ts";
 export * as InsightsService from "./insights/insights.ts";
 export * as KataService from "./kata/kata.ts";
+export * as LiveService from "./live/live.ts";
 export * as MetadataService from "./metadata/metadata.ts";
 export * as OpenersService from "./openers/openers.ts";
 export * as PinsService from "./pins/pins.ts";
