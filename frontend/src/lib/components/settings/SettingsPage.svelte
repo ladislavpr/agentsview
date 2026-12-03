@@ -26,6 +26,7 @@
   import GithubSettings from "./GithubSettings.svelte";
   import LanguageSettings from "./LanguageSettings.svelte";
   import RemoteSettings from "./RemoteSettings.svelte";
+  import LiveSettings from "./LiveSettings.svelte";
   import LoadError from "../shared/LoadError.svelte";
   import LoadingState from "../shared/LoadingState.svelte";
   import { movedSettingsPanels, settingsPanels } from "./settingsPanels.js";
@@ -205,6 +206,8 @@
             <SettingsSection title={meta.title} description={meta.description}>
               {#if meta.id === "appearance"}
                 <AppearanceSettings />
+              {:else if meta.id === "live"}
+                <LiveSettings />
               {:else if meta.id === "general"}
                 <div class="panel-stack">
                   <LanguageSettings beforeChange={() => terminal?.handOffDraft()} />

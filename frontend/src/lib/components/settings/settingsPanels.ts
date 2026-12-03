@@ -1,6 +1,7 @@
 import type { Component } from "svelte";
 import { m } from "../../i18n/index.js";
 import {
+  ActivityIcon,
   GlobeIcon,
   ImageIcon,
   PaletteIcon,
@@ -14,6 +15,7 @@ import GithubIcon from "../shared/GithubIcon.svelte";
 export type SettingsPanelId =
   | "appearance"
   | "general"
+  | "live"
   | "agent-directories"
   | "sync"
   | "tool-result-images"
@@ -77,6 +79,22 @@ export function settingsPanels(): SettingsPanelMeta[] {
         m.settings_language_title(),
         m.settings_date_ranges_title(),
         m.settings_terminal_title(),
+      ].join(" "),
+    },
+    // Agent Session Control: notifications and shortcuts of the Live view.
+    {
+      id: "live",
+      icon: ActivityIcon,
+      label: m.settings_live_title(),
+      title: m.settings_live_title(),
+      description: m.settings_live_description(),
+      group: preferences,
+      keywords: [
+        m.settings_search_keywords_live(),
+        m.settings_live_notifications(),
+        m.settings_live_always_notify(),
+        m.settings_live_sound(),
+        m.settings_live_hints(),
       ].join(" "),
     },
     {

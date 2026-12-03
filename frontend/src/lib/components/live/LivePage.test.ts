@@ -4,6 +4,8 @@ import { flushSync, mount, unmount } from "svelte";
 import type { LiveSession } from "../../api/generated/index";
 import { ApiError } from "../../api/runtime.js";
 import { LIVE_RELEASE_DELAY_MS } from "../../stores/live.svelte.js";
+import { liveControl } from "../../stores/liveControl.svelte.js";
+import { livePrefs } from "../../stores/livePrefs.svelte.js";
 import LivePage from "./LivePage.svelte";
 
 const getSessions = vi.hoisted(() => vi.fn());
@@ -64,6 +66,9 @@ describe("LivePage", () => {
     // Let the store close its connection and forget its sessions.
     await vi.advanceTimersByTimeAsync(LIVE_RELEASE_DELAY_MS);
     document.body.innerHTML = "";
+    // The preferences and the selection outlive a page: reset them.
+    livePrefs.set("showHints", true);
+    liveControl.select(null);
     localStorage.clear();
     vi.useRealTimers();
   });
@@ -125,6 +130,52 @@ describe("LivePage", () => {
     await vi.advanceTimersByTimeAsync(LIVE_RELEASE_DELAY_MS);
     await renderPage();
     expect(titles()).toEqual(["Task s1"]);
+  });
+
+  it("selects cards with the number keys in the order they are drawn", async () => {
+    getSessions.mockResolvedValueOnce({
+      scanned_at: "2026-12-03T10:00:00Z",
+      sessions: [
+        session("s1", "/w/web"),
+        session("s2", "/w/api", { status: "waiting", pending_tool_use: true }),
+        session("s3", "/w/api"),
+      ],
+    });
+    await renderPage();
+    // The api group (two sessions) comes first.
+    expect(titles()).toEqual(["Task s2", "Task s3", "Task s1"]);
+    const keys = [...document.querySelectorAll(".live-card__key")].map((k) => k.textContent);
+    expect(keys).toEqual(["1", "2", "3"]);
+
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
+    flushSync();
+    const current = document.querySelector('[aria-current="true"]');
+    expect(current?.getAttribute("data-live-session")).toBe("s2");
+    const hints = document.querySelector(".live-hints")!.textContent!;
+    expect(hints).toContain("approve");
+    expect(hints).toContain("reject");
+
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flushSync();
+    expect(document.querySelector('[aria-current="true"]')).toBeNull();
+  });
+
+  it("hides the keyboard hints for good", async () => {
+    getSessions.mockResolvedValue({
+      scanned_at: "2026-12-03T10:00:00Z",
+      sessions: [session("s1", "/w/api")],
+    });
+    await renderPage();
+    document
+      .querySelector<HTMLButtonElement>('button[aria-label="Hide keyboard shortcuts"]')!
+      .click();
+    flushSync();
+    expect(document.querySelector(".live-hints")).toBeNull();
+    expect(document.querySelector(".live-card__key")).toBeNull();
+    const stored = JSON.parse(localStorage.getItem("agentsview-live-prefs")!) as {
+      showHints: boolean;
+    };
+    expect(stored.showHints).toBe(false);
   });
 
   it("switches to the list view", async () => {

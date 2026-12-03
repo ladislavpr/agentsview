@@ -2,8 +2,10 @@
   import type { LiveSession } from "../../api/generated/index";
   import { m } from "../../i18n/index.js";
   import { ClockIcon, GitBranchIcon, SquareTerminalIcon } from "../../icons.js";
+  import { liveControl } from "../../stores/liveControl.svelte.js";
   import { router } from "../../stores/router.svelte.js";
   import { formatRelativeTime, formatTimestamp } from "../../utils/format.js";
+  import LiveActions from "./LiveActions.svelte";
   import LiveStatusBadge from "./LiveStatusBadge.svelte";
   import LiveToolChip from "./LiveToolChip.svelte";
   import {
@@ -18,9 +20,13 @@
     session: LiveSession;
     /** The page clock; relative times refresh when it ticks. */
     now: number;
+    /** The number key that selects this card, when the hints show it. */
+    shortcut?: number;
   }
 
-  let { session, now }: Props = $props();
+  let { session, now, shortcut }: Props = $props();
+
+  const selected = $derived(liveControl.selectedId === session.id);
 
   const title = $derived(sessionTitle(session));
   const line = $derived(previewLine(session.preview));
@@ -34,7 +40,7 @@
     void now;
     return formatRelativeTime(session.last_activity);
   });
-  const contentId = $derived(`live-card-${session.pid}`);
+  const titleId = $derived(`live-card-title-${session.pid}`);
 
   function open(event: MouseEvent) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
@@ -46,6 +52,9 @@
 
 {#snippet body()}
   <div class="live-card__top">
+    {#if shortcut !== undefined}
+      <span class="live-card__key" aria-hidden="true">{shortcut}</span>
+    {/if}
     <LiveStatusBadge status={session.status} stale={session.stale} />
     {#if session.stale}
       <span class="live-flag" title={m.live_stale_title()}>{m.live_stale()}</span>
@@ -66,7 +75,18 @@
     {/if}
   </div>
 
-  <h3 class="live-card__title">{title}</h3>
+  <h3 class="live-card__title" id={titleId}>
+    {#if hasTranscript(session)}
+      <a
+        class="live-card__link"
+        href={router.buildSessionHref(session.id)}
+        title={m.live_open_transcript({ title })}
+        onclick={open}>{title}</a
+      >
+    {:else}
+      <span title={m.live_no_transcript()}>{title}</span>
+    {/if}
+  </h3>
 
   <div class="live-card__meta">
     <span class="live-card__project">{session.project}</span>
@@ -116,28 +136,24 @@
   </div>
 {/snippet}
 
-{#if hasTranscript(session)}
-  <a
-    class="live-card live-card--{session.status}"
-    class:live-card--stale={session.stale}
-    data-live-session={session.id}
-    href={router.buildSessionHref(session.id)}
-    aria-label={m.live_open_transcript({ title })}
-    aria-describedby={contentId}
-    onclick={open}
-  >
-    <div id={contentId} class="live-card__body">{@render body()}</div>
-  </a>
-{:else}
-  <article
-    class="live-card live-card--{session.status}"
-    class:live-card--stale={session.stale}
-    data-live-session={session.id}
-    title={m.live_no_transcript()}
-  >
-    <div class="live-card__body">{@render body()}</div>
-  </article>
-{/if}
+<!-- A click selects the card (the keyboard selects with 1–9 and the
+     arrows); the title opens the transcript, the actions act on the
+     terminal. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<article
+  class="live-card live-card--{session.status}"
+  class:live-card--stale={session.stale}
+  class:live-card--selected={selected}
+  data-live-session={session.id}
+  aria-current={selected ? "true" : undefined}
+  aria-labelledby={titleId}
+  onclick={() => liveControl.select(session.id)}
+>
+  <div class="live-card__body">
+    {@render body()}
+    <LiveActions {session} showReply={selected || waiting === "reply"} />
+  </div>
+</article>
 
 <style>
   .live-card {
@@ -152,8 +168,38 @@
     transition: border-color 0.15s;
   }
 
-  a.live-card:hover {
+  .live-card:hover {
     border-color: var(--border-default);
+  }
+
+  /* The selection outranks the status edge; the status badge still says it. */
+  .live-card.live-card--selected {
+    border-color: var(--accent-blue);
+    box-shadow: 0 0 0 1px var(--accent-blue);
+  }
+
+  .live-card__link {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .live-card__link:hover {
+    text-decoration: underline;
+  }
+
+  .live-card__key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 3px;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--text-secondary);
   }
 
   /* The edge carries the status at rest; the badge says which. */

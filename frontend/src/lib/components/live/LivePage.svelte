@@ -4,6 +4,11 @@
   import { m } from "../../i18n/index.js";
   import { ActivityIcon, LayoutGridIcon, LayoutListIcon } from "../../icons.js";
   import { liveSessions } from "../../stores/live.svelte.js";
+  import { liveControl } from "../../stores/liveControl.svelte.js";
+  import { livePrefs } from "../../stores/livePrefs.svelte.js";
+  import { ui } from "../../stores/ui.svelte.js";
+  import LiveKeyboardHints from "./LiveKeyboardHints.svelte";
+  import { registerLiveShortcuts } from "./liveShortcuts.js";
   import { LIVE_SESSION_STATUS } from "../../stores/sessionStatus.svelte.js";
   import { formatCount } from "../../utils/format.js";
   import LibraryPageHeader from "../shared/LibraryPageHeader.svelte";
@@ -20,6 +25,7 @@
     loadViewMode,
     saveHideStale,
     saveViewMode,
+    sessionOrder,
     type LiveGroup,
     type LiveViewMode,
   } from "./liveView.js";
@@ -32,8 +38,20 @@
   onMount(() => {
     const release = liveSessions.retain();
     const clock = setInterval(() => (now = Date.now()), 30_000);
+    const unregister = registerLiveShortcuts({
+      sessions: () => order,
+      selectedId: () => liveControl.selectedId,
+      select: (id) => liveControl.select(id),
+      act: (session, action) => void liveControl.run(session.id, action),
+      reply: (session) => liveControl.requestReply(session.id),
+      staleCount: () => staleCount,
+      toggleHideStale: () => setHideStale(!hideStale),
+      setViewMode,
+      blocked: () => ui.activeModal !== null,
+    });
     return () => {
       clearInterval(clock);
+      unregister();
       release();
     };
   });
@@ -43,6 +61,26 @@
   const shown = $derived(hideStale ? all.filter((s) => !s.stale) : all);
   const counts = $derived(countByStatus(all));
   const groups = $derived(groupLiveSessions(shown));
+  // The order 1–9 and the arrows follow: the order the cards are drawn in.
+  const order = $derived(sessionOrder(groups));
+  const selected = $derived(order.find((s) => s.id === liveControl.selectedId) ?? null);
+  const showHints = $derived(livePrefs.current.showHints);
+
+  /** The number key of a card, shown on it while the hints show. */
+  function shortcutOf(id: string): number | undefined {
+    if (!showHints) return undefined;
+    const index = order.findIndex((s) => s.id === id);
+    return index >= 0 && index < 9 ? index + 1 : undefined;
+  }
+
+  // A click on the page outside the cards and its controls clears the
+  // selection; clicks on controls act on it or on something else.
+  function clearOnBackground(event: MouseEvent) {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target?.isConnected) return;
+    if (target.closest("[data-live-session], button, a, input, label, [role='dialog']")) return;
+    liveControl.select(null);
+  }
   // A lone card gets no group chrome; several single-session groups share
   // one grid, each card under its own small heading.
   const multiGroups = $derived(groups.filter((g) => g.sessions.length > 1));
@@ -89,13 +127,14 @@
   {:else}
     <div class="live-grid">
       {#each group.sessions as session (session.id)}
-        <LiveCard {session} {now} />
+        <LiveCard {session} {now} shortcut={shortcutOf(session.id)} />
       {/each}
     </div>
   {/if}
 {/snippet}
 
-<div class="live-page">
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="live-page" onclick={clearOnBackground}>
   <LibraryPageHeader title={m.live_title()}>
     {#snippet trailing()}
       {#if all.length > 0}
@@ -189,7 +228,11 @@
               {#each singleGroups as group (group.key)}
                 <section class="live-group">
                   {@render groupHeading(group, false)}
-                  <LiveCard session={group.sessions[0]!} {now} />
+                  <LiveCard
+                    session={group.sessions[0]!}
+                    {now}
+                    shortcut={shortcutOf(group.sessions[0]!.id)}
+                  />
                 </section>
               {/each}
             </div>
@@ -203,6 +246,14 @@
           {/if}
         {/if}
       </div>
+    {/if}
+    {#if showHints && shown.length > 0}
+      <LiveKeyboardHints
+        {selected}
+        {staleCount}
+        {hideStale}
+        onDismiss={() => livePrefs.set("showHints", false)}
+      />
     {/if}
   {/if}
 </div>

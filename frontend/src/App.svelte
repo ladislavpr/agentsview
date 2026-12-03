@@ -35,6 +35,7 @@
   import SettingsPage from "./lib/components/settings/SettingsPage.svelte";
   import LivePage from "./lib/components/live/LivePage.svelte";
   import { liveSessions } from "./lib/stores/live.svelte.js";
+  import { startLiveNotifier } from "./lib/stores/liveNotifier.svelte.js";
   import { sessions } from "./lib/stores/sessions.svelte.js";
   import { filtersToParams } from "./lib/stores/sessionFilters.js";
   import { messages } from "./lib/stores/messages.svelte.js";
@@ -801,6 +802,10 @@
   // list shows. The Live page retains it itself; both share one stream.
   $effect(() => {
     if (router.route === "sessions" && !settings.needsAuth) return liveSessions.retain();
+  });
+  // Notifications and the chime for live sessions, on every page.
+  $effect(() => {
+    if (!settings.needsAuth) return startLiveNotifier();
   });
 
   onMount(() => {

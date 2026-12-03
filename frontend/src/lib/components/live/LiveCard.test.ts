@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { flushSync, mount, unmount } from "svelte";
 import type { LiveSession } from "../../api/generated/index";
+import { liveControl } from "../../stores/liveControl.svelte.js";
 import { router } from "../../stores/router.svelte.js";
 import LiveCard from "./LiveCard.svelte";
 
@@ -127,20 +128,37 @@ describe("LiveCard", () => {
     expect(card.classList).toContain("live-card--stale");
   });
 
-  it("opens the session's transcript in the app", () => {
+  it("opens the session's transcript in the app from its title", () => {
     const s = session();
     const card = render(s);
-    expect(card.tagName).toBe("A");
-    expect(card.getAttribute("href")).toBe(`/sessions/${s.id}`);
-    expect(card.getAttribute("aria-label")).toBe("Open the transcript: Add the cart page");
-    card.click();
+    const link = card.querySelector<HTMLAnchorElement>(".live-card__link")!;
+    expect(link.getAttribute("href")).toBe(`/sessions/${s.id}`);
+    expect(link.getAttribute("title")).toBe("Open the transcript: Add the cart page");
+    link.click();
     expect(router.sessionId).toBe(s.id);
     expect(window.location.pathname).toBe(`/sessions/${s.id}`);
   });
 
   it("offers no link before the session has an id", () => {
     const card = render(session({ id: "pid-4242" }));
-    expect(card.tagName).toBe("ARTICLE");
-    expect(card.hasAttribute("href")).toBe(false);
+    expect(card.querySelector("a")).toBeNull();
+    expect(card.querySelector(".live-card__title")!.textContent!.trim()).toBe("Add the cart page");
+  });
+
+  it("selects the card on a click, and shows its number key when given one", () => {
+    const s = session({ id: "a1b2c3d4-0000-4000-8000-000000000001" });
+    component = mount(LiveCard, {
+      target: document.body,
+      props: { session: s, now: Date.now(), shortcut: 3 },
+    });
+    flushSync();
+    const card = document.querySelector<HTMLElement>(".live-card")!;
+    expect(card.querySelector(".live-card__key")!.textContent).toBe("3");
+    expect(card.getAttribute("aria-current")).toBeNull();
+    card.querySelector<HTMLElement>(".live-card__preview")!.click();
+    flushSync();
+    expect(liveControl.selectedId).toBe(s.id);
+    expect(card.getAttribute("aria-current")).toBe("true");
+    liveControl.select(null);
   });
 });

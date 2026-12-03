@@ -25,6 +25,10 @@ export const LIVE_RELEASE_DELAY_MS = 1000;
  * either fails. A 503 means this server cannot see the machine's processes
  * (read-only or detached archive): the store then stops until `retry()`.
  *
+ * A hidden tab holds no stream, unless a background user (the live
+ * notifier) retains the store: notifications must arrive while the tab or
+ * the desktop window is hidden.
+ *
  * The stream is read with fetch through the generated client, so it carries
  * the same Authorization header as every other API call.
  */
@@ -43,25 +47,34 @@ class LiveSessionsStore {
   );
 
   #users = 0;
+  #backgroundUsers = 0;
   #running = false;
   #controller: AbortController | null = null;
   #retryTimer: ReturnType<typeof setTimeout> | null = null;
   #releaseTimer: ReturnType<typeof setTimeout> | null = null;
   #attempt = 0;
 
-  /** Keeps the store connected until the returned function is called. */
-  retain(): () => void {
+  /** Keeps the store connected until the returned function is called.
+   * A `background` user also keeps the stream open while the tab is hidden. */
+  retain(options: { background?: boolean } = {}): () => void {
+    const background = options.background === true;
     this.#users++;
+    if (background) this.#backgroundUsers++;
     if (this.#releaseTimer !== null) {
       clearTimeout(this.#releaseTimer);
       this.#releaseTimer = null;
     }
     if (!this.#running) this.#start();
+    else if (background && this.#idle()) this.#reconnect();
     let released = false;
     return () => {
       if (released) return;
       released = true;
       this.#users--;
+      if (background) {
+        this.#backgroundUsers--;
+        if (this.#hiddenWithoutStream()) this.#disconnect();
+      }
       if (this.#users > 0) return;
       this.#releaseTimer = setTimeout(() => {
         this.#releaseTimer = null;
@@ -125,14 +138,23 @@ class LiveSessionsStore {
     this.#disconnect();
     // A hidden tab holds no stream: it would take one of the browser's few
     // connections per server that API reads need. Visibility reconnects.
-    if (typeof document !== "undefined" && document.hidden) return;
+    if (this.#hiddenWithoutStream()) return;
     void this.#connect();
+  }
+
+  #hiddenWithoutStream(): boolean {
+    return typeof document !== "undefined" && document.hidden && this.#backgroundUsers === 0;
+  }
+
+  /** Running, but neither connected nor waiting to retry (a hidden tab). */
+  #idle(): boolean {
+    return this.#controller === null && this.#retryTimer === null && !this.unavailable;
   }
 
   #onVisibility = () => {
     if (!this.#running) return;
-    if (document.hidden) this.#disconnect();
-    else if (this.#controller === null && !this.unavailable) this.#reconnect();
+    if (this.#hiddenWithoutStream()) this.#disconnect();
+    else if (!document.hidden && this.#idle()) this.#reconnect();
   };
 
   // Another server or token: the sessions shown belong to the old one.

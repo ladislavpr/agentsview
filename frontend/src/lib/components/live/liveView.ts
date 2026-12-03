@@ -41,6 +41,12 @@ export function groupLiveSessions(sessions: readonly LiveSession[]): LiveGroup[]
   );
 }
 
+/** The sessions in the order the page draws them: group by group. The
+ * number keys and arrows follow this order. */
+export function sessionOrder(groups: readonly LiveGroup[]): LiveSession[] {
+  return groups.flatMap((group) => group.sessions);
+}
+
 export function countByStatus(sessions: readonly LiveSession[]): Record<LiveSessionStatus, number> {
   const counts: Record<LiveSessionStatus, number> = {
     working: 0,

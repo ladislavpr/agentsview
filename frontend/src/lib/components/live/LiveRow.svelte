@@ -2,8 +2,11 @@
   import type { LiveSession } from "../../api/generated/index";
   import { m } from "../../i18n/index.js";
   import { GitBranchIcon } from "../../icons.js";
+  import { canReply, liveControl } from "../../stores/liveControl.svelte.js";
   import { router } from "../../stores/router.svelte.js";
   import { formatRelativeTime, formatTimestamp } from "../../utils/format.js";
+  import LiveActions from "./LiveActions.svelte";
+  import LiveReplyBox from "./LiveReplyBox.svelte";
   import LiveStatusBadge from "./LiveStatusBadge.svelte";
   import LiveToolChip from "./LiveToolChip.svelte";
   import { hasTranscript, sessionTitle, terminalLabel, waitingFor } from "./liveView.js";
@@ -18,6 +21,10 @@
 
   const title = $derived(sessionTitle(session));
   const waiting = $derived(waitingFor(session));
+  const selected = $derived(liveControl.selectedId === session.id);
+  const replyOpen = $derived((selected || waiting === "reply") && canReply(session));
+  const actionError = $derived(liveControl.state(session.id).error);
+  const errorId = $derived(`live-row-error-${session.pid}`);
   const pendingTool = $derived(
     waiting === "approval" ? session.preview.last_tools[0] : undefined,
   );
@@ -38,7 +45,16 @@
   <span class="live-row__status">
     <LiveStatusBadge status={session.status} stale={session.stale} />
   </span>
-  <span class="live-row__title">{title}</span>
+  {#if hasTranscript(session)}
+    <a
+      class="live-row__title"
+      href={router.buildSessionHref(session.id)}
+      title={m.live_open_transcript({ title })}
+      onclick={open}>{title}</a
+    >
+  {:else}
+    <span class="live-row__title" title={m.live_no_transcript()}>{title}</span>
+  {/if}
   {#if session.stale}
     <span class="live-flag" title={m.live_stale_title()}>{m.live_stale()}</span>
   {/if}
@@ -77,46 +93,76 @@
   </span>
 {/snippet}
 
-{#if hasTranscript(session)}
-  <a
-    class="live-row"
-    class:live-row--stale={session.stale}
-    data-live-session={session.id}
-    href={router.buildSessionHref(session.id)}
-    onclick={open}
-  >
+<!-- A click selects the row; the title opens the transcript. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<article
+  class="live-row"
+  class:live-row--stale={session.stale}
+  class:live-row--selected={selected}
+  data-live-session={session.id}
+  aria-current={selected ? "true" : undefined}
+  aria-label={title}
+  onclick={() => liveControl.select(session.id)}
+>
+  <div class="live-row__line">
     {@render cells()}
-  </a>
-{:else}
-  <div
-    class="live-row"
-    class:live-row--stale={session.stale}
-    data-live-session={session.id}
-    title={m.live_no_transcript()}
-  >
-    {@render cells()}
+    <LiveActions {session} showReply={false} compact />
   </div>
-{/if}
+  {#if replyOpen || actionError}
+    <div class="live-row__more">
+      {#if replyOpen}
+        <LiveReplyBox {session} describedBy={actionError ? errorId : undefined} />
+      {/if}
+      {#if actionError}
+        <p id={errorId} class="live-row__error" role="alert">{actionError}</p>
+      {/if}
+    </div>
+  {/if}
+</article>
 
 <style>
-  /* kit-ui-check-ignore: an in-app link row; Card's href variant reloads the page instead of routing. */
+  /* kit-ui-check-ignore: a selectable row with its own actions; Card has no selection state. */
   .live-row {
     display: flex;
-    align-items: center;
-    gap: var(--space-5);
-    min-height: 36px;
+    flex-direction: column;
+    gap: 6px;
     min-width: 0;
-    padding: 6px 12px;
+    padding: 4px 12px;
     border: 1px solid var(--border-muted);
     border-radius: var(--radius-md);
     background: var(--bg-surface);
     color: inherit;
-    text-decoration: none;
     font-size: 12px;
   }
 
-  a.live-row:hover {
+  .live-row:hover {
     border-color: var(--border-default);
+  }
+
+  .live-row.live-row--selected {
+    border-color: var(--accent-blue);
+    box-shadow: 0 0 0 1px var(--accent-blue);
+  }
+
+  .live-row__line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-5);
+    min-height: 28px;
+    min-width: 0;
+  }
+
+  .live-row__more {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: 4px;
+  }
+
+  .live-row__error {
+    margin: 0;
+    color: var(--accent-red-ink);
+    overflow-wrap: anywhere;
   }
 
   .live-row--stale {
@@ -137,6 +183,11 @@
     white-space: nowrap;
     font-weight: 500;
     color: var(--text-primary);
+    text-decoration: none;
+  }
+
+  a.live-row__title:hover {
+    text-decoration: underline;
   }
 
   .live-row__waiting {
