@@ -1,0 +1,53 @@
+{
+  "live_nav_tab": "即時",
+  "live_title": "即時對話",
+  "live_status_counts_label": "依狀態統計的對話",
+  "live_count_working": "{count} 個執行中",
+  "live_count_waiting": "{count} 個等待中",
+  "live_count_idle": "{count} 個閒置",
+  "live_count_errored": "{count} 個發生錯誤",
+  "live_count_finished": "{count} 個已結束",
+  "live_status_working": "執行中",
+  "live_status_waiting": "等待中",
+  "live_status_idle": "閒置",
+  "live_status_errored": "錯誤",
+  "live_status_finished": "已結束",
+  "live_hide_stale": "隱藏過時對話（{count}）",
+  "live_view_label": "檢視",
+  "live_view_grid": "格狀",
+  "live_view_list": "清單",
+  "live_stale": "過時",
+  "live_stale_title": "對話紀錄已很久沒有變更",
+  "live_orphaned": "孤立",
+  "live_orphaned_title": "沒有終端機顯示此對話：其 tmux 工作階段已分離或終端機已關閉",
+  "live_awaiting_approval": "等待核准",
+  "live_awaiting_reply": "等待你的回覆",
+  "live_preview_user": "你",
+  "live_preview_assistant": "Claude",
+  "live_preview_empty": "尚無訊息",
+  "live_last_activity_title": "最後活動：{time}",
+  "live_terminal_title": "終端機：{terminal}",
+  "live_open_transcript": "開啟對話紀錄：{title}",
+  "live_no_transcript": "對話紀錄尚無法使用",
+  "live_tool_warning_title": "此指令包含有風險的模式",
+  "live_untitled": "未命名對話",
+  "live_loading": "正在尋找執行中的對話…",
+  "live_empty_title": "沒有執行中的對話",
+  "live_empty_description": "在終端機中啟動 Claude Code，幾秒內對話就會出現在這裡。",
+  "live_all_stale_title": "只有過時對話在執行",
+  "live_all_stale_description": "所有執行中的對話都已很久沒有活動。使用過時開關顯示它們。",
+  "live_show_stale": "顯示過時對話",
+  "live_unavailable_title": "此處無法使用即時對話",
+  "live_unavailable_description": "Agent Session Control 只能透過本機上具有可寫入封存的本機常駐程式查看執行中的對話。此伺服器為唯讀，或其封存屬於另一台電腦。",
+  "live_group_count": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 個對話",
+        "countPlural=other": "{countLabel} 個對話"
+      }
+    }
+  ],
+  "live_badge_title": "正在 {terminal} 中執行"
+}

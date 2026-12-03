@@ -1,0 +1,146 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import { flushSync, mount, unmount } from "svelte";
+import type { LiveSession } from "../../api/generated/index";
+import { router } from "../../stores/router.svelte.js";
+import LiveCard from "./LiveCard.svelte";
+
+let component: ReturnType<typeof mount> | undefined;
+
+afterEach(() => {
+  if (component) unmount(component);
+  component = undefined;
+  document.body.innerHTML = "";
+  window.history.replaceState(null, "", "/");
+});
+
+function session(overrides: Partial<LiveSession> = {}): LiveSession {
+  return {
+    id: "0b6c3a52-1111-4222-8333-944455556666",
+    pid: 4242,
+    cwd: "/work/shop",
+    project: "shop",
+    branch: "feat/cart",
+    status: "working",
+    status_from_registry: true,
+    title: "Add the cart page",
+    last_activity: new Date().toISOString(),
+    preview: {
+      assistant_is_newer: true,
+      last_user_message: "add a cart page",
+      last_assistant_text: "The cart page renders the items.",
+      last_tools: [],
+      message_count: 6,
+    },
+    pending_tool_use: false,
+    stale: false,
+    orphaned: false,
+    terminal: { app: "ghostty", app_name: "Ghostty" },
+    ...overrides,
+  };
+}
+
+function render(s: LiveSession) {
+  component = mount(LiveCard, { target: document.body, props: { session: s, now: Date.now() } });
+  flushSync();
+  return document.querySelector<HTMLElement>(".live-card")!;
+}
+
+describe("LiveCard", () => {
+  it("shows the session's identity, status and newer assistant text", () => {
+    const card = render(session());
+    expect(card.querySelector(".live-card__title")!.textContent).toBe("Add the cart page");
+    expect(card.querySelector(".live-status")!.textContent!.trim()).toBe("Working");
+    expect(card.querySelector(".live-card__meta")!.textContent).toContain("shop");
+    expect(card.querySelector(".live-card__meta")!.textContent).toContain("feat/cart");
+    expect(card.querySelector(".live-card__terminal")!.textContent!.trim()).toBe("Ghostty");
+    const preview = card.querySelector<HTMLElement>(".live-card__preview")!;
+    expect(preview.dataset.role).toBe("assistant");
+    expect(preview.textContent).toContain("The cart page renders the items.");
+    expect(card.textContent).not.toContain("add a cart page");
+  });
+
+  it("shows the user's message when it is the newer one", () => {
+    const card = render(
+      session({
+        status: "idle",
+        preview: { ...session().preview, assistant_is_newer: false },
+      }),
+    );
+    const preview = card.querySelector<HTMLElement>(".live-card__preview")!;
+    expect(preview.dataset.role).toBe("user");
+    expect(preview.textContent).toContain("add a cart page");
+  });
+
+  it("puts a pending approval and its tool call up front", () => {
+    const card = render(
+      session({
+        status: "waiting",
+        pending_tool_use: true,
+        preview: {
+          ...session().preview,
+          last_tools: [{ name: "Bash", input: "rm -rf build", warnings: ["rm -rf"] }],
+        },
+      }),
+    );
+    const waiting = card.querySelector<HTMLElement>(".live-card__waiting")!;
+    expect(waiting.dataset.waiting).toBe("approval");
+    expect(waiting.textContent).toContain("Waiting for approval");
+    expect(waiting.querySelector(".live-tool__name")!.textContent).toBe("Bash");
+    expect(waiting.querySelector(".live-tool__input")!.textContent).toBe("rm -rf build");
+    expect(waiting.querySelector(".live-tool__warning")!.textContent!.trim()).toBe("rm -rf");
+    expect(card.classList).toContain("live-card--waiting");
+  });
+
+  it("asks for a reply, without tool calls, when waiting on a question", () => {
+    const card = render(
+      session({
+        status: "waiting",
+        preview: {
+          ...session().preview,
+          last_tools: [{ name: "Read", input: "README.md", warnings: [] }],
+        },
+      }),
+    );
+    const waiting = card.querySelector<HTMLElement>(".live-card__waiting")!;
+    expect(waiting.textContent).toContain("Waiting for your reply");
+    expect(card.querySelector(".live-tool")).toBeNull();
+  });
+
+  it("lists the running tool calls of a working session", () => {
+    const card = render(
+      session({
+        preview: {
+          ...session().preview,
+          last_tools: [{ name: "Edit", input: "src/cart.ts", warnings: [] }],
+        },
+      }),
+    );
+    expect(card.querySelector(".live-card__waiting")).toBeNull();
+    expect(card.querySelector(".live-card__tools .live-tool__name")!.textContent).toBe("Edit");
+  });
+
+  it("marks stale and orphaned sessions", () => {
+    const card = render(session({ status: "idle", stale: true, orphaned: true }));
+    const flags = [...card.querySelectorAll(".live-flag")].map((f) => f.textContent!.trim());
+    expect(flags).toEqual(["Stale", "Orphaned"]);
+    expect(card.classList).toContain("live-card--stale");
+  });
+
+  it("opens the session's transcript in the app", () => {
+    const s = session();
+    const card = render(s);
+    expect(card.tagName).toBe("A");
+    expect(card.getAttribute("href")).toBe(`/sessions/${s.id}`);
+    expect(card.getAttribute("aria-label")).toBe("Open the transcript: Add the cart page");
+    card.click();
+    expect(router.sessionId).toBe(s.id);
+    expect(window.location.pathname).toBe(`/sessions/${s.id}`);
+  });
+
+  it("offers no link before the session has an id", () => {
+    const card = render(session({ id: "pid-4242" }));
+    expect(card.tagName).toBe("ARTICLE");
+    expect(card.hasAttribute("href")).toBe(false);
+  });
+});

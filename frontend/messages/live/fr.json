@@ -1,0 +1,53 @@
+{
+  "live_nav_tab": "En direct",
+  "live_title": "Sessions en direct",
+  "live_status_counts_label": "Sessions par état",
+  "live_count_working": "{count} en cours",
+  "live_count_waiting": "{count} en attente",
+  "live_count_idle": "{count} inactives",
+  "live_count_errored": "{count} en erreur",
+  "live_count_finished": "{count} terminées",
+  "live_status_working": "En cours",
+  "live_status_waiting": "En attente",
+  "live_status_idle": "Inactive",
+  "live_status_errored": "Erreur",
+  "live_status_finished": "Terminée",
+  "live_hide_stale": "Masquer les sessions figées ({count})",
+  "live_view_label": "Affichage",
+  "live_view_grid": "Grille",
+  "live_view_list": "Liste",
+  "live_stale": "Figée",
+  "live_stale_title": "La transcription n'a pas changé depuis longtemps",
+  "live_orphaned": "Orpheline",
+  "live_orphaned_title": "Aucun terminal n'affiche cette session : sa session tmux est détachée ou son terminal est fermé",
+  "live_awaiting_approval": "En attente d'approbation",
+  "live_awaiting_reply": "En attente de votre réponse",
+  "live_preview_user": "Vous",
+  "live_preview_assistant": "Claude",
+  "live_preview_empty": "Aucun message pour l'instant",
+  "live_last_activity_title": "Dernière activité : {time}",
+  "live_terminal_title": "Terminal : {terminal}",
+  "live_open_transcript": "Ouvrir la transcription : {title}",
+  "live_no_transcript": "La transcription n'est pas encore disponible",
+  "live_tool_warning_title": "Motif risqué dans cette commande",
+  "live_untitled": "Session sans titre",
+  "live_loading": "Recherche des sessions en cours…",
+  "live_empty_title": "Aucune session en cours",
+  "live_empty_description": "Lancez Claude Code dans un terminal : la session apparaît ici en quelques secondes.",
+  "live_all_stale_title": "Seules des sessions figées sont en cours",
+  "live_all_stale_description": "Toutes les sessions en cours sont inactives depuis longtemps. Affichez-les avec l'interrupteur des sessions figées.",
+  "live_show_stale": "Afficher les sessions figées",
+  "live_unavailable_title": "Les sessions en direct ne sont pas disponibles ici",
+  "live_unavailable_description": "Agent Session Control ne voit les sessions en cours que depuis un démon local disposant d'une archive modifiable sur cette machine. Ce serveur est en lecture seule ou son archive appartient à une autre machine.",
+  "live_group_count": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} session",
+        "countPlural=other": "{countLabel} sessions"
+      }
+    }
+  ],
+  "live_badge_title": "En cours dans {terminal}"
+}

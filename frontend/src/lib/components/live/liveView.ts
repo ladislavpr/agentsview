@@ -1,0 +1,148 @@
+import type { LivePreview, LiveSession, LiveSessionStatus } from "../../api/generated/index";
+import { m } from "../../i18n/index.js";
+
+export const LIVE_STATUSES: readonly LiveSessionStatus[] = [
+  "working",
+  "waiting",
+  "idle",
+  "errored",
+  "finished",
+];
+
+export interface LiveGroup {
+  /** The working directory the group's sessions share. */
+  key: string;
+  project: string;
+  sessions: LiveSession[];
+}
+
+/**
+ * Sessions grouped by working directory, as the dashboard shows them: the
+ * groups with the most sessions first, then by project name. Sessions keep
+ * the server's order (process start) inside a group, so cards do not move
+ * when their status changes.
+ */
+export function groupLiveSessions(sessions: readonly LiveSession[]): LiveGroup[] {
+  const groups = new Map<string, LiveGroup>();
+  for (const session of sessions) {
+    const key = session.cwd || session.project;
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, project: session.project || key, sessions: [] };
+      groups.set(key, group);
+    }
+    group.sessions.push(session);
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      b.sessions.length - a.sessions.length ||
+      a.project.localeCompare(b.project) ||
+      a.key.localeCompare(b.key),
+  );
+}
+
+export function countByStatus(sessions: readonly LiveSession[]): Record<LiveSessionStatus, number> {
+  const counts: Record<LiveSessionStatus, number> = {
+    working: 0,
+    waiting: 0,
+    idle: 0,
+    errored: 0,
+    finished: 0,
+  };
+  for (const session of sessions) counts[session.status]++;
+  return counts;
+}
+
+export interface PreviewLine {
+  role: "user" | "assistant";
+  text: string;
+}
+
+/** The newer of the last user message and the last assistant text. */
+export function previewLine(preview: LivePreview): PreviewLine | null {
+  const assistant = preview.last_assistant_text?.trim();
+  const user = preview.last_user_message?.trim();
+  if (preview.assistant_is_newer && assistant) return { role: "assistant", text: assistant };
+  if (user) return { role: "user", text: user };
+  if (assistant) return { role: "assistant", text: assistant };
+  return null;
+}
+
+/** What the session waits for, if anything: a tool approval or a reply. */
+export function waitingFor(session: LiveSession): "approval" | "reply" | null {
+  if (session.status !== "waiting") return null;
+  return session.pending_tool_use ? "approval" : "reply";
+}
+
+/** Sessions without a Claude session id yet are listed as `pid-<pid>`;
+ * they have no transcript to open. */
+export function hasTranscript(session: LiveSession): boolean {
+  return !session.id.startsWith("pid-");
+}
+
+export function liveStatusLabel(status: LiveSessionStatus): string {
+  switch (status) {
+    case "working":
+      return m.live_status_working();
+    case "waiting":
+      return m.live_status_waiting();
+    case "idle":
+      return m.live_status_idle();
+    case "errored":
+      return m.live_status_errored();
+    case "finished":
+      return m.live_status_finished();
+  }
+}
+
+export function liveStatusCountLabel(status: LiveSessionStatus, count: number): string {
+  switch (status) {
+    case "working":
+      return m.live_count_working({ count });
+    case "waiting":
+      return m.live_count_waiting({ count });
+    case "idle":
+      return m.live_count_idle({ count });
+    case "errored":
+      return m.live_count_errored({ count });
+    case "finished":
+      return m.live_count_finished({ count });
+  }
+}
+
+export function sessionTitle(session: LiveSession): string {
+  return session.title?.trim() || m.live_untitled();
+}
+
+/** Where the session shows: the terminal app, plus its tmux pane. */
+export function terminalLabel(session: LiveSession): string {
+  const { app_name: app, tmux } = session.terminal;
+  if (!tmux) return app;
+  return `${app} · tmux ${tmux.session}:${tmux.window}.${tmux.pane}`;
+}
+
+export type LiveViewMode = "grid" | "list";
+
+const VIEW_MODE_KEY = "agentsview-live-view-mode";
+const HIDE_STALE_KEY = "agentsview-live-hide-stale";
+
+function storage(): Storage | null {
+  return typeof localStorage === "undefined" ? null : localStorage;
+}
+
+export function loadViewMode(): LiveViewMode {
+  return storage()?.getItem(VIEW_MODE_KEY) === "list" ? "list" : "grid";
+}
+
+export function saveViewMode(mode: LiveViewMode): void {
+  storage()?.setItem(VIEW_MODE_KEY, mode);
+}
+
+export function loadHideStale(): boolean {
+  return storage()?.getItem(HIDE_STALE_KEY) === "1";
+}
+
+export function saveHideStale(hide: boolean): void {
+  if (hide) storage()?.setItem(HIDE_STALE_KEY, "1");
+  else storage()?.removeItem(HIDE_STALE_KEY);
+}

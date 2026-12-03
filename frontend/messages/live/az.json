@@ -1,0 +1,53 @@
+{
+  "live_nav_tab": "Canlı",
+  "live_title": "Canlı sessiyalar",
+  "live_status_counts_label": "Vəziyyətə görə sessiyalar",
+  "live_count_working": "{count} işləyir",
+  "live_count_waiting": "{count} gözləyir",
+  "live_count_idle": "{count} boşdadır",
+  "live_count_errored": "{count} xətalı",
+  "live_count_finished": "{count} bitib",
+  "live_status_working": "İşləyir",
+  "live_status_waiting": "Gözləyir",
+  "live_status_idle": "Boşdadır",
+  "live_status_errored": "Xəta",
+  "live_status_finished": "Bitib",
+  "live_hide_stale": "Köhnəlmiş sessiyaları gizlət ({count})",
+  "live_view_label": "Görünüş",
+  "live_view_grid": "Şəbəkə",
+  "live_view_list": "Siyahı",
+  "live_stale": "Köhnəlib",
+  "live_stale_title": "Transkript uzun müddətdir dəyişməyib",
+  "live_orphaned": "Sahibsiz",
+  "live_orphaned_title": "Bu sessiyanı heç bir terminal göstərmir: tmux sessiyası ayrılıb və ya terminal bağlanıb",
+  "live_awaiting_approval": "Təsdiq gözləyir",
+  "live_awaiting_reply": "Cavabınızı gözləyir",
+  "live_preview_user": "Siz",
+  "live_preview_assistant": "Claude",
+  "live_preview_empty": "Hələ mesaj yoxdur",
+  "live_last_activity_title": "Son fəaliyyət: {time}",
+  "live_terminal_title": "Terminal: {terminal}",
+  "live_open_transcript": "Transkripti aç: {title}",
+  "live_no_transcript": "Transkript hələ əlçatan deyil",
+  "live_tool_warning_title": "Bu əmrdə riskli nümunə var",
+  "live_untitled": "Adsız sessiya",
+  "live_loading": "İşləyən sessiyalar axtarılır…",
+  "live_empty_title": "İşləyən sessiya yoxdur",
+  "live_empty_description": "Terminalda Claude Code-u başladın, sessiya bir neçə saniyəyə burada görünəcək.",
+  "live_all_stale_title": "Yalnız köhnəlmiş sessiyalar işləyir",
+  "live_all_stale_description": "İşləyən bütün sessiyalar uzun müddətdir sakitdir. Onları köhnəlmiş sessiyalar açarı ilə göstərin.",
+  "live_show_stale": "Köhnəlmiş sessiyaları göstər",
+  "live_unavailable_title": "Canlı sessiyalar burada əlçatan deyil",
+  "live_unavailable_description": "Agent Session Control işləyən sessiyaları yalnız bu maşında yazıla bilən arxivi olan lokal demondan görür. Bu server yalnız oxumaq üçündür və ya arxivi başqa maşına aiddir.",
+  "live_group_count": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} sessiya",
+        "countPlural=other": "{countLabel} sessiya"
+      }
+    }
+  ],
+  "live_badge_title": "{terminal} içində işləyir"
+}

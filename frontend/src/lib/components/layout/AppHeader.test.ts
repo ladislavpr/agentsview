@@ -351,6 +351,7 @@ describe("AppHeader export actions", () => {
       nav!.querySelectorAll<HTMLElement>(".kit-top-bar__probe .kit-top-bar__tab"),
     ).map((b) => b.textContent?.trim());
     for (const expected of [
+      "Live",
       "Sessions",
       "Usage",
       "Activity",

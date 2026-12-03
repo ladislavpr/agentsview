@@ -1,0 +1,311 @@
+<script lang="ts">
+  import type { LiveSession } from "../../api/generated/index";
+  import { m } from "../../i18n/index.js";
+  import { ClockIcon, GitBranchIcon, SquareTerminalIcon } from "../../icons.js";
+  import { router } from "../../stores/router.svelte.js";
+  import { formatRelativeTime, formatTimestamp } from "../../utils/format.js";
+  import LiveStatusBadge from "./LiveStatusBadge.svelte";
+  import LiveToolChip from "./LiveToolChip.svelte";
+  import {
+    hasTranscript,
+    previewLine,
+    sessionTitle,
+    terminalLabel,
+    waitingFor,
+  } from "./liveView.js";
+
+  interface Props {
+    session: LiveSession;
+    /** The page clock; relative times refresh when it ticks. */
+    now: number;
+  }
+
+  let { session, now }: Props = $props();
+
+  const title = $derived(sessionTitle(session));
+  const line = $derived(previewLine(session.preview));
+  const waiting = $derived(waitingFor(session));
+  const tools = $derived(session.preview.last_tools);
+  // Older tool calls say nothing about what an idle session does now.
+  const showTools = $derived(
+    tools.length > 0 && (session.status === "working" || waiting === "approval"),
+  );
+  const activity = $derived.by(() => {
+    void now;
+    return formatRelativeTime(session.last_activity);
+  });
+  const contentId = $derived(`live-card-${session.pid}`);
+
+  function open(event: MouseEvent) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
+      return;
+    event.preventDefault();
+    router.navigateToSession(session.id);
+  }
+</script>
+
+{#snippet body()}
+  <div class="live-card__top">
+    <LiveStatusBadge status={session.status} stale={session.stale} />
+    {#if session.stale}
+      <span class="live-flag" title={m.live_stale_title()}>{m.live_stale()}</span>
+    {/if}
+    {#if session.orphaned}
+      <span class="live-flag live-flag--orphaned" title={m.live_orphaned_title()}
+        >{m.live_orphaned()}</span
+      >
+    {/if}
+    {#if session.last_activity}
+      <span
+        class="live-card__time"
+        title={m.live_last_activity_title({ time: formatTimestamp(session.last_activity, true) })}
+      >
+        <ClockIcon size="11" strokeWidth="2" aria-hidden="true" />
+        {activity}
+      </span>
+    {/if}
+  </div>
+
+  <h3 class="live-card__title">{title}</h3>
+
+  <div class="live-card__meta">
+    <span class="live-card__project">{session.project}</span>
+    {#if session.branch}
+      <span class="live-card__branch">
+        <GitBranchIcon size="11" strokeWidth="2" aria-hidden="true" />
+        {session.branch}
+      </span>
+    {/if}
+  </div>
+
+  {#if waiting}
+    <div class="live-card__waiting" data-waiting={waiting}>
+      <strong>
+        {waiting === "approval" ? m.live_awaiting_approval() : m.live_awaiting_reply()}
+      </strong>
+      {#if waiting === "approval"}
+        {#each tools as tool, i (i)}
+          <LiveToolChip {tool} />
+        {/each}
+      {/if}
+    </div>
+  {/if}
+
+  {#if line}
+    <p class="live-card__preview" data-role={line.role}>
+      <span class="live-card__role">
+        {line.role === "assistant" ? m.live_preview_assistant() : m.live_preview_user()}
+      </span>
+      {line.text}
+    </p>
+  {:else if session.preview.message_count === 0}
+    <p class="live-card__preview live-card__preview--empty">{m.live_preview_empty()}</p>
+  {/if}
+
+  {#if showTools && waiting !== "approval"}
+    <div class="live-card__tools">
+      {#each tools as tool, i (i)}
+        <LiveToolChip {tool} />
+      {/each}
+    </div>
+  {/if}
+
+  <div class="live-card__terminal" title={m.live_terminal_title({ terminal: terminalLabel(session) })}>
+    <SquareTerminalIcon size="11" strokeWidth="2" aria-hidden="true" />
+    {terminalLabel(session)}
+  </div>
+{/snippet}
+
+{#if hasTranscript(session)}
+  <a
+    class="live-card live-card--{session.status}"
+    class:live-card--stale={session.stale}
+    data-live-session={session.id}
+    href={router.buildSessionHref(session.id)}
+    aria-label={m.live_open_transcript({ title })}
+    aria-describedby={contentId}
+    onclick={open}
+  >
+    <div id={contentId} class="live-card__body">{@render body()}</div>
+  </a>
+{:else}
+  <article
+    class="live-card live-card--{session.status}"
+    class:live-card--stale={session.stale}
+    data-live-session={session.id}
+    title={m.live_no_transcript()}
+  >
+    <div class="live-card__body">{@render body()}</div>
+  </article>
+{/if}
+
+<style>
+  .live-card {
+    display: block;
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--border-muted);
+    border-radius: var(--radius-lg);
+    background: var(--bg-surface);
+    color: inherit;
+    text-decoration: none;
+    transition: border-color 0.15s;
+  }
+
+  a.live-card:hover {
+    border-color: var(--border-default);
+  }
+
+  /* The edge carries the status at rest; the badge says which. */
+  .live-card--working {
+    border-color: color-mix(in srgb, var(--accent-green) 40%, var(--border-muted));
+  }
+
+  .live-card--waiting {
+    border-color: color-mix(in srgb, var(--status-waiting) 55%, var(--border-muted));
+  }
+
+  .live-card--errored {
+    border-color: color-mix(in srgb, var(--accent-red) 40%, var(--border-muted));
+  }
+
+  /* Stale cards step back with a dashed edge rather than lower opacity,
+     which would take their text below AA contrast. */
+  .live-card--stale {
+    border-style: dashed;
+    border-color: var(--border-default);
+    background: var(--bg-primary);
+  }
+
+  .live-card__body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .live-card__top {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .live-flag {
+    padding: 2px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border-default);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 14px;
+    color: var(--text-secondary);
+  }
+
+  .live-flag--orphaned {
+    border-color: color-mix(in srgb, var(--accent-orange) 50%, transparent);
+    color: var(--accent-orange-ink);
+  }
+
+  .live-card__time {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .live-card__title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--text-primary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+
+  .live-card__meta,
+  .live-card__terminal {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .live-card__terminal {
+    gap: 4px;
+    font-family: var(--font-sans);
+  }
+
+  .live-card__project {
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .live-card__branch {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .live-card__waiting {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border-left: 3px solid var(--status-waiting);
+    border-radius: var(--radius-sm);
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+    background: color-mix(in srgb, var(--status-waiting) 12%, transparent);
+    font-size: 12px;
+    color: color-mix(in srgb, var(--status-waiting) 45%, var(--text-primary));
+  }
+
+  .live-card__preview {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+
+  .live-card__preview--empty {
+    font-style: italic;
+    color: var(--text-muted);
+  }
+
+  .live-card__role {
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-right: 4px;
+  }
+
+  .live-card__tools {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+</style>

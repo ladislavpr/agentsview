@@ -1,0 +1,53 @@
+{
+  "live_nav_tab": "En vivo",
+  "live_title": "Sesiones en vivo",
+  "live_status_counts_label": "Sesiones por estado",
+  "live_count_working": "{count} trabajando",
+  "live_count_waiting": "{count} esperando",
+  "live_count_idle": "{count} inactivas",
+  "live_count_errored": "{count} con error",
+  "live_count_finished": "{count} terminadas",
+  "live_status_working": "Trabajando",
+  "live_status_waiting": "Esperando",
+  "live_status_idle": "Inactiva",
+  "live_status_errored": "Error",
+  "live_status_finished": "Terminada",
+  "live_hide_stale": "Ocultar sesiones estancadas ({count})",
+  "live_view_label": "Vista",
+  "live_view_grid": "Cuadrícula",
+  "live_view_list": "Lista",
+  "live_stale": "Estancada",
+  "live_stale_title": "La transcripción no ha cambiado en mucho tiempo",
+  "live_orphaned": "Huérfana",
+  "live_orphaned_title": "Ningún terminal muestra esta sesión: su sesión de tmux está separada o su terminal se cerró",
+  "live_awaiting_approval": "Esperando aprobación",
+  "live_awaiting_reply": "Esperando tu respuesta",
+  "live_preview_user": "Tú",
+  "live_preview_assistant": "Claude",
+  "live_preview_empty": "Aún no hay mensajes",
+  "live_last_activity_title": "Última actividad: {time}",
+  "live_terminal_title": "Terminal: {terminal}",
+  "live_open_transcript": "Abrir la transcripción: {title}",
+  "live_no_transcript": "La transcripción aún no está disponible",
+  "live_tool_warning_title": "Patrón arriesgado en este comando",
+  "live_untitled": "Sesión sin título",
+  "live_loading": "Buscando sesiones en ejecución…",
+  "live_empty_title": "No hay sesiones en ejecución",
+  "live_empty_description": "Inicia Claude Code en un terminal y la sesión aparecerá aquí en unos segundos.",
+  "live_all_stale_title": "Solo hay sesiones estancadas en ejecución",
+  "live_all_stale_description": "Todas las sesiones en ejecución llevan mucho tiempo sin actividad. Muéstralas con el interruptor de sesiones estancadas.",
+  "live_show_stale": "Mostrar sesiones estancadas",
+  "live_unavailable_title": "Las sesiones en vivo no están disponibles aquí",
+  "live_unavailable_description": "Agent Session Control solo ve las sesiones en ejecución desde un demonio local con un archivo modificable en esta máquina. Este servidor es de solo lectura o su archivo pertenece a otra máquina.",
+  "live_group_count": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} sesión",
+        "countPlural=other": "{countLabel} sesiones"
+      }
+    }
+  ],
+  "live_badge_title": "En ejecución en {terminal}"
+}

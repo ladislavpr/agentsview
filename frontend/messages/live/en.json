@@ -1,0 +1,53 @@
+{
+  "live_nav_tab": "Live",
+  "live_title": "Live sessions",
+  "live_status_counts_label": "Sessions by status",
+  "live_count_working": "{count} working",
+  "live_count_waiting": "{count} waiting",
+  "live_count_idle": "{count} idle",
+  "live_count_errored": "{count} with errors",
+  "live_count_finished": "{count} finished",
+  "live_status_working": "Working",
+  "live_status_waiting": "Waiting",
+  "live_status_idle": "Idle",
+  "live_status_errored": "Error",
+  "live_status_finished": "Finished",
+  "live_hide_stale": "Hide stale ({count})",
+  "live_view_label": "View",
+  "live_view_grid": "Grid",
+  "live_view_list": "List",
+  "live_stale": "Stale",
+  "live_stale_title": "The transcript has not changed for a long while",
+  "live_orphaned": "Orphaned",
+  "live_orphaned_title": "No terminal shows this session: its tmux session is detached or its terminal closed",
+  "live_awaiting_approval": "Waiting for approval",
+  "live_awaiting_reply": "Waiting for your reply",
+  "live_preview_user": "You",
+  "live_preview_assistant": "Claude",
+  "live_preview_empty": "No messages yet",
+  "live_last_activity_title": "Last activity: {time}",
+  "live_terminal_title": "Terminal: {terminal}",
+  "live_open_transcript": "Open the transcript: {title}",
+  "live_no_transcript": "The transcript is not available yet",
+  "live_tool_warning_title": "Risky pattern in this command",
+  "live_untitled": "Untitled session",
+  "live_loading": "Looking for running sessions…",
+  "live_empty_title": "No running sessions",
+  "live_empty_description": "Start Claude Code in a terminal and the session appears here within a few seconds.",
+  "live_all_stale_title": "Only stale sessions are running",
+  "live_all_stale_description": "Every running session has been quiet for a long while. Show them with the stale switch.",
+  "live_show_stale": "Show stale sessions",
+  "live_unavailable_title": "Live sessions are not available here",
+  "live_unavailable_description": "Agent Session Control sees running sessions only from a local daemon with a writable archive on this machine. This server is read-only or its archive belongs to another machine.",
+  "live_group_count": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} session",
+        "countPlural=other": "{countLabel} sessions"
+      }
+    }
+  ],
+  "live_badge_title": "Running now in {terminal}"
+}

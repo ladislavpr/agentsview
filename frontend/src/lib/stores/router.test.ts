@@ -55,7 +55,16 @@ describe("parsePath", () => {
   });
 
   it("parses page routes", () => {
-    for (const route of ["usage", "recall", "quality", "friction", "pinned", "trash", "settings"]) {
+    for (const route of [
+      "live",
+      "usage",
+      "recall",
+      "quality",
+      "friction",
+      "pinned",
+      "trash",
+      "settings",
+    ]) {
       setURL(`/${route}`);
       const result = parsePath();
       expect(result.route).toBe(route);

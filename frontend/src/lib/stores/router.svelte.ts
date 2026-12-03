@@ -5,6 +5,7 @@ import {
 } from "./sessionRouteParams.js";
 
 export type Route =
+  | "live"
   | "sessions"
   | "usage"
   | "token-usage"
@@ -19,6 +20,7 @@ export type Route =
   | "settings";
 
 const VALID_ROUTES: ReadonlySet<string> = new Set<Route>([
+  "live",
   "sessions",
   "usage",
   "token-usage",

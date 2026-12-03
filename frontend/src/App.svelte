@@ -33,6 +33,7 @@
   import RecentEditsPage from "./lib/components/recentedits/RecentEditsPage.svelte";
   import DataPage from "./lib/components/data/DataPage.svelte";
   import SettingsPage from "./lib/components/settings/SettingsPage.svelte";
+  import LivePage from "./lib/components/live/LivePage.svelte";
   import { sessions } from "./lib/stores/sessions.svelte.js";
   import { filtersToParams } from "./lib/stores/sessionFilters.js";
   import { messages } from "./lib/stores/messages.svelte.js";
@@ -870,9 +871,13 @@
 
 <FlashBanner toneLabels={{ danger: m.settings_save_error_label() }} />
 
-{#if router.route === "usage" || router.route === "token-usage" || router.route === "activity" || router.route === "recall" || router.route === "quality" || router.route === "friction" || router.route === "pinned" || router.route === "trash" || router.route === "recent-edits"}
+{#if router.route === "live" || router.route === "usage" || router.route === "token-usage" || router.route === "activity" || router.route === "recall" || router.route === "quality" || router.route === "friction" || router.route === "pinned" || router.route === "trash" || router.route === "recent-edits"}
   <div class="page-scroll-host" bind:this={pageScrollHost}>
-    {#if router.route === "usage" || router.route === "token-usage"}
+    {#if router.route === "live"}
+      <div class="page-scroll" {@attach overlayScrollbars({ axis: "y", host: pageScrollHost })}>
+        <LivePage />
+      </div>
+    {:else if router.route === "usage" || router.route === "token-usage"}
       <div class="page-scroll" {@attach overlayScrollbars({ axis: "y", host: pageScrollHost })}>
         <UsagePage />
       </div>

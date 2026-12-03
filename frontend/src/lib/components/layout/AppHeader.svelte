@@ -62,6 +62,7 @@
   const frictionNavVisible = $derived(sync.serverVersion?.friction_readable === true);
 
   const tabs: TopBarTab[] = $derived([
+    { id: "live", label: m.live_nav_tab() },
     { id: "sessions", label: m.nav_sessions() },
     { id: "usage", label: m.nav_usage() },
     { id: "activity", label: m.nav_activity() },

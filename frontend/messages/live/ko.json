@@ -1,0 +1,53 @@
+{
+  "live_nav_tab": "실시간",
+  "live_title": "실시간 세션",
+  "live_status_counts_label": "상태별 세션",
+  "live_count_working": "작업 중 {count}",
+  "live_count_waiting": "대기 중 {count}",
+  "live_count_idle": "유휴 {count}",
+  "live_count_errored": "오류 {count}",
+  "live_count_finished": "종료됨 {count}",
+  "live_status_working": "작업 중",
+  "live_status_waiting": "대기 중",
+  "live_status_idle": "유휴",
+  "live_status_errored": "오류",
+  "live_status_finished": "종료됨",
+  "live_hide_stale": "오래된 세션 숨기기 ({count})",
+  "live_view_label": "보기",
+  "live_view_grid": "그리드",
+  "live_view_list": "목록",
+  "live_stale": "오래됨",
+  "live_stale_title": "대화 기록이 오랫동안 변경되지 않았습니다",
+  "live_orphaned": "분리됨",
+  "live_orphaned_title": "이 세션을 표시하는 터미널이 없습니다: tmux 세션이 분리되었거나 터미널이 닫혔습니다",
+  "live_awaiting_approval": "승인 대기 중",
+  "live_awaiting_reply": "답장 대기 중",
+  "live_preview_user": "나",
+  "live_preview_assistant": "Claude",
+  "live_preview_empty": "아직 메시지가 없습니다",
+  "live_last_activity_title": "마지막 활동: {time}",
+  "live_terminal_title": "터미널: {terminal}",
+  "live_open_transcript": "대화 기록 열기: {title}",
+  "live_no_transcript": "대화 기록을 아직 사용할 수 없습니다",
+  "live_tool_warning_title": "이 명령에 위험한 패턴이 있습니다",
+  "live_untitled": "제목 없는 세션",
+  "live_loading": "실행 중인 세션을 찾는 중…",
+  "live_empty_title": "실행 중인 세션이 없습니다",
+  "live_empty_description": "터미널에서 Claude Code를 시작하면 몇 초 안에 세션이 여기에 표시됩니다.",
+  "live_all_stale_title": "오래된 세션만 실행 중입니다",
+  "live_all_stale_description": "실행 중인 모든 세션이 오랫동안 활동이 없었습니다. 오래된 세션 스위치로 표시하세요.",
+  "live_show_stale": "오래된 세션 표시",
+  "live_unavailable_title": "여기서는 실시간 세션을 사용할 수 없습니다",
+  "live_unavailable_description": "Agent Session Control은 이 컴퓨터에서 쓰기 가능한 아카이브를 사용하는 로컬 데몬에서만 실행 중인 세션을 볼 수 있습니다. 이 서버는 읽기 전용이거나 아카이브가 다른 컴퓨터에 속해 있습니다.",
+  "live_group_count": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "세션 {countLabel}개",
+        "countPlural=other": "세션 {countLabel}개"
+      }
+    }
+  ],
+  "live_badge_title": "{terminal}에서 실행 중"
+}

@@ -1,0 +1,53 @@
+{
+  "live_nav_tab": "实时",
+  "live_title": "实时会话",
+  "live_status_counts_label": "按状态统计的会话",
+  "live_count_working": "{count} 个运行中",
+  "live_count_waiting": "{count} 个等待中",
+  "live_count_idle": "{count} 个空闲",
+  "live_count_errored": "{count} 个出错",
+  "live_count_finished": "{count} 个已结束",
+  "live_status_working": "运行中",
+  "live_status_waiting": "等待中",
+  "live_status_idle": "空闲",
+  "live_status_errored": "出错",
+  "live_status_finished": "已结束",
+  "live_hide_stale": "隐藏陈旧会话（{count}）",
+  "live_view_label": "视图",
+  "live_view_grid": "网格",
+  "live_view_list": "列表",
+  "live_stale": "陈旧",
+  "live_stale_title": "对话记录已很久没有变化",
+  "live_orphaned": "孤立",
+  "live_orphaned_title": "没有终端显示此会话：其 tmux 会话已分离或终端已关闭",
+  "live_awaiting_approval": "等待批准",
+  "live_awaiting_reply": "等待你的回复",
+  "live_preview_user": "你",
+  "live_preview_assistant": "Claude",
+  "live_preview_empty": "暂无消息",
+  "live_last_activity_title": "最后活动：{time}",
+  "live_terminal_title": "终端：{terminal}",
+  "live_open_transcript": "打开对话记录：{title}",
+  "live_no_transcript": "对话记录尚不可用",
+  "live_tool_warning_title": "此命令包含有风险的模式",
+  "live_untitled": "未命名会话",
+  "live_loading": "正在查找运行中的会话…",
+  "live_empty_title": "没有运行中的会话",
+  "live_empty_description": "在终端中启动 Claude Code，几秒钟内会话就会出现在这里。",
+  "live_all_stale_title": "只有陈旧会话在运行",
+  "live_all_stale_description": "所有运行中的会话都已长时间没有活动。使用陈旧开关显示它们。",
+  "live_show_stale": "显示陈旧会话",
+  "live_unavailable_title": "此处无法使用实时会话",
+  "live_unavailable_description": "Agent Session Control 只能通过本机上带有可写存档的本地守护进程查看运行中的会话。此服务器为只读，或其存档属于另一台机器。",
+  "live_group_count": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 个会话",
+        "countPlural=other": "{countLabel} 个会话"
+      }
+    }
+  ],
+  "live_badge_title": "正在 {terminal} 中运行"
+}

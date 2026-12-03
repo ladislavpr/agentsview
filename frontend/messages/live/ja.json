@@ -1,0 +1,53 @@
+{
+  "live_nav_tab": "ライブ",
+  "live_title": "ライブセッション",
+  "live_status_counts_label": "状態別のセッション",
+  "live_count_working": "作業中 {count}",
+  "live_count_waiting": "待機中 {count}",
+  "live_count_idle": "アイドル {count}",
+  "live_count_errored": "エラー {count}",
+  "live_count_finished": "終了 {count}",
+  "live_status_working": "作業中",
+  "live_status_waiting": "待機中",
+  "live_status_idle": "アイドル",
+  "live_status_errored": "エラー",
+  "live_status_finished": "終了",
+  "live_hide_stale": "古いセッションを非表示 ({count})",
+  "live_view_label": "表示",
+  "live_view_grid": "グリッド",
+  "live_view_list": "リスト",
+  "live_stale": "古い",
+  "live_stale_title": "トランスクリプトが長い間変更されていません",
+  "live_orphaned": "孤立",
+  "live_orphaned_title": "このセッションを表示しているターミナルがありません: tmux セッションがデタッチされたか、ターミナルが閉じられています",
+  "live_awaiting_approval": "承認待ち",
+  "live_awaiting_reply": "返信待ち",
+  "live_preview_user": "あなた",
+  "live_preview_assistant": "Claude",
+  "live_preview_empty": "まだメッセージはありません",
+  "live_last_activity_title": "最終アクティビティ: {time}",
+  "live_terminal_title": "ターミナル: {terminal}",
+  "live_open_transcript": "トランスクリプトを開く: {title}",
+  "live_no_transcript": "トランスクリプトはまだ利用できません",
+  "live_tool_warning_title": "このコマンドには危険なパターンがあります",
+  "live_untitled": "無題のセッション",
+  "live_loading": "実行中のセッションを探しています…",
+  "live_empty_title": "実行中のセッションはありません",
+  "live_empty_description": "ターミナルで Claude Code を起動すると、数秒でセッションがここに表示されます。",
+  "live_all_stale_title": "実行中なのは古いセッションだけです",
+  "live_all_stale_description": "実行中のセッションはすべて長い間動きがありません。古いセッションのスイッチで表示できます。",
+  "live_show_stale": "古いセッションを表示",
+  "live_unavailable_title": "ここではライブセッションを利用できません",
+  "live_unavailable_description": "Agent Session Control が実行中のセッションを確認できるのは、このマシン上で書き込み可能なアーカイブを持つローカルデーモンからだけです。このサーバーは読み取り専用か、アーカイブが別のマシンのものです。",
+  "live_group_count": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} セッション",
+        "countPlural=other": "{countLabel} セッション"
+      }
+    }
+  ],
+  "live_badge_title": "{terminal} で実行中"
+}

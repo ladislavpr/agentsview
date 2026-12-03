@@ -1,3 +1,5 @@
+import type { LiveSessionStatus } from "../api/generated/index";
+
 /** Minimal shape that StatusDot / getSessionStatus need from a
  * row. Both the full `Session` and the lighter `TopSession`
  * (analytics top list) match it structurally — the recency
@@ -90,3 +92,14 @@ export function getSessionStatus(
   if (age < STALE_MS) return "stale";
   return "unclean";
 }
+
+/** Agent Session Control: a live status in this file's vocabulary. A dead
+ * process (finished) reads as quiet; an API error as unclean, the warning
+ * dot, since StatusDot has no error state. */
+export const LIVE_SESSION_STATUS: Record<LiveSessionStatus, SessionStatus> = {
+  working: "working",
+  waiting: "waiting",
+  idle: "idle",
+  errored: "unclean",
+  finished: "quiet",
+};

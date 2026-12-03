@@ -1,0 +1,289 @@
+<script lang="ts">
+  import { Button, EmptyState, SegmentedControl, StatusDot, Toggle } from "@kenn-io/kit-ui";
+  import { onMount } from "svelte";
+  import { m } from "../../i18n/index.js";
+  import { ActivityIcon, LayoutGridIcon, LayoutListIcon } from "../../icons.js";
+  import { liveSessions } from "../../stores/live.svelte.js";
+  import { LIVE_SESSION_STATUS } from "../../stores/sessionStatus.svelte.js";
+  import { formatCount } from "../../utils/format.js";
+  import LibraryPageHeader from "../shared/LibraryPageHeader.svelte";
+  import LoadError from "../shared/LoadError.svelte";
+  import LoadingState from "../shared/LoadingState.svelte";
+  import LiveCard from "./LiveCard.svelte";
+  import LiveRow from "./LiveRow.svelte";
+  import {
+    countByStatus,
+    groupLiveSessions,
+    LIVE_STATUSES,
+    liveStatusCountLabel,
+    loadHideStale,
+    loadViewMode,
+    saveHideStale,
+    saveViewMode,
+    type LiveGroup,
+    type LiveViewMode,
+  } from "./liveView.js";
+
+  let viewMode: LiveViewMode = $state(loadViewMode());
+  let hideStale = $state(loadHideStale());
+  // Relative times ("5m ago") refresh on this clock.
+  let now = $state(Date.now());
+
+  onMount(() => {
+    const release = liveSessions.retain();
+    const clock = setInterval(() => (now = Date.now()), 30_000);
+    return () => {
+      clearInterval(clock);
+      release();
+    };
+  });
+
+  const all = $derived(liveSessions.sessions);
+  const staleCount = $derived(all.filter((s) => s.stale).length);
+  const shown = $derived(hideStale ? all.filter((s) => !s.stale) : all);
+  const counts = $derived(countByStatus(all));
+  const groups = $derived(groupLiveSessions(shown));
+  // A lone card gets no group chrome; several single-session groups share
+  // one grid, each card under its own small heading.
+  const multiGroups = $derived(groups.filter((g) => g.sessions.length > 1));
+  const singleGroups = $derived(groups.filter((g) => g.sessions.length === 1));
+  const firstLoad = $derived(liveSessions.scannedAt === null);
+
+  const viewOptions = $derived([
+    { value: "grid", label: m.live_view_grid() },
+    { value: "list", label: m.live_view_list() },
+  ]);
+
+  function setViewMode(value: string) {
+    viewMode = value === "list" ? "list" : "grid";
+    saveViewMode(viewMode);
+  }
+
+  function setHideStale(value: boolean) {
+    hideStale = value;
+    saveHideStale(value);
+  }
+</script>
+
+{#snippet groupHeading(group: LiveGroup, showCount: boolean)}
+  <h2 class="live-group__heading" title={group.key}>
+    <span class="live-group__name">{group.project}</span>
+    {#if showCount}
+      <span class="live-group__count">
+        {m.live_group_count({
+          count: group.sessions.length,
+          countLabel: formatCount(group.sessions.length),
+        })}
+      </span>
+    {/if}
+  </h2>
+{/snippet}
+
+{#snippet sessionsOf(group: LiveGroup)}
+  {#if viewMode === "list"}
+    <div class="live-list">
+      {#each group.sessions as session (session.id)}
+        <LiveRow {session} {now} />
+      {/each}
+    </div>
+  {:else}
+    <div class="live-grid">
+      {#each group.sessions as session (session.id)}
+        <LiveCard {session} {now} />
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
+<div class="live-page">
+  <LibraryPageHeader title={m.live_title()}>
+    {#snippet trailing()}
+      {#if all.length > 0}
+        <span class="live-counts" role="group" aria-label={m.live_status_counts_label()}>
+          {#each LIVE_STATUSES as status (status)}
+            {#if counts[status] > 0}
+              <span class="live-count" data-status={status}>
+                <StatusDot status={LIVE_SESSION_STATUS[status]} label="" size={7} />
+                {liveStatusCountLabel(status, counts[status])}
+              </span>
+            {/if}
+          {/each}
+        </span>
+      {/if}
+    {/snippet}
+    {#snippet actions()}
+      <div class="live-actions">
+        {#if staleCount > 0}
+          <Toggle
+            checked={hideStale}
+            label={m.live_hide_stale({ count: formatCount(staleCount) })}
+            onchange={setHideStale}
+          />
+        {/if}
+        <SegmentedControl
+          options={viewOptions}
+          value={viewMode}
+          ariaLabel={m.live_view_label()}
+          onchange={setViewMode}
+        >
+          {#snippet segment(option)}
+            {#if option.value === "list"}
+              <LayoutListIcon size="14" strokeWidth="2" aria-hidden="true" />
+            {:else}
+              <LayoutGridIcon size="14" strokeWidth="2" aria-hidden="true" />
+            {/if}
+          {/snippet}
+        </SegmentedControl>
+      </div>
+    {/snippet}
+  </LibraryPageHeader>
+
+  {#if liveSessions.unavailable}
+    <EmptyState
+      align="top"
+      title={m.live_unavailable_title()}
+      description={m.live_unavailable_description()}
+    >
+      {#snippet icon()}
+        <ActivityIcon size="24" strokeWidth="1.75" />
+      {/snippet}
+    </EmptyState>
+  {:else if liveSessions.error && firstLoad}
+    <LoadError message={liveSessions.error} onRetry={() => liveSessions.retry()} />
+  {:else if firstLoad}
+    <LoadingState label={m.live_loading()} />
+  {:else if all.length === 0}
+    <EmptyState align="top" title={m.live_empty_title()} description={m.live_empty_description()}>
+      {#snippet icon()}
+        <ActivityIcon size="24" strokeWidth="1.75" />
+      {/snippet}
+    </EmptyState>
+  {:else}
+    {#if liveSessions.error}
+      <LoadError message={liveSessions.error} onRetry={() => liveSessions.retry()} />
+    {/if}
+    {#if shown.length === 0}
+      <EmptyState
+        align="top"
+        title={m.live_all_stale_title()}
+        description={m.live_all_stale_description()}
+      >
+        {#snippet icon()}
+          <ActivityIcon size="24" strokeWidth="1.75" />
+        {/snippet}
+        <Button onclick={() => setHideStale(false)}>{m.live_show_stale()}</Button>
+      </EmptyState>
+    {:else if groups.length === 1 && shown.length === 1}
+      {@render sessionsOf(groups[0]!)}
+    {:else}
+      <div class="live-groups">
+        {#each multiGroups as group (group.key)}
+          <section class="live-group">
+            {@render groupHeading(group, true)}
+            {@render sessionsOf(group)}
+          </section>
+        {/each}
+        {#if singleGroups.length > 0}
+          {#if viewMode === "grid"}
+            <div class="live-grid">
+              {#each singleGroups as group (group.key)}
+                <section class="live-group">
+                  {@render groupHeading(group, false)}
+                  <LiveCard session={group.sessions[0]!} {now} />
+                </section>
+              {/each}
+            </div>
+          {:else}
+            {#each singleGroups as group (group.key)}
+              <section class="live-group">
+                {@render groupHeading(group, false)}
+                {@render sessionsOf(group)}
+              </section>
+            {/each}
+          {/if}
+        {/if}
+      </div>
+    {/if}
+  {/if}
+</div>
+
+<style>
+  .live-page {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 28px 24px;
+  }
+
+  .live-counts {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .live-count {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .live-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .live-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .live-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .live-group__heading {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border-muted);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .live-group__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .live-group__count {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+
+  .live-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 12px;
+    align-items: start;
+  }
+
+  .live-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+</style>
