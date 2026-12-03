@@ -30,6 +30,7 @@ func (s *Server) registerLiveRoutes() {
 
 	s.get(group, "/sessions", "List running Claude Code sessions", s.humaLiveSessions)
 	s.stream(group, http.MethodGet, "/events", "Watch running Claude Code sessions", s.humaLiveEvents)
+	s.registerLiveTerminalRoutes(group)
 }
 
 // liveClaudeDir is Claude Code's configuration directory: the parent of the

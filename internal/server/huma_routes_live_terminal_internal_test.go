@@ -9,7 +9,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -52,8 +51,8 @@ func (r *liveTerminalRunner) sent() []string {
 	return sent
 }
 
-// newLiveTerminalFixture serves the live routes, terminal routes included,
-// with a controller whose commands go to a recording runner.
+// newLiveTerminalFixture serves the live routes with a terminal controller
+// whose commands go to a recording runner.
 func newLiveTerminalFixture(t *testing.T, sessions ...live.Session) (*syncRouteFixture, *liveTerminalRunner) {
 	t.Helper()
 	src := &liveTestSource{}
@@ -61,16 +60,7 @@ func newLiveTerminalFixture(t *testing.T, sessions ...live.Session) (*syncRouteF
 	f := newLiveFixture(t, src)
 	runner := &liveTerminalRunner{}
 	f.srv.liveTerminal = terminal.New(terminal.Config{Sessions: f.srv.live, Run: runner.run})
-	registerLiveTerminalRoutesForTest(f.srv)
 	return f, runner
-}
-
-// registerLiveTerminalRoutesForTest adds the terminal routes to a server
-// whose live group does not register them yet.
-func registerLiveTerminalRoutesForTest(s *Server) {
-	group := huma.NewGroup(s.api, "/api/v1/live")
-	configureRouteGroup(group, "Live")
-	s.registerLiveTerminalRoutes(group)
 }
 
 func liveTmuxSession() live.Session {
@@ -134,7 +124,6 @@ func TestLiveTerminalRoutesUnavailableOutsideLocalDaemon(t *testing.T) {
 	readOnly.live = live.NewMonitor(t.Context(), &liveTestSource{})
 	readOnlyRunner := &liveTerminalRunner{}
 	readOnly.liveTerminal = terminal.New(terminal.Config{Sessions: readOnly.live, Run: readOnlyRunner.run})
-	registerLiveTerminalRoutesForTest(readOnly)
 
 	detached, detachedRunner := newLiveTerminalFixture(t, liveTmuxSession())
 	require.NoError(t, detached.db.ClearHostSources(t.Context()))
