@@ -77,19 +77,28 @@ type Config struct {
 	Processes ProcessChecker
 	// Signal signals processes; os.Process.Signal when nil.
 	Signal Signaller
+
+	// Print runs `claude -p` for summaries (*ExecPrintRunner); summaries
+	// fail with ErrSummariesOff when nil.
+	Print PrintRunner
+	// DataDir holds live-meta.json, the title and description
+	// overrides.
+	DataDir string
 }
 
 // Service is the façade the server calls.
 type Service struct {
-	sessions Sessions
-	run      live.Runner
-	gitBin   string
-	tmuxBin  string
-	roots    *Roots
-	home     string
-	launcher Launcher
-	closer   TerminalCloser
-	ender    *processEnder
+	sessions  Sessions
+	run       live.Runner
+	gitBin    string
+	tmuxBin   string
+	roots     *Roots
+	home      string
+	launcher  Launcher
+	closer    TerminalCloser
+	ender     *processEnder
+	summaries *Summarizer
+	meta      *MetaStore
 }
 
 // New returns a Service. Roots that are not absolute after "~" expansion
@@ -127,17 +136,22 @@ func New(cfg Config) (*Service, error) {
 		signal = osSignaller{}
 	}
 	return &Service{
-		sessions: cfg.Sessions,
-		run:      run,
-		gitBin:   gitBin,
-		tmuxBin:  tmuxBin,
-		roots:    roots,
-		home:     home,
-		launcher: cfg.Launcher,
-		closer:   cfg.Closer,
-		ender:    newProcessEnder(processes, signal),
+		sessions:  cfg.Sessions,
+		run:       run,
+		gitBin:    gitBin,
+		tmuxBin:   tmuxBin,
+		roots:     roots,
+		home:      home,
+		launcher:  cfg.Launcher,
+		closer:    cfg.Closer,
+		ender:     newProcessEnder(processes, signal),
+		summaries: NewSummarizer(cfg.Print),
+		meta:      NewMetaStore(cfg.DataDir),
 	}, nil
 }
+
+// Meta returns the title and description overrides.
+func (s *Service) Meta() *MetaStore { return s.meta }
 
 // lookup finds a session in the live snapshot.
 func (s *Service) lookup(ctx context.Context, id string) (live.Session, error) {
