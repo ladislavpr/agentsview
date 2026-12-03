@@ -44,6 +44,7 @@
   import { m } from "../../i18n/index.js";
   import { failureMessage } from "../../utils/failure.js";
   import SessionPromptPicker from "./SessionPromptPicker.svelte";
+  import LiveSessionBadge from "../live/LiveSessionBadge.svelte";
 
   interface Props {
     session: Session | undefined;
@@ -426,6 +427,8 @@
             style:--agent-ink={agentInk(session.agent)}
             title={agentTitle}
           >{agentLabel(session.agent, session.agent_label)}</span>
+          <!-- Agent Session Control: the running session's live status. -->
+          <LiveSessionBadge sessionId={session.id} />
           {#if mainModelInfo.model}
             <span
               class="model-badge"

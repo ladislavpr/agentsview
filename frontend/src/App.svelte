@@ -34,6 +34,7 @@
   import DataPage from "./lib/components/data/DataPage.svelte";
   import SettingsPage from "./lib/components/settings/SettingsPage.svelte";
   import LivePage from "./lib/components/live/LivePage.svelte";
+  import { liveSessions } from "./lib/stores/live.svelte.js";
   import { sessions } from "./lib/stores/sessions.svelte.js";
   import { filtersToParams } from "./lib/stores/sessionFilters.js";
   import { messages } from "./lib/stores/messages.svelte.js";
@@ -794,6 +795,13 @@
   });
 
   let pageScrollHost: HTMLDivElement | undefined = $state(undefined);
+
+  // Agent Session Control: the session list's status dots prefer the live
+  // index (stores/sessionStatus.svelte.ts), so keep it connected while the
+  // list shows. The Live page retains it itself; both share one stream.
+  $effect(() => {
+    if (router.route === "sessions" && !settings.needsAuth) return liveSessions.retain();
+  });
 
   onMount(() => {
     globalAuthToken = getAuthToken();

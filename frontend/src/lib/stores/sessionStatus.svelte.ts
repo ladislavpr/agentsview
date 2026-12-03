@@ -1,10 +1,12 @@
 import type { LiveSessionStatus } from "../api/generated/index";
+import { liveSessions } from "./live.svelte.js";
 
 /** Minimal shape that StatusDot / getSessionStatus need from a
  * row. Both the full `Session` and the lighter `TopSession`
  * (analytics top list) match it structurally — the recency
  * fields all have safe fallbacks via `??`. */
 export interface SessionStatusInput {
+  id?: string;
   termination_status?: string | null;
   ended_at?: string | null;
   started_at?: string | null;
@@ -63,6 +65,12 @@ export function getSessionStatus(
   session: SessionStatusInput,
   groupSessions?: SessionStatusInput[],
 ): SessionStatus {
+  // Agent Session Control: a session the live index reports as running
+  // (process scan, see stores/live.svelte.ts) takes its status from there;
+  // the recency heuristic below covers every other session.
+  const live = liveSessionStatus(session, groupSessions);
+  if (live) return live;
+
   let freshest = recencyKey(session);
   if (groupSessions && groupSessions.length > 1) {
     for (const g of groupSessions) {
@@ -103,3 +111,20 @@ export const LIVE_SESSION_STATUS: Record<LiveSessionStatus, SessionStatus> = {
   errored: "unclean",
   finished: "quiet",
 };
+
+/** The live status of the row's own session, else of the first running
+ * member of its group (a continuation chain runs in its newest session). */
+function liveSessionStatus(
+  session: SessionStatusInput,
+  groupSessions?: SessionStatusInput[],
+): SessionStatus | undefined {
+  const index = liveSessions.byId;
+  if (index.size === 0) return undefined;
+  const own = session.id ? index.get(session.id) : undefined;
+  if (own) return LIVE_SESSION_STATUS[own.status];
+  for (const member of groupSessions ?? []) {
+    const live = member.id ? index.get(member.id) : undefined;
+    if (live) return LIVE_SESSION_STATUS[live.status];
+  }
+  return undefined;
+}
