@@ -1,0 +1,9 @@
+p101
+fcwd
+n/work/alpha
+p102
+fcwd
+n/work/beta
+p104
+fcwd
+n/work/gamma

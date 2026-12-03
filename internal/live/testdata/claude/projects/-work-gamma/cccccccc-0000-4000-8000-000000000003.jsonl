@@ -1,0 +1,2 @@
+{"type":"user","sessionId":"cccccccc-0000-4000-8000-000000000003","timestamp":"2026-01-01T07:00:00.000Z","message":{"role":"user","content":"Summarize the build logs"}}
+{"type":"assistant","sessionId":"cccccccc-0000-4000-8000-000000000003","timestamp":"2026-01-01T07:00:04.000Z","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"Done: the build passed."}]}}

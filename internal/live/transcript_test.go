@@ -1,0 +1,430 @@
+package live
+
+import (
+	"encoding/json/v2"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+type obj = map[string]any
+
+func userLine(content any) obj {
+	return obj{"type": "user", "message": obj{"role": "user", "content": content}}
+}
+
+func assistantLine(blocks ...obj) obj {
+	return assistantLineStop("end_turn", blocks...)
+}
+
+func assistantLineStop(stop string, blocks ...obj) obj {
+	list := make([]any, len(blocks))
+	for i, b := range blocks {
+		list[i] = b
+	}
+	return obj{"type": "assistant", "message": obj{"role": "assistant", "content": list, "stop_reason": stop}}
+}
+
+func text(s string) obj { return obj{"type": "text", "text": s} }
+
+func toolUse(name string, input obj) obj {
+	return obj{"type": "tool_use", "name": name, "input": input}
+}
+
+func toolResult(content any) obj {
+	return obj{"type": "tool_result", "tool_use_id": "toolu_x", "content": content}
+}
+
+func userBlocks(blocks ...obj) obj {
+	list := make([]any, len(blocks))
+	for i, b := range blocks {
+		list[i] = b
+	}
+	return userLine(list)
+}
+
+// lines encodes test lines as JSONL and parses them back.
+func lines(t *testing.T, items ...obj) []line {
+	t.Helper()
+	var b strings.Builder
+	for _, item := range items {
+		data, err := json.Marshal(item, json.Deterministic(true))
+		require.NoError(t, err)
+		b.Write(data)
+		b.WriteByte('\n')
+	}
+	return parseLines([]byte(b.String()))
+}
+
+func TestExtractSessionIDStartedAtBranch(t *testing.T) {
+	ls := lines(t,
+		obj{"type": "system", "sessionId": "abc-123", "timestamp": "2026-01-01T00:00:00Z", "gitBranch": "main"},
+		obj{"type": "user", "sessionId": "abc-123", "timestamp": "2026-01-01T00:01:00Z", "gitBranch": "feature-x"},
+	)
+	assert.Equal(t, "abc-123", extractSessionID(ls))
+	assert.Equal(t, "2026-01-01T00:00:00Z", extractStartedAt(ls))
+	assert.Equal(t, "feature-x", extractBranch(ls), "the newest branch wins")
+
+	empty := lines(t, obj{"type": "user"})
+	assert.Empty(t, extractSessionID(empty))
+	assert.Empty(t, extractStartedAt(empty))
+	assert.Empty(t, extractBranch(empty))
+	assert.Empty(t, extractSessionID(nil))
+}
+
+func TestExtractPreview(t *testing.T) {
+	long := strings.Repeat("x", 300)
+	tests := []struct {
+		name  string
+		lines []obj
+		want  Preview
+	}{
+		{
+			name:  "last user message and assistant text",
+			lines: []obj{userLine("fix the bug"), assistantLine(text("I fixed it."))},
+			want:  Preview{LastUserMessage: "fix the bug", LastAssistantText: "I fixed it.", AssistantIsNewer: true, LastTools: []ToolUse{}, MessageCount: 2},
+		},
+		{
+			name: "tool name and input of the last assistant turn",
+			lines: []obj{
+				userLine("read the file"),
+				assistantLine(text("Let me read it."), toolUse("Read", obj{"file_path": "/src/bar.ts"})),
+			},
+			want: Preview{
+				LastUserMessage: "read the file", LastAssistantText: "Let me read it.", AssistantIsNewer: true, MessageCount: 2,
+				LastTools: []ToolUse{{Name: "Read", Input: "/src/bar.ts", Warnings: []string{}}},
+			},
+		},
+		{
+			name: "parallel tool calls",
+			lines: []obj{assistantLine(
+				toolUse("Read", obj{"file_path": "/a.ts"}),
+				toolUse("Read", obj{"file_path": "/b.ts"}),
+				toolUse("Grep", obj{"pattern": "TODO"}),
+			)},
+			want: Preview{AssistantIsNewer: true, MessageCount: 1, LastTools: []ToolUse{
+				{Name: "Read", Input: "/a.ts", Warnings: []string{}},
+				{Name: "Read", Input: "/b.ts", Warnings: []string{}},
+				{Name: "Grep", Input: "/TODO/", Warnings: []string{}},
+			}},
+		},
+		{
+			name: "a turn without tools clears them",
+			lines: []obj{
+				assistantLine(text("Let me read..."), toolUse("Read", obj{"file_path": "/x"})),
+				userLine("tool result"),
+				assistantLine(text("Here's the content.")),
+			},
+			want: Preview{LastUserMessage: "tool result", LastAssistantText: "Here's the content.", AssistantIsNewer: true, LastTools: []ToolUse{}, MessageCount: 3},
+		},
+		{
+			name: "progress and system lines do not count",
+			lines: []obj{
+				{"type": "progress", "message": obj{"content": "..."}},
+				{"type": "system", "message": obj{"content": "..."}},
+				userLine("hello"),
+			},
+			want: Preview{LastUserMessage: "hello", LastTools: []ToolUse{}, MessageCount: 1},
+		},
+		{
+			name:  "long messages are cut to 200 characters",
+			lines: []obj{userLine(long)},
+			want:  Preview{LastUserMessage: long[:200], LastTools: []ToolUse{}, MessageCount: 1},
+		},
+		{
+			name:  "empty",
+			lines: nil,
+			want:  Preview{LastTools: []ToolUse{}},
+		},
+		{
+			name:  "the user spoke last",
+			lines: []obj{assistantLine(text("Done.")), userLine("thanks, now do this")},
+			want:  Preview{LastUserMessage: "thanks, now do this", LastAssistantText: "Done.", LastTools: []ToolUse{}, MessageCount: 2},
+		},
+		{
+			name: "system-injected messages are skipped",
+			lines: []obj{
+				userLine("fix the bug"),
+				assistantLine(text("Done.")),
+				userLine("<local-command-caveat>Caveat: generated by a command</local-command-caveat>"),
+			},
+			want: Preview{LastUserMessage: "fix the bug", LastAssistantText: "Done.", AssistantIsNewer: true, LastTools: []ToolUse{}, MessageCount: 2},
+		},
+		{
+			name:  "a system reminder alone",
+			lines: []obj{userLine("<system-reminder>Remember the style guide</system-reminder>")},
+			want:  Preview{LastTools: []ToolUse{}},
+		},
+		{
+			name:  "text around injected tags is kept",
+			lines: []obj{userLine("<system-reminder>be brief</system-reminder>Run the linter")},
+			want:  Preview{LastUserMessage: "Run the linter", LastTools: []ToolUse{}, MessageCount: 1},
+		},
+		{
+			name: "/clear starts over",
+			lines: []obj{
+				userLine("fix the bug"),
+				assistantLine(text("I fixed it.")),
+				userLine("<command-name>/clear</command-name>"),
+			},
+			want: Preview{LastTools: []ToolUse{}},
+		},
+		{
+			name: "messages after /clear",
+			lines: []obj{
+				userLine("old message"),
+				assistantLine(text("old reply")),
+				userLine("<command-name>/clear</command-name>"),
+				userLine("new message"),
+				assistantLine(text("new reply")),
+			},
+			want: Preview{LastUserMessage: "new message", LastAssistantText: "new reply", AssistantIsNewer: true, LastTools: []ToolUse{}, MessageCount: 2},
+		},
+		{
+			name:  "array content",
+			lines: []obj{userBlocks(text("fix the bug")), assistantLine(text("Done."))},
+			want:  Preview{LastUserMessage: "fix the bug", LastAssistantText: "Done.", AssistantIsNewer: true, LastTools: []ToolUse{}, MessageCount: 2},
+		},
+		{
+			name:  "several text blocks are joined",
+			lines: []obj{userBlocks(text("first line"), text("second line"))},
+			want:  Preview{LastUserMessage: "first line\nsecond line", LastTools: []ToolUse{}, MessageCount: 1},
+		},
+		{
+			name: "tool results are not user input",
+			lines: []obj{
+				userBlocks(text("run the tests")),
+				assistantLine(toolUse("Bash", obj{"command": "npm test"})),
+				userBlocks(toolResult("All passed")),
+			},
+			want: Preview{
+				LastUserMessage: "run the tests", AssistantIsNewer: true, MessageCount: 2,
+				LastTools: []ToolUse{{Name: "Bash", Input: "npm test", Warnings: []string{}}},
+			},
+		},
+		{
+			name:  "system reminder in array content",
+			lines: []obj{userBlocks(text("<system-reminder>Be helpful</system-reminder>"))},
+			want:  Preview{LastTools: []ToolUse{}},
+		},
+		{
+			name: "/clear in array content",
+			lines: []obj{
+				userBlocks(text("old message")),
+				assistantLine(text("old reply")),
+				userBlocks(text("<command-name>/clear</command-name>")),
+				userBlocks(text("new message")),
+			},
+			want: Preview{LastUserMessage: "new message", LastTools: []ToolUse{}, MessageCount: 1},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, extractPreview(lines(t, tt.lines...)))
+		})
+	}
+}
+
+func TestToolSummaries(t *testing.T) {
+	tests := []struct {
+		name  string
+		tool  obj
+		input string
+		desc  string
+		warns []string
+	}{
+		{
+			"command substitution", toolUse("Bash", obj{"command": "echo $(whoami)", "description": "Print username"}),
+			"echo $(whoami)", "Print username",
+			[]string{"Command contains $() command substitution"},
+		},
+		{
+			"several warnings", toolUse("Bash", obj{"command": "sudo rm -rf /tmp/foo | sh"}),
+			"sudo rm -rf /tmp/foo | sh", "",
+			[]string{
+				"Pipes to shell interpreter", "Recursive or forced file deletion", "Runs with elevated privileges",
+			},
+		},
+		{"safe command", toolUse("Bash", obj{"command": "npm test"}), "npm test", "", []string{}},
+		{"not Bash", toolUse("Read", obj{"file_path": "/etc/hosts"}), "/etc/hosts", "", []string{}},
+		{"skill", toolUse("Skill", obj{"skill": "review"}), "review", "", []string{}},
+		{"agent description", toolUse("Agent", obj{"description": "Find callers", "prompt": "long"}), "Find callers", "Find callers", []string{}},
+		{"agent prompt", toolUse("Agent", obj{"prompt": "Find callers of X"}), "Find callers of X", "", []string{}},
+		{
+			"other tool takes its first short string", toolUse("WebFetch", obj{"count": 3, "url": "https://example.com", "prompt": "summary"}),
+			"summary", "",
+			[]string{},
+		}, // keys are encoded sorted: count, prompt, url
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := extractPreview(lines(t, assistantLine(tt.tool)))
+			require.Len(t, p.LastTools, 1)
+			assert.Equal(t, tt.input, p.LastTools[0].Input)
+			assert.Equal(t, tt.desc, p.LastTools[0].Description)
+			assert.Equal(t, tt.warns, p.LastTools[0].Warnings)
+		})
+	}
+}
+
+func TestFirstShortStringKeepsKeyOrder(t *testing.T) {
+	// The first qualifying member in document order wins, as in JavaScript.
+	ls := parseLines([]byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"X","input":{"z":"","y":"` +
+		strings.Repeat("a", 201) + `","b":"second","a":"third"}}]}}`))
+	p := extractPreview(ls)
+	require.Len(t, p.LastTools, 1)
+	assert.Equal(t, "second", p.LastTools[0].Input)
+}
+
+func TestLastMessageHasError(t *testing.T) {
+	tests := []struct {
+		name  string
+		lines []obj
+		want  bool
+	}{
+		{"error and failed", []obj{assistantLine(text("An error occurred and the command failed."))}, true},
+		{"error alone", []obj{assistantLine(text("There was an error."))}, false},
+		{"empty", nil, false},
+		{"the user spoke last", []obj{assistantLine(text("error and failed here")), userLine("okay thanks")}, false},
+		{"progress lines are skipped", []obj{assistantLine(text("error and failed here")), {"type": "progress"}}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, lastMessageHasError(lines(t, tt.lines...)))
+		})
+	}
+}
+
+func TestHasPendingToolUse(t *testing.T) {
+	tests := []struct {
+		name  string
+		lines []obj
+		want  bool
+	}{
+		{"assistant tool call last", []obj{assistantLine(text("Let me check."), toolUse("Bash", obj{"command": "ls"}))}, true},
+		{"the result came back", []obj{assistantLine(toolUse("Bash", obj{"command": "ls"})), userLine("tool result here")}, false},
+		{"empty", nil, false},
+		{"progress lines are skipped", []obj{assistantLine(toolUse("Read", obj{"file_path": "/x"})), {"type": "progress"}}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, hasPendingToolUse(lines(t, tt.lines...)))
+		})
+	}
+}
+
+func TestIsAskingForInput(t *testing.T) {
+	afterTool := func(reply obj) []obj {
+		return []obj{
+			userLine("do the thing"),
+			assistantLine(toolUse("Bash", obj{"command": "ls"})),
+			userLine("tool result"),
+			reply,
+		}
+	}
+	tests := []struct {
+		name  string
+		lines []obj
+		want  bool
+	}{
+		{"shall I proceed after tool use", afterTool(assistantLine(text("I found the files. Shall I proceed with the changes?"))), true},
+		{"would you like me to", afterTool(assistantLine(text("Would you like me to refactor this?"))), true},
+		{"do you want me to", afterTool(assistantLine(text("Do you want me to run the tests again?"))), true},
+		{"a first greeting without tools", []obj{userLine("hello"), assistantLine(text("Hi! How can I help you today?"))}, false},
+		{"a greeting later on", afterTool(assistantLine(text("Hi! How can I help you today?"))), false},
+		{"the last turn calls a tool", []obj{
+			userLine("do it"),
+			assistantLine(text("Shall I proceed?"), toolUse("Bash", obj{"command": "rm -rf"})),
+		}, false},
+		{"not end_turn", afterTool(assistantLineStop("max_tokens", text("Shall I proceed?"))), false},
+		{"the user spoke last", []obj{assistantLine(text("Shall I proceed?")), userLine("yes")}, false},
+		{"empty", nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, isAskingForInput(lines(t, tt.lines...)))
+		})
+	}
+}
+
+func TestExtractPromptTitle(t *testing.T) {
+	tests := []struct {
+		name  string
+		lines []obj
+		want  string
+	}{
+		{"first line of the first prompt", []obj{userLine("Add dark mode toggle\nShould respect system preferences")}, "Add dark mode toggle"},
+		{"generic prompts are skipped", []obj{userLine("implement the linear ticket")}, ""},
+		{"empty", nil, ""},
+		{"heading markers are stripped", []obj{userLine("## Fix the login page")}, "Fix the login page"},
+		{"system-injected messages are skipped", []obj{
+			userLine("<system-reminder>You are Claude Code</system-reminder>"),
+			userLine("Build the auth module"),
+		}, "Build the auth module"},
+		{"array content", []obj{userBlocks(text("Add dark mode toggle\nShould respect system preferences"))}, "Add dark mode toggle"},
+		{"tool results are skipped", []obj{
+			userBlocks(toolResult("some tool output")),
+			userBlocks(text("Build the auth module")),
+		}, "Build the auth module"},
+		{"long titles are cut", []obj{userLine(strings.Repeat("t", 130))}, strings.Repeat("t", 117) + "..."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, extractPromptTitle(lines(t, tt.lines...)))
+		})
+	}
+}
+
+func TestNewestTitles(t *testing.T) {
+	ai := func(v any) obj { return obj{"type": "ai-title", "aiTitle": v, "sessionId": "s1"} }
+	custom := func(v any) obj { return obj{"type": "custom-title", "customTitle": v, "sessionId": "s1"} }
+
+	facts := deriveFacts(nil, lines(t, ai("First take"), userLine("next step"), ai("Ticket transitions")))
+	assert.Equal(t, "Ticket transitions", facts.aiTitle)
+
+	facts = deriveFacts(nil, lines(t, userLine("hello")))
+	assert.Empty(t, facts.aiTitle)
+	assert.Empty(t, facts.customTitle)
+
+	facts = deriveFacts(nil, lines(t, ai("Real title"), ai("  "), ai(42)))
+	assert.Equal(t, "Real title", facts.aiTitle, "blank and non-string titles are skipped")
+
+	facts = deriveFacts(nil, lines(t, custom("Old name"), custom("Close button"), ai("Handoff")))
+	assert.Equal(t, "Close button", facts.customTitle, "the newest /rename title, whatever AI titles follow")
+
+	facts = deriveFacts(nil, lines(t, custom("Real"), custom(" "), custom(7)))
+	assert.Equal(t, "Real", facts.customTitle)
+}
+
+func TestReadHeadAndTail(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	var b strings.Builder
+	for i := range 120 {
+		data, err := json.Marshal(obj{"type": "user", "timestamp": "t", "n": i, "pad": strings.Repeat("p", 9000)})
+		require.NoError(t, err)
+		b.Write(data)
+		b.WriteByte('\n')
+	}
+	b.WriteString("not json\n")
+	require.NoError(t, os.WriteFile(path, []byte(b.String()), 0o600))
+	f, err := os.Open(path)
+	require.NoError(t, err)
+	defer f.Close()
+	info, err := f.Stat()
+	require.NoError(t, err)
+
+	head, err := readHead(f, info.Size())
+	require.NoError(t, err)
+	// 30 lines of 2048 bytes hold six of these 9 kB lines; the cut seventh
+	// does not parse.
+	assert.Len(t, head, 6)
+
+	tail, err := readTail(f, info.Size())
+	require.NoError(t, err)
+	// The last 50 lines (one of them malformed) fit in the tail window.
+	assert.Len(t, tail, 49)
+}
