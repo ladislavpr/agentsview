@@ -561,6 +561,9 @@ func (h *Host) Shutdown(ctx context.Context) error {
 		}
 	}
 	h.mu.Unlock()
+	if len(running) == 0 {
+		return nil
+	}
 	for _, t := range running {
 		h.hangup(t)
 	}

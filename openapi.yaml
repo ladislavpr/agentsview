@@ -5948,6 +5948,13 @@ components:
         - state
         - project
       type: object
+    LiveFocusResponse:
+      additionalProperties: false
+      properties:
+        builtin_terminal:
+          description: "Built-in terminal ID when the session runs in one: the UI shows that terminal, as no window was raised"
+          type: string
+      type: object
     LiveKeyRequest:
       additionalProperties: false
       properties:
@@ -5957,6 +5964,24 @@ components:
           type: string
       required:
         - key
+      type: object
+    LiveOpenTerminalRequest:
+      additionalProperties: false
+      properties:
+        command:
+          description: claude starts a new session in cwd; resume resumes session_id in the folder its transcript belongs to
+          enum:
+            - claude
+            - resume
+          type: string
+        cwd:
+          description: Absolute path of the folder to start a new session in (command claude)
+          type: string
+        session_id:
+          description: Claude Code session ID to resume (command resume)
+          type: string
+      required:
+        - command
       type: object
     LivePreview:
       additionalProperties: false
@@ -6068,13 +6093,16 @@ components:
       additionalProperties: false
       properties:
         app:
-          description: "Terminal app ID: iterm, terminal-app, ghostty, kitty, wezterm, alacritty, warp, cmux or unknown"
+          description: "Terminal app ID: builtin, iterm, terminal-app, ghostty, kitty, wezterm, alacritty, warp, cmux or unknown"
           type: string
         app_name:
           description: Display name of the terminal app
           type: string
         host_app:
           description: App bundle a session outside any known terminal runs in, such as an editor
+          type: string
+        id:
+          description: Built-in terminal ID, when app is builtin
           type: string
         tmux:
           $ref: "#/components/schemas/LiveTmuxPane"
@@ -6084,6 +6112,17 @@ components:
       required:
         - app
         - app_name
+      type: object
+    LiveTerminalsResponse:
+      additionalProperties: false
+      properties:
+        terminals:
+          description: Built-in terminals, running or recently ended, oldest first
+          items:
+            $ref: "#/components/schemas/LiveptyInfo"
+          type: array
+      required:
+        - terminals
       type: object
     LiveTextRequest:
       additionalProperties: false
@@ -6129,6 +6168,50 @@ components:
       required:
         - name
         - warnings
+      type: object
+    LiveptyInfo:
+      additionalProperties: false
+      properties:
+        cwd:
+          description: Folder the command started in
+          type: string
+        end:
+          description: Offset just after the newest output byte
+          format: int64
+          type: integer
+        exit_code:
+          description: Exit code once exited; -1 when a signal ended it
+          format: int64
+          type: integer
+        exited:
+          description: The command has exited; the terminal shows its last output only
+          type: boolean
+        id:
+          description: Built-in terminal ID
+          type: string
+        pid:
+          description: Process ID of the terminal's shell
+          format: int64
+          type: integer
+        started_at:
+          format: date-time
+          type: string
+        title:
+          description: Title for the terminal's tab
+          type: string
+        tty:
+          description: Device path of the terminal's pty
+          type: string
+      required:
+        - id
+        - pid
+        - tty
+        - cwd
+        - title
+        - started_at
+        - exited
+        - exit_code
+        - end
       type: object
     MachinesResponse:
       additionalProperties: false
@@ -7330,6 +7413,8 @@ components:
         launched:
           type: boolean
         terminal:
+          type: string
+        terminal_id:
           type: string
       required:
         - launched
@@ -17704,8 +17789,12 @@ paths:
             description: Live session ID
             type: string
       responses:
-        "204":
-          description: No Content
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveFocusResponse"
+          description: OK
         "400":
           content:
             application/json:
@@ -17876,8 +17965,12 @@ paths:
             description: Live session ID
             type: string
       responses:
-        "204":
-          description: No Content
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveFocusResponse"
+          description: OK
         "400":
           content:
             application/json:
@@ -18034,6 +18127,246 @@ paths:
                 $ref: "#/components/schemas/ApiErrorResponse"
           description: Gateway Timeout
       summary: Type a reply into a running session
+      tags:
+        - Live
+  /api/v1/live/terminals:
+    get:
+      operationId: get-api-v1-live-terminals
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveTerminalsResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: List built-in terminals
+      tags:
+        - Live
+    post:
+      operationId: post-api-v1-live-terminals
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveOpenTerminalRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveptyInfo"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: Open a built-in terminal running Claude Code
+      tags:
+        - Live
+  /api/v1/live/terminals/{id}:
+    delete:
+      operationId: delete-api-v1-live-terminals-id
+      parameters:
+        - description: Built-in terminal ID
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Built-in terminal ID
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: Close a built-in terminal
       tags:
         - Live
   /api/v1/machines:

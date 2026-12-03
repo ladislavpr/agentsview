@@ -4,12 +4,14 @@
 import type { LiveTmuxPane } from "./liveTmuxPane.ts";
 
 export interface LiveTerminal {
-  /** Terminal app ID: iterm, terminal-app, ghostty, kitty, wezterm, alacritty, warp, cmux or unknown */
+  /** Terminal app ID: builtin, iterm, terminal-app, ghostty, kitty, wezterm, alacritty, warp, cmux or unknown */
   app: string;
   /** Display name of the terminal app */
   app_name: string;
   /** App bundle a session outside any known terminal runs in, such as an editor */
   host_app?: string;
+  /** Built-in terminal ID, when app is builtin */
+  id?: string;
   tmux?: LiveTmuxPane;
   /** TTY of the terminal tab (the tmux client's in tmux) */
   tty?: string;

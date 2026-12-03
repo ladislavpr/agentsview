@@ -216,7 +216,7 @@ func isStreamingPath(path string) bool {
 		path == "/api/v1/secrets/scan",
 		path == "/api/v1/insights/generate":
 		return true
-	case strings.HasSuffix(path, "/watch"):
+	case strings.HasSuffix(path, "/watch"), isLiveTerminalSocketPath(path):
 		return true
 	case strings.HasPrefix(path, "/api/v1/import/"):
 		return true

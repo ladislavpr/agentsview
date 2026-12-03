@@ -11,11 +11,15 @@ import (
 
 	"go.kenn.io/agentsview/internal/config"
 	"go.kenn.io/agentsview/internal/live"
+	"go.kenn.io/agentsview/internal/live/pty"
 	"go.kenn.io/agentsview/internal/parser"
 	"go.kenn.io/agentsview/internal/sessionwatch"
 )
 
 func (s *Server) registerLiveRoutes() {
+	if s.builtin == nil {
+		s.builtin = s.newLiveBuiltin(liveClaudeDir(s.cfg), pty.Config{})
+	}
 	if s.live == nil {
 		// Scans end with the server's base context. A server without one
 		// (tests, embedded use) bounds each scan by its own timeout.
@@ -23,7 +27,7 @@ func (s *Server) registerLiveRoutes() {
 		if lifetime == nil {
 			lifetime = context.Background()
 		}
-		s.live = live.NewMonitor(lifetime, live.NewDefaultSource(liveClaudeDir(s.cfg), nil))
+		s.live = live.NewMonitor(lifetime, s.builtin.source)
 	}
 	group := huma.NewGroup(s.api, "/api/v1/live")
 	configureRouteGroup(group, "Live")
@@ -31,6 +35,7 @@ func (s *Server) registerLiveRoutes() {
 	s.get(group, "/sessions", "List running Claude Code sessions", s.humaLiveSessions)
 	s.stream(group, http.MethodGet, "/events", "Watch running Claude Code sessions", s.humaLiveEvents)
 	s.registerLiveTerminalRoutes(group)
+	s.registerLiveBuiltinRoutes(group)
 }
 
 // liveClaudeDir is Claude Code's configuration directory: the parent of the

@@ -856,6 +856,11 @@ func runServe(ctx context.Context, cfg config.Config, opts serveOptions, restart
 		idleTracker.Touch()
 		go idleTracker.Run(ctx)
 	}
+	// Resume the Claude Code sessions that ran in built-in terminals when
+	// the server last stopped. Tests never start Claude Code.
+	if !testing.Testing() {
+		go srv.ReopenBuiltinTerminals(ctx)
+	}
 	startDaemonUsageCacheBackfill(ctx, database, idleTracker)
 	repairDone := make(chan struct{})
 	go func() {

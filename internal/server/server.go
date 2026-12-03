@@ -80,7 +80,7 @@ type VersionInfo struct {
 // Bump it when a client-visible contract cannot be decoded safely by an older
 // CLI or daemon.
 const (
-	APIVersion = 45
+	APIVersion = 46
 	// SyncPendingAPIVersion reports catch-up in sync status.
 	SyncPendingAPIVersion = 15
 	// UsageWaitAPIVersion supports bounded usage waits and safe refresh retries.
@@ -142,6 +142,7 @@ type Server struct {
 	broadcaster           *Broadcaster
 	live                  *live.Monitor
 	liveTerminal          *terminal.Controller
+	builtin               *liveBuiltin
 	syncInterval          *sync.IntervalOverride
 	mux                   *http.ServeMux
 	api                   huma.API
@@ -1601,7 +1602,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	srv := s.httpSrv
 	ingress := s.restrictedListener
 	s.mu.RUnlock()
-	var err error
+	err := s.shutdownBuiltinTerminals(ctx)
 	shutdownErrors := make(chan error, 2)
 	shutdownCount := 0
 	if ingress != nil {

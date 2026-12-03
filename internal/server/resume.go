@@ -36,9 +36,11 @@ type resumeRequest struct {
 type resumeResponse struct {
 	Launched bool   `json:"launched"`
 	Terminal string `json:"terminal,omitempty"`
-	Command  string `json:"command"`
-	Cwd      string `json:"cwd,omitempty"`
-	Error    string `json:"error,omitempty"`
+	// TerminalID is the built-in terminal the builtin opener started.
+	TerminalID string `json:"terminal_id,omitempty"`
+	Command    string `json:"command"`
+	Cwd        string `json:"cwd,omitempty"`
+	Error      string `json:"error,omitempty"`
 }
 
 // resumeAgents maps agent type strings to their resume command templates.

@@ -15,7 +15,7 @@ import (
 // sessions' terminals under the live group.
 func (s *Server) registerLiveTerminalRoutes(group *huma.Group) {
 	if s.liveTerminal == nil {
-		s.liveTerminal = terminal.New(terminal.Config{Sessions: serverLiveSessions{s}})
+		s.liveTerminal = terminal.New(terminal.Config{Sessions: serverLiveSessions{s}, Builtin: s.builtin.host})
 	}
 	s.post(group, "/sessions/{id}/focus", "Focus a running session's terminal", s.humaLiveFocus)
 	s.post(group, "/sessions/{id}/raise", "Raise a running session's terminal window", s.humaLiveRaise)
@@ -53,48 +53,66 @@ type liveKeyInput struct {
 	Body liveKeyRequest
 }
 
-func (s *Server) humaLiveFocus(ctx context.Context, in *liveSessionInput) (*noContentOutput, error) {
-	return s.liveTerminalAction(ctx, "focus", func() error {
-		// The server opens no built-in terminals yet, so none is named.
-		_, err := s.liveTerminal.Focus(ctx, in.ID)
-		return err
-	})
+func (s *Server) humaLiveFocus(ctx context.Context, in *liveSessionInput) (*jsonOutput[liveFocusResponse], error) {
+	return s.liveFocusAction(ctx, "focus", func() (terminal.Focused, error) { return s.liveTerminal.Focus(ctx, in.ID) })
 }
 
-func (s *Server) humaLiveRaise(ctx context.Context, in *liveSessionInput) (*noContentOutput, error) {
-	return s.liveTerminalAction(ctx, "raise", func() error {
-		_, err := s.liveTerminal.Raise(ctx, in.ID)
+func (s *Server) humaLiveRaise(ctx context.Context, in *liveSessionInput) (*jsonOutput[liveFocusResponse], error) {
+	return s.liveFocusAction(ctx, "raise", func() (terminal.Focused, error) { return s.liveTerminal.Raise(ctx, in.ID) })
+}
+
+// liveFocusAction runs focus or raise and names the built-in terminal the
+// UI shows when the session runs in one.
+func (s *Server) liveFocusAction(
+	ctx context.Context, name string, op func() (terminal.Focused, error),
+) (*jsonOutput[liveFocusResponse], error) {
+	var focused terminal.Focused
+	err := s.liveTerminalAction(ctx, name, func() error {
+		var err error
+		focused, err = op()
 		return err
 	})
+	if err != nil {
+		return nil, err
+	}
+	return &jsonOutput[liveFocusResponse]{Body: liveFocusResponse{BuiltinTerminal: focused.BuiltinTerminal}}, nil
 }
 
 func (s *Server) humaLiveText(ctx context.Context, in *liveTextInput) (*noContentOutput, error) {
-	return s.liveTerminalAction(ctx, "text", func() error { return s.liveTerminal.SendText(ctx, in.ID, in.Body.Text) })
+	err := s.liveTerminalAction(ctx, "text", func() error { return s.liveTerminal.SendText(ctx, in.ID, in.Body.Text) })
+	if err != nil {
+		return nil, err
+	}
+	return &noContentOutput{Status: http.StatusNoContent}, nil
 }
 
 func (s *Server) humaLiveKey(ctx context.Context, in *liveKeyInput) (*noContentOutput, error) {
-	return s.liveTerminalAction(ctx, "key", func() error { return s.liveTerminal.SendKey(ctx, in.ID, in.Body.Key) })
+	err := s.liveTerminalAction(ctx, "key", func() error { return s.liveTerminal.SendKey(ctx, in.ID, in.Body.Key) })
+	if err != nil {
+		return nil, err
+	}
+	return &noContentOutput{Status: http.StatusNoContent}, nil
 }
 
 // liveTerminalAction runs a terminal operation on this host's sessions and
 // maps its errors to statuses: 400 for bad input, 404 for an unknown
 // session, 409 for one that cannot take it (ended, no known terminal, or a
 // terminal this platform cannot drive).
-func (s *Server) liveTerminalAction(ctx context.Context, name string, op func() error) (*noContentOutput, error) {
+func (s *Server) liveTerminalAction(ctx context.Context, name string, op func() error) error {
 	if err := s.requireLiveSessions(ctx); err != nil {
-		return nil, err
+		return err
 	}
 	err := op()
 	switch {
 	case err == nil:
-		return &noContentOutput{Status: http.StatusNoContent}, nil
+		return nil
 	case errors.Is(err, terminal.ErrInvalidKey), errors.Is(err, terminal.ErrInvalidText):
-		return nil, apiError(http.StatusBadRequest, err.Error())
+		return apiError(http.StatusBadRequest, err.Error())
 	case errors.Is(err, terminal.ErrNotFound):
-		return nil, apiError(http.StatusNotFound, err.Error())
+		return apiError(http.StatusNotFound, err.Error())
 	case errors.Is(err, terminal.ErrEnded), errors.Is(err, terminal.ErrNoTerminal), errors.Is(err, terminal.ErrUnsupported):
-		return nil, apiError(http.StatusConflict, err.Error())
+		return apiError(http.StatusConflict, err.Error())
 	default:
-		return nil, internalError("live session "+name, err)
+		return internalError("live session "+name, err)
 	}
 }

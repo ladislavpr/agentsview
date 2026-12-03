@@ -85,7 +85,9 @@ type liveSocketClientMessage struct {
 // one of the server's own origins. Browsers send Origin on every WebSocket
 // handshake, and the CORS middleware lets GETs through from any origin, so
 // without this a page elsewhere could type into a terminal. A handshake
-// without an Origin is refused too: the app's UI is the only client.
+// without an Origin is refused too: the app's UI is the only client. A
+// handshake that carried the auth token skips this check, as it does CORS:
+// a page elsewhere does not know the token.
 func liveSocketOriginAllowed(
 	origin string, allowed map[string]bool, bindAll bool, port int, allowedIPs map[string]bool,
 ) bool {
@@ -99,7 +101,7 @@ func liveSocketOriginAllowed(
 }
 
 func (h *liveTerminalSocket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !h.originAllowed(r.Header.Get("Origin")) {
+	if !isRemoteAuth(r) && !h.originAllowed(r.Header.Get("Origin")) {
 		writeError(w, http.StatusForbidden, "origin not allowed")
 		return
 	}

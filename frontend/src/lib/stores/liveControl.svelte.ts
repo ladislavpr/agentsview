@@ -55,7 +55,7 @@ export function liveActionError(action: LiveAction, err: unknown): string {
   }
 }
 
-function send(id: string, action: LiveAction, text: string): Promise<void> {
+function send(id: string, action: LiveAction, text: string): Promise<unknown> {
   switch (action) {
     case "focus":
       return LiveService.postApiV1LiveSessionsByIdFocus({ id });

@@ -1978,6 +1978,9 @@ func (s *Server) humaResumeSession(
 			},
 		}, nil
 	}
+	if req.OpenerID == builtinOpenerID {
+		return s.humaResumeBuiltin(ctx, session, rawID, responseCmd, req)
+	}
 	if req.OpenerID != "" {
 		return s.humaResumeWithOpener(ctx, session, rawID, cmd, responseCmd, launchDir, req.OpenerID)
 	}

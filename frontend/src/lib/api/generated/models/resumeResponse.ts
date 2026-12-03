@@ -8,4 +8,5 @@ export interface ResumeResponse {
   error?: string;
   launched: boolean;
   terminal?: string;
+  terminal_id?: string;
 }

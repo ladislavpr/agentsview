@@ -402,6 +402,15 @@ func TestShutdownEndsEveryTerminalAndRefusesNewOnes(t *testing.T) {
 	})
 }
 
+func TestShutdownWithoutTerminalsSucceedsAfterTheDeadline(t *testing.T) {
+	f := newFakeHost(t, Config{})
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	require.NoError(t, f.Shutdown(ctx))
+	_, err := f.Open(t.Context(), OpenRequest{Command: "claude", Cwd: t.TempDir()})
+	assert.ErrorIs(t, err, ErrShuttingDown)
+}
+
 func TestOpenRefusedWhileTheServerDrains(t *testing.T) {
 	f := newFakeHost(t, Config{BeginWork: func() (func(), bool) { return func() {}, false }})
 	_, err := f.Open(t.Context(), OpenRequest{Command: "claude", Cwd: t.TempDir()})
