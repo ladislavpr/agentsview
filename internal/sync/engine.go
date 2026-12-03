@@ -9195,6 +9195,7 @@ func (e *Engine) collectAndBatchWithOptions(
 					checkpointAnchorDigest:  pr.CheckpointAnchorDigest,
 					needsRetry:              sessionNeedsRetry || atomicDAG,
 					forceReplace:            r.forceReplace,
+					ordinalDrift:            r.ordinalDrift,
 					baselineEligible:        !sourceNeedsRetry,
 					storageTrustPath:        r.storageTrustPath,
 					storageTrustState:       r.storageTrustState,
@@ -11169,6 +11170,7 @@ type pendingWrite struct {
 	staged       *codexStagingSink
 	needsRetry   bool
 	forceReplace bool
+	ordinalDrift bool
 	// sourceIdentityUnverified marks a copy that shares a native session ID
 	// without matching the stored machine, source path, or content hash. The
 	// copy still follows native-ID deduplication, but it cannot borrow the
@@ -11730,7 +11732,7 @@ func (e *Engine) writeBatchWithOutcomeContext(
 			outcome.failedSessions++
 			return outcome
 		}
-		if claudeSources != nil || pw.sess.CodexFork != nil {
+		if claudeSources != nil || pw.sess.CodexFork != nil || pw.ordinalDrift {
 			// Keep contributing paths and content in the same transaction.
 			version := e.db.GetSessionDataVersion(ctx, applyIDPrefixToID(e.idPrefix, pw.sess.ID))
 			stale := version > 0 && version < db.CurrentDataVersion()
@@ -12713,15 +12715,16 @@ func (e *Engine) writeBatchBulkWithOutcomeContext(
 			IdentityObservation: identityObservationOrZero(
 				identityObservation, hasIdentityObservation,
 			),
-			IdentitySnapshotProject: &snapshotProject,
-			Signals:                 update,
-			Findings:                findings,
-			SkipSignalUpdates:       e.disableSignalRecompute,
-			DataVersion:             dataVersionForWrite(pw),
-			ReplaceMessages:         replaceMessages,
-			Checkpoint:              checkpoint,
-			CheckpointBlobs:         checkpointBlobs,
-			ClaudeSubagentSources:   claudeSources,
+			IdentitySnapshotProject:      &snapshotProject,
+			Signals:                      update,
+			Findings:                     findings,
+			SkipSignalUpdates:            e.disableSignalRecompute,
+			DataVersion:                  dataVersionForWrite(pw),
+			ReplaceMessages:              replaceMessages,
+			KeepTrashedCopyOnlyOnPinLoss: pw.ordinalDrift,
+			Checkpoint:                   checkpoint,
+			CheckpointBlobs:              checkpointBlobs,
+			ClaudeSubagentSources:        claudeSources,
 		})
 		pendingIndexes = append(pendingIndexes, pendingIndex)
 		pendingByID[s.ID] = pw
@@ -12837,13 +12840,13 @@ func (e *Engine) writeSessionFullWithResolver(
 	if err != nil {
 		return err
 	}
-	if claudeSources != nil || pw.sess.CodexFork != nil {
+	if claudeSources != nil || pw.sess.CodexFork != nil || pw.ordinalDrift {
 		outcome := e.writeBatchBulkWithOutcomeContext(ctx, []pendingWrite{pw}, true)
 		if outcome.err != nil {
 			return outcome.err
 		}
 		if outcome.failedSessions > 0 {
-			return fmt.Errorf("write Claude subagent %s with source provenance", pw.sess.ID)
+			return fmt.Errorf("write session %s", pw.sess.ID)
 		}
 		if !outcome.written[0] {
 			return errSessionPreserved
@@ -14123,6 +14126,7 @@ func (e *Engine) processAndWriteSessionFile(
 			checkpointAnchorDigest: pr.CheckpointAnchorDigest,
 			needsRetry:             sessionNeedsRetry || atomicDAG,
 			forceReplace:           res.forceReplace,
+			ordinalDrift:           res.ordinalDrift,
 			sourceCwdResolution:    res.sourceCwdResolution,
 			sourceCwdStored:        res.sourceCwdStored,
 			sourceCwdStoredOK:      res.sourceCwdStoredOK,
