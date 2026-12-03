@@ -36,6 +36,7 @@ import (
 	"go.kenn.io/agentsview/internal/kata"
 	"go.kenn.io/agentsview/internal/kept"
 	"go.kenn.io/agentsview/internal/live"
+	"go.kenn.io/agentsview/internal/live/terminal"
 	"go.kenn.io/agentsview/internal/parser"
 	"go.kenn.io/agentsview/internal/pricingrefresh"
 	"go.kenn.io/agentsview/internal/rawsync"
@@ -140,6 +141,7 @@ type Server struct {
 	sessions              service.SessionService
 	broadcaster           *Broadcaster
 	live                  *live.Monitor
+	liveTerminal          *terminal.Controller
 	syncInterval          *sync.IntervalOverride
 	mux                   *http.ServeMux
 	api                   huma.API
