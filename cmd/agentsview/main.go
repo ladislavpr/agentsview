@@ -857,9 +857,18 @@ func runServe(ctx context.Context, cfg config.Config, opts serveOptions, restart
 		go idleTracker.Run(ctx)
 	}
 	startDaemonUsageCacheBackfill(ctx, database, idleTracker)
+	workerStartupDone := make(chan struct{})
+	if completeWorkerStartup == nil {
+		close(workerStartupDone)
+	}
 	repairDone := make(chan struct{})
 	go func() {
 		defer close(repairDone)
+		select {
+		case <-ctx.Done():
+			return
+		case <-workerStartupDone:
+		}
 		for {
 			repairMessageFTS(ctx, idleTracker, database.RepairMessageFTS)
 			select {
@@ -870,11 +879,7 @@ func runServe(ctx context.Context, cfg config.Config, opts serveOptions, restart
 		}
 	}()
 	defer func() { requestRestart(nil); <-repairDone }()
-	prLinksDone := make(chan struct{})
-	go func() {
-		defer close(prLinksDone)
-		runDeferredArchiveTask(ctx, idleTracker, "pull request link backfill", database.BackfillPRLinks)
-	}()
+	prLinksDone := startDeferredArchiveTaskAfter(ctx, workerStartupDone, idleTracker, "pull request link backfill", database.BackfillPRLinks)
 	defer func() { requestRestart(nil); <-prLinksDone }()
 	if engine != nil && !cfg.NoSync && skipInitialSync {
 		fallbackCtx, cancelFallback := context.WithCancel(ctx)
@@ -935,6 +940,7 @@ func runServe(ctx context.Context, cfg config.Config, opts serveOptions, restart
 	// a long reconciliation still unwinds through waitForServerRuntime.
 	if completeWorkerStartup != nil {
 		completeWorkerStartup()
+		close(workerStartupDone)
 	}
 
 	err = waitForServerRuntime(ctx, srv, rt)
@@ -945,6 +951,28 @@ func runServe(ctx context.Context, cfg config.Config, opts serveOptions, restart
 		return restart
 	}
 	return err
+}
+
+func startDeferredArchiveTaskAfter(
+	ctx context.Context,
+	ready <-chan struct{},
+	idleTracker *server.IdleTracker,
+	label string,
+	run func(context.Context) error,
+) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if ready != nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ready:
+			}
+		}
+		runDeferredArchiveTask(ctx, idleTracker, label, run)
+	}()
+	return done
 }
 
 func repairMessageFTS(ctx context.Context, idleTracker *server.IdleTracker, repair func(context.Context) error) {
