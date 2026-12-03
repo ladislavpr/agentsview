@@ -1,7 +1,8 @@
-import { LiveService, type LiveSession } from "../api/generated/index";
+import { LiveService, type LiveFocusResponse, type LiveSession } from "../api/generated/index";
 import { ApiError } from "../api/runtime.js";
 import { m } from "../i18n/index.js";
 import { failureMessage } from "../utils/failure.js";
+import { showBuiltinTerminal } from "./sessionTerminal.svelte.js";
 
 /** What a card can do to its session's terminal. */
 export type LiveAction = "focus" | "approve" | "reject" | "reply";
@@ -118,7 +119,11 @@ class LiveControl {
     this.#doneTimers.delete(id);
     this.#states[id] = { busy: action, done: null, error: null };
     try {
-      await send(id, action, text);
+      const result = await send(id, action, text);
+      // A session in a built-in terminal has no window to raise: the
+      // server names its terminal and the app shows it.
+      const builtin = action === "focus" ? (result as LiveFocusResponse | undefined) : undefined;
+      if (builtin?.builtin_terminal) showBuiltinTerminal(id, builtin.builtin_terminal);
     } catch (err) {
       this.#states[id] = { busy: null, done: null, error: liveActionError(action, err) };
       return false;

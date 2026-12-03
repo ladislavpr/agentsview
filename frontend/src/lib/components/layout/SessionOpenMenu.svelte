@@ -73,6 +73,22 @@
     >{openers.feedback}</span>
     {#if openers.menuOpen}
       <div class="open-menu">
+        <!-- Agent Session Control: resume in a built-in terminal, shown on
+             the session page's Terminal view. -->
+        {#if openers.canResumeHere}
+          <button
+            class="open-menu-item"
+            data-testid="resume-here"
+            title={m.live_resume_here_title()}
+            onclick={() => openers.resumeHere()}
+          >
+            <span class="open-menu-num">
+              <CirclePlayIcon size="14" aria-hidden="true" />
+            </span>
+            <span class="open-menu-name">{m.live_resume_here()}</span>
+          </button>
+          <div class="open-menu-divider"></div>
+        {/if}
         {#if openers.hostResumeLink}
           <a
             class="open-menu-item"

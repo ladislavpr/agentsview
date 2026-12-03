@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import type { LiveSession } from "../../api/generated/index";
+import { setLocale } from "../../i18n/index.js";
 import {
   branchLabel,
   countByStatus,
@@ -169,6 +170,19 @@ describe("terminalLabel", () => {
       ),
     ).toBe("iTerm2 · tmux dev:2.1");
     expect(terminalLabel(session("1", "/w"))).toBe("iTerm2");
+  });
+
+  it("names the app's own terminals in the UI language, not by the server's name", () => {
+    const builtin = session("1", "/w", {
+      terminal: { app: "builtin", app_name: "server name", id: "t1", tty: "/dev/ttys010" },
+    });
+    expect(terminalLabel(builtin)).toBe("Built-in terminal");
+    setLocale("fr");
+    try {
+      expect(terminalLabel(builtin)).toBe("Terminal intégré");
+    } finally {
+      setLocale("en");
+    }
   });
 });
 

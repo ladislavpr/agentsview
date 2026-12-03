@@ -17,6 +17,7 @@ import { sessionTiming } from "../../stores/sessionTiming.svelte.js";
 import { sessions } from "../../stores/sessions.svelte.js";
 import { setLocale } from "../../i18n/index.js";
 import { router } from "../../stores/router.svelte.js";
+import { sessionTerminal } from "../../stores/sessionTerminal.svelte.js";
 import { sync } from "../../stores/sync.svelte.js";
 import { ui } from "../../stores/ui.svelte.js";
 import { testMoney } from "../../test/money.js";
@@ -658,6 +659,78 @@ describe("SessionBreadcrumb", () => {
     unmount(component);
   });
 
+  it("resumes a Claude session here from the first menu entry and shows its terminal", async () => {
+    sessionsService.postApiV1SessionsByIdResume.mockResolvedValue({
+      launched: true,
+      terminal: "Built-in terminal",
+      terminal_id: "t42",
+      command: "claude --resume run:123456789abcdef",
+    });
+    const component = mount(SessionBreadcrumb, {
+      target: document.body,
+      props: { session: makeSession("claude"), onBack: () => {} },
+    });
+    try {
+      await flushPromises();
+      document.querySelector<HTMLButtonElement>(".resume-btn")!.click();
+      await tick();
+      const first = document.querySelector<HTMLButtonElement>(".open-menu-item");
+      expect(first?.textContent?.trim()).toBe("Resume here");
+      first!.click();
+      await vi.waitFor(() => expect(sessionTerminal.view("run:123456789abcdef")).toBe("terminal"));
+      expect(sessionsService.postApiV1SessionsByIdResume).toHaveBeenCalledExactlyOnceWith(
+        { id: "run:123456789abcdef" },
+        { opener_id: "builtin" },
+      );
+      expect(sessionTerminal.state("run:123456789abcdef")).toEqual({
+        kind: "terminal",
+        id: "t42",
+        ended: false,
+      });
+      expect(document.querySelector(".open-menu")).toBeNull();
+    } finally {
+      unmount(component);
+    }
+  });
+
+  it("shows why Resume here failed in the trigger", async () => {
+    sessionsService.postApiV1SessionsByIdResume.mockRejectedValue(new ApiError(503, "read-only"));
+    const component = mount(SessionBreadcrumb, {
+      target: document.body,
+      props: { session: makeSession("claude", { id: "resume-here-failure" }), onBack: () => {} },
+    });
+    try {
+      await flushPromises();
+      document.querySelector<HTMLButtonElement>(".resume-btn")!.click();
+      await tick();
+      document.querySelector<HTMLButtonElement>("[data-testid='resume-here']")!.click();
+      await vi.waitFor(() =>
+        expect(document.querySelector(".resume-btn")?.textContent).toContain(
+          "This server can't run built-in terminals.",
+        ),
+      );
+      expect(sessionTerminal.view("resume-here-failure")).toBe("transcript");
+    } finally {
+      unmount(component);
+    }
+  });
+
+  it("offers Resume here only for Claude sessions", async () => {
+    const component = mount(SessionBreadcrumb, {
+      target: document.body,
+      props: { session: makeSession("codex"), onBack: () => {} },
+    });
+    try {
+      await flushPromises();
+      document.querySelector<HTMLButtonElement>(".resume-btn")!.click();
+      await tick();
+      expect(document.querySelector(".open-menu")).not.toBeNull();
+      expect(document.querySelector("[data-testid='resume-here']")).toBeNull();
+    } finally {
+      unmount(component);
+    }
+  });
+
   it("keeps whole-session resume request bodies unchanged", async () => {
     sessionsService.postApiV1SessionsByIdResume.mockResolvedValue({
       launched: false,
@@ -683,7 +756,10 @@ describe("SessionBreadcrumb", () => {
     document.querySelector<HTMLButtonElement>(".resume-btn")?.click();
     await tick();
 
-    const resumeItem = document.querySelector<HTMLButtonElement>(".open-menu-item");
+    // The first entry after Resume here (Agent Session Control's own).
+    const resumeItem = document.querySelector<HTMLButtonElement>(
+      ".open-menu-item:not([data-testid='resume-here'])",
+    );
     expect(resumeItem).toBeTruthy();
     resumeItem!.click();
     await Promise.resolve();
@@ -1894,6 +1970,7 @@ describe("SessionBreadcrumb", () => {
       expect(
         Array.from(document.querySelectorAll(".open-menu-name"), (el) => el.textContent),
       ).toEqual([
+        "Resume here",
         "Kitty",
         "Default terminal",
         "Open in Claude Code",

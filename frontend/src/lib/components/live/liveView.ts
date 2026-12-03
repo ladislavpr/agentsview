@@ -168,9 +168,16 @@ export function sessionTitle(session: LiveSession): string {
   return session.title?.trim() || m.live_untitled();
 }
 
+/** The terminal app the session runs in; the app's own terminals by a
+ * localized name. */
+export function terminalAppName(session: LiveSession): string {
+  return session.terminal.app === "builtin" ? m.live_terminal_builtin() : session.terminal.app_name;
+}
+
 /** Where the session shows: the terminal app, plus its tmux pane. */
 export function terminalLabel(session: LiveSession): string {
-  const { app_name: app, tmux } = session.terminal;
+  const app = terminalAppName(session);
+  const { tmux } = session.terminal;
   if (!tmux) return app;
   return `${app} · tmux ${tmux.session}:${tmux.window}.${tmux.pane}`;
 }

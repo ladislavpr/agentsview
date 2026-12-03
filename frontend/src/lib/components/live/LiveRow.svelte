@@ -13,6 +13,7 @@
     branchLabel,
     hasTranscript,
     sessionTitle,
+    terminalAppName,
     terminalLabel,
     waitingFor,
   } from "./liveView.js";
@@ -88,7 +89,7 @@
     class="live-row__terminal"
     title={m.live_terminal_title({ terminal: terminalLabel(session) })}
   >
-    {session.terminal.app_name}
+    {terminalAppName(session)}
   </span>
   <span
     class="live-row__time"

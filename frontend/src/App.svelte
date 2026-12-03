@@ -34,6 +34,7 @@
   import DataPage from "./lib/components/data/DataPage.svelte";
   import SettingsPage from "./lib/components/settings/SettingsPage.svelte";
   import LivePage from "./lib/components/live/LivePage.svelte";
+  import SessionTerminalView from "./lib/components/live/SessionTerminalView.svelte";
   import { liveSessions } from "./lib/stores/live.svelte.js";
   import { startLiveNotifier } from "./lib/stores/liveNotifier.svelte.js";
   import { sessions } from "./lib/stores/sessions.svelte.js";
@@ -955,7 +956,12 @@
             })}
           />
         {/if}
-        <MessageList bind:this={messageListRef} />
+        <!-- Agent Session Control: Transcript / Terminal for a running session. -->
+        <SessionTerminalView sessionId={sessions.activeSessionId} agent={session?.agent}>
+          {#snippet transcript()}
+            <MessageList bind:this={messageListRef} />
+          {/snippet}
+        </SessionTerminalView>
       {:else if sessions.archiveEmpty}
         <EmptyArchivePanel />
       {:else}

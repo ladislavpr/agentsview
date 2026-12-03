@@ -10,6 +10,7 @@ import { m } from "../../i18n/index.js";
 import { messages as messagesStore } from "../../stores/messages.svelte.js";
 import { sync } from "../../stores/sync.svelte.js";
 import { embed } from "../../stores/embed.svelte.js";
+import { sessionTerminal } from "../../stores/sessionTerminal.svelte.js";
 import { claudeCodeLink } from "../../utils/claude.js";
 import { copyToClipboard } from "../../utils/clipboard.js";
 import { codexDesktopLink } from "../../utils/codex.js";
@@ -78,6 +79,10 @@ export class SessionOpeners {
   readonly hostResumeLink = $derived(
     this.session && this.canLaunch ? embed.resumeLink(this.session.id) : null,
   );
+
+  // Agent Session Control: "Resume here" resumes a Claude session in a
+  // built-in terminal on the session page (stores/sessionTerminal.svelte.ts).
+  readonly canResumeHere = $derived(this.session?.agent === "claude" && this.canLaunch);
 
   readonly canCopyCommand = $derived(this.session ? supportsResume(this.session.agent) : false);
 
@@ -206,6 +211,14 @@ export class SessionOpeners {
       // Fall back to local command build.
     }
     await this.copyLocalResumeCommand(session);
+  }
+
+  async resumeHere() {
+    const session = this.getSession();
+    if (!session) return;
+    this.menuOpen = false;
+    const failure = await sessionTerminal.resumeHere(session.id);
+    if (failure) this.showFeedback(failure, "error");
   }
 
   async copyResumeCommand() {
