@@ -1,0 +1,200 @@
+// Package lifecycle starts, ends and cleans up Claude Code sessions, and
+// keeps what the user adds to them: summaries and title overrides.
+//
+// It lists the git repositories under the configured roots, creates a
+// sibling worktree for a new branch and plans the `claude` command a
+// terminal runs there; it ends a session's process and closes its tab,
+// removes a worktree the app created along with its branch, opens a tab on
+// a detached tmux session, summarizes a session with a tool-less `claude -p`
+// run, and stores title and description overrides.
+//
+// Sessions are looked up by ID in the live snapshot: process IDs,
+// transcript paths and working directories come from discovery, never from
+// a client. Every command is built here and run without a shell; git, ps and
+// tmux go through an injected runner with a timeout, and opening or closing
+// terminals goes through interfaces the server implements. Nothing here logs
+// prompts, paths or transcript content.
+package lifecycle
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"go.kenn.io/agentsview/internal/live"
+)
+
+var (
+	// ErrNotFound reports an ID no session in the live snapshot has.
+	ErrNotFound = errors.New("no running session has this ID")
+	// ErrEnded reports a session whose claude process has ended.
+	ErrEnded = errors.New("the session has ended")
+	// ErrNotClaude reports a process that is not (or no longer) claude.
+	ErrNotClaude = errors.New("the process is not a claude process")
+)
+
+const (
+	// commandTimeout bounds each ps, tmux and quick git call.
+	commandTimeout = 5 * time.Second
+	// worktreeTimeout bounds `git worktree add` and `git worktree
+	// remove`, which write a whole checkout.
+	worktreeTimeout = 30 * time.Second
+)
+
+// Sessions gives the current live snapshot; *live.Monitor is one.
+type Sessions interface {
+	Snapshot(ctx context.Context) (live.Snapshot, error)
+}
+
+// Config configures a Service.
+type Config struct {
+	// Roots are the folders holding the user's repositories ("~" is the
+	// home folder). A new session starts only in a repository under one,
+	// and only worktrees under one (or under WorktreeBase) are removed.
+	Roots []string
+	// WorktreeBase, when set, is where new worktrees go instead of next
+	// to their repository.
+	WorktreeBase string
+	// Home is the home folder "~" expands to; os.UserHomeDir when empty.
+	Home string
+
+	// Sessions is where sessions are looked up.
+	Sessions Sessions
+	// Run runs git, ps and tmux; the real executables when nil.
+	Run live.Runner
+	// GitBin and TmuxBin name the executables; "git" and the first tmux
+	// found (Homebrew first) when empty.
+	GitBin  string
+	TmuxBin string
+
+	// Launcher opens terminals.
+	Launcher Launcher
+	// Closer closes a session's tab or pane; tabs stay open when nil.
+	Closer TerminalCloser
+	// Processes checks that a process is claude; ps when nil.
+	Processes ProcessChecker
+	// Signal signals processes; os.Process.Signal when nil.
+	Signal Signaller
+}
+
+// Service is the façade the server calls.
+type Service struct {
+	sessions Sessions
+	run      live.Runner
+	gitBin   string
+	tmuxBin  string
+	roots    *Roots
+	home     string
+	launcher Launcher
+	closer   TerminalCloser
+	ender    *processEnder
+}
+
+// New returns a Service. Roots that are not absolute after "~" expansion
+// are an error.
+func New(cfg Config) (*Service, error) {
+	home := cfg.Home
+	if home == "" {
+		var err error
+		if home, err = os.UserHomeDir(); err != nil {
+			return nil, fmt.Errorf("lifecycle: home folder: %w", err)
+		}
+	}
+	roots, err := NewRoots(cfg.Roots, cfg.WorktreeBase, home)
+	if err != nil {
+		return nil, err
+	}
+	run := cfg.Run
+	if run == nil {
+		run = execRunner
+	}
+	gitBin := cfg.GitBin
+	if gitBin == "" {
+		gitBin = "git"
+	}
+	tmuxBin := cfg.TmuxBin
+	if tmuxBin == "" {
+		tmuxBin = defaultTmuxBin()
+	}
+	processes := cfg.Processes
+	if processes == nil {
+		processes = psChecker{run: run}
+	}
+	signal := cfg.Signal
+	if signal == nil {
+		signal = osSignaller{}
+	}
+	return &Service{
+		sessions: cfg.Sessions,
+		run:      run,
+		gitBin:   gitBin,
+		tmuxBin:  tmuxBin,
+		roots:    roots,
+		home:     home,
+		launcher: cfg.Launcher,
+		closer:   cfg.Closer,
+		ender:    newProcessEnder(processes, signal),
+	}, nil
+}
+
+// lookup finds a session in the live snapshot.
+func (s *Service) lookup(ctx context.Context, id string) (live.Session, error) {
+	snap, err := s.sessions.Snapshot(ctx)
+	if err != nil {
+		return live.Session{}, fmt.Errorf("lifecycle: live sessions: %w", err)
+	}
+	for _, sess := range snap.Sessions {
+		if sess.ID == id {
+			return sess, nil
+		}
+	}
+	return live.Session{}, ErrNotFound
+}
+
+// output runs a command bounded by timeout.
+func (s *Service) output(ctx context.Context, timeout time.Duration, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return s.run(ctx, name, args...)
+}
+
+// git runs git in dir. Its error names the git subcommand only: the
+// arguments hold paths.
+func (s *Service) git(ctx context.Context, timeout time.Duration, dir string, args ...string) ([]byte, error) {
+	out, err := s.output(ctx, timeout, s.gitBin, append([]string{"-C", dir}, args...)...)
+	if err != nil {
+		return out, fmt.Errorf("lifecycle: git %s: %w", args[0], err)
+	}
+	return out, nil
+}
+
+// tmuxCandidates are checked before PATH: a server started from the Dock or
+// a launch agent does not see the Homebrew directories on PATH.
+var tmuxCandidates = []string{"/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"}
+
+func defaultTmuxBin() string {
+	for _, candidate := range tmuxCandidates {
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			return candidate
+		}
+	}
+	return "tmux"
+}
+
+func sleepContext(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// Repos lists the git repositories under the configured roots.
+func (s *Service) Repos(ctx context.Context) ([]Repo, error) {
+	return s.roots.List(ctx)
+}

@@ -1,0 +1,201 @@
+package lifecycle
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"go.kenn.io/agentsview/internal/shellquote"
+)
+
+var (
+	// ErrInvalidTerminal reports a terminal choice other than builtin or
+	// app.
+	ErrInvalidTerminal = errors.New("terminal must be builtin or app")
+	// ErrInvalidTmuxSession reports a tmux session name outside
+	// [A-Za-z0-9_-]{1,64}.
+	ErrInvalidTmuxSession = errors.New("invalid tmux session name: use up to 64 letters, digits, '_' and '-'")
+	// ErrBaseWithoutBranch reports a base branch given without a branch.
+	ErrBaseWithoutBranch = errors.New("a base branch needs a branch")
+	// ErrNoLauncher reports a Service without a Launcher.
+	ErrNoLauncher = errors.New("no terminal launcher is configured")
+)
+
+const (
+	// TerminalBuiltin opens the session in the app's built-in terminal.
+	TerminalBuiltin = "builtin"
+	// TerminalApp opens it in the user's configured terminal app.
+	TerminalApp = "app"
+)
+
+// LaunchPlan is a command for a new terminal tab. The server built every
+// part of it; nothing in it came from a client unchecked.
+type LaunchPlan struct {
+	// Terminal is TerminalBuiltin or TerminalApp.
+	Terminal string `json:"terminal"`
+	// Cwd is the folder to start in: an absolute path to a directory.
+	Cwd string `json:"cwd"`
+	// Argv is the program and its arguments.
+	Argv []string `json:"argv"`
+	// Title names the tab.
+	Title string `json:"title"`
+}
+
+// ShellCommand returns Argv as one POSIX shell command line, each word
+// quoted, for terminals that take a command string (the built-in
+// terminal runs `$SHELL -l -i -c <command>`).
+func (p LaunchPlan) ShellCommand() string {
+	words := make([]string, len(p.Argv))
+	for i, arg := range p.Argv {
+		words[i] = shellquote.POSIX(arg)
+	}
+	return strings.Join(words, " ")
+}
+
+// Launched tells what a Launcher opened.
+type Launched struct {
+	// TerminalID is the built-in terminal's ID, when it opened one.
+	TerminalID string `json:"terminal_id,omitempty"`
+}
+
+// Launcher opens a terminal tab that runs a plan: the built-in terminal
+// (*pty.Host through a small adapter) or the configured terminal app. The
+// wiring phase implements it.
+type Launcher interface {
+	Launch(ctx context.Context, plan LaunchPlan) (Launched, error)
+}
+
+// CreateRequest asks for a new session.
+type CreateRequest struct {
+	// RepoPath is a repository from Repos.
+	RepoPath string `json:"repo_path"`
+	// Branch, when set, runs the session in the branch's worktree next
+	// to the repository, created when missing.
+	Branch string `json:"branch,omitempty"`
+	// BaseBranch is what a new branch starts from; HEAD when empty.
+	BaseBranch string `json:"base_branch,omitempty"`
+	// Terminal is TerminalBuiltin or TerminalApp.
+	Terminal string `json:"terminal"`
+	// Tmux runs claude inside tmux.
+	Tmux bool `json:"tmux,omitempty"`
+	// TmuxSession names the tmux session; the repository's name when
+	// empty. A running session gets a new window.
+	TmuxSession string `json:"tmux_session,omitempty"`
+}
+
+// Created tells where a new session started.
+type Created struct {
+	// Path is the folder claude runs in.
+	Path string `json:"path"`
+	// WorktreeCreated reports that the branch's worktree was created
+	// now rather than reused.
+	WorktreeCreated bool `json:"worktree_created"`
+	// TmuxSession is the tmux session claude runs in, when in tmux.
+	TmuxSession string `json:"tmux_session,omitempty"`
+	// TmuxWindow reports that claude went into a new window of a tmux
+	// session that was already running: no terminal tab was opened.
+	TmuxWindow bool `json:"tmux_window"`
+	// TerminalID is the built-in terminal's ID, when one was opened.
+	TerminalID string `json:"terminal_id,omitempty"`
+}
+
+var tmuxSessionName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// tmuxNameFor names a repository's tmux session after its folder; other
+// characters become '_' (tmux itself turns '.' and ':' into '_').
+func tmuxNameFor(repo string) string {
+	name := []byte(filepath.Base(repo))
+	for i, c := range name {
+		if !isAlnum(c) && c != '-' {
+			name[i] = '_'
+		}
+	}
+	if len(name) > 64 {
+		name = name[:64]
+	}
+	if len(name) == 0 {
+		return "claude"
+	}
+	return string(name)
+}
+
+// claudeArgv is the command a new session runs; the user's shell finds
+// claude on its PATH.
+var claudeArgv = []string{"claude"}
+
+// Create starts a new Claude Code session in a repository: in the
+// branch's worktree when a branch is given, else in the repository
+// itself. Every check runs before anything is created.
+func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error) {
+	if req.Terminal != TerminalBuiltin && req.Terminal != TerminalApp {
+		return Created{}, ErrInvalidTerminal
+	}
+	if req.Branch != "" && !ValidBranchName(req.Branch) {
+		return Created{}, ErrInvalidBranch
+	}
+	if req.BaseBranch != "" {
+		if req.Branch == "" {
+			return Created{}, ErrBaseWithoutBranch
+		}
+		if !ValidBranchName(req.BaseBranch) {
+			return Created{}, ErrInvalidBranch
+		}
+	}
+	if req.TmuxSession != "" && (!req.Tmux || !tmuxSessionName.MatchString(req.TmuxSession)) {
+		return Created{}, ErrInvalidTmuxSession
+	}
+	if s.launcher == nil {
+		return Created{}, ErrNoLauncher
+	}
+	repo, err := s.resolveRepo(ctx, req.RepoPath)
+	if err != nil {
+		return Created{}, err
+	}
+	created := Created{Path: repo}
+	if req.Branch != "" {
+		path, fresh, err := s.ensureWorktree(ctx, repo, req.Branch, req.BaseBranch)
+		if err != nil {
+			return Created{}, err
+		}
+		created.Path, created.WorktreeCreated = path, fresh
+	}
+	if !plainPath(created.Path) {
+		return Created{}, ErrFolderNotPlain
+	}
+
+	plan := LaunchPlan{
+		Terminal: req.Terminal,
+		Cwd:      created.Path,
+		Argv:     slices.Clone(claudeArgv),
+		Title:    filepath.Base(created.Path),
+	}
+	if req.Tmux {
+		name := req.TmuxSession
+		if name == "" {
+			name = tmuxNameFor(repo)
+		}
+		created.TmuxSession = name
+		// "=" matches the session name exactly, not as a prefix.
+		if _, err := s.output(ctx, commandTimeout, s.tmuxBin, "has-session", "-t", "="+name); err == nil {
+			// tmux 3.0 and later run a command given as several
+			// arguments directly, without a shell.
+			args := append([]string{"new-window", "-t", "=" + name + ":", "-c", created.Path}, claudeArgv...)
+			if _, err := s.output(ctx, commandTimeout, s.tmuxBin, args...); err != nil {
+				return Created{}, fmt.Errorf("lifecycle: tmux new-window: %w", err)
+			}
+			created.TmuxWindow = true
+			return created, nil
+		}
+		plan.Argv = append([]string{s.tmuxBin, "new-session", "-s", name, "-c", created.Path}, claudeArgv...)
+	}
+	launched, err := s.launcher.Launch(ctx, plan)
+	if err != nil {
+		return Created{}, fmt.Errorf("lifecycle: open terminal: %w", err)
+	}
+	created.TerminalID = launched.TerminalID
+	return created, nil
+}

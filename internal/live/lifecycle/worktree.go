@@ -1,0 +1,181 @@
+package lifecycle
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+var (
+	// ErrInvalidBranch reports a branch name this package does not pass
+	// to git.
+	ErrInvalidBranch = errors.New("invalid branch name: use letters, digits, '.', '_', '-' and '/' as git allows")
+	// ErrPathTaken reports a worktree folder that already exists but is
+	// not this repository's worktree of the branch.
+	ErrPathTaken = errors.New("the worktree folder already exists and is not this branch's worktree")
+	// ErrFolderNotPlain reports a folder whose path holds control or
+	// invisible formatting characters.
+	ErrFolderNotPlain = errors.New("the folder is not a plain absolute path")
+)
+
+// maxBranchLen bounds branch names; git allows longer, nobody types them.
+const maxBranchLen = 200
+
+// ValidBranchName reports whether name may be passed to git as a branch:
+// letters, digits, '.', '_', '-' and '/' only, and within those the rules
+// of git check-ref-format (no "..", no "//", no component that starts
+// with '.' or ends with ".lock", no leading '-' or '/', no trailing '/' or
+// '.'). The allowlist keeps out everything a shell or git would read
+// specially.
+func ValidBranchName(name string) bool {
+	if name == "" || len(name) > maxBranchLen || name == "HEAD" {
+		return false
+	}
+	for i := range len(name) {
+		if c := name[i]; !isAlnum(c) && c != '.' && c != '_' && c != '-' && c != '/' {
+			return false
+		}
+	}
+	if name[0] == '-' || strings.Contains(name, "..") || strings.HasSuffix(name, ".") {
+		return false
+	}
+	for component := range strings.SplitSeq(name, "/") {
+		// An empty component is a leading, trailing or doubled slash.
+		if component == "" || component[0] == '.' || strings.HasSuffix(component, ".lock") {
+			return false
+		}
+	}
+	return true
+}
+
+func isAlnum(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+}
+
+// worktreeDirName is the folder name of a branch's worktree:
+// <repo>-<branch>, with each '/' of the branch as '-' so the worktree is
+// one folder, not a nested one.
+func worktreeDirName(repo, branch string) string {
+	return filepath.Base(repo) + "-" + strings.ReplaceAll(branch, "/", "-")
+}
+
+// worktreePath is where a branch's worktree of repo goes: next to the
+// repository, or in the worktree folder when one is configured.
+func (s *Service) worktreePath(repo, branch string) string {
+	parent := filepath.Dir(repo)
+	if s.roots.base != "" {
+		parent = s.roots.base
+	}
+	return filepath.Join(parent, worktreeDirName(repo, branch))
+}
+
+// worktree is one entry of `git worktree list --porcelain`.
+type worktree struct {
+	path   string
+	branch string // refs/heads/<name>; empty when detached
+}
+
+// parseWorktrees parses `git worktree list --porcelain`: blocks of
+// "worktree <path>", "HEAD <sha>", "branch <ref>" or "detached" lines,
+// separated by blank lines. The main worktree comes first.
+func parseWorktrees(out string) []worktree {
+	var list []worktree
+	for line := range strings.SplitSeq(out, "\n") {
+		line = strings.TrimRight(line, "\r")
+		switch {
+		case strings.HasPrefix(line, "worktree "):
+			list = append(list, worktree{path: strings.TrimPrefix(line, "worktree ")})
+		case strings.HasPrefix(line, "branch ") && len(list) > 0:
+			list[len(list)-1].branch = strings.TrimPrefix(line, "branch ")
+		}
+	}
+	return list
+}
+
+func (s *Service) worktrees(ctx context.Context, repo string) ([]worktree, error) {
+	out, err := s.git(ctx, commandTimeout, repo, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, err
+	}
+	return parseWorktrees(string(out)), nil
+}
+
+// ensureWorktree returns the worktree of branch for repo, creating it with
+// a new branch (from base, or HEAD when base is empty) or, when the branch
+// exists, by checking it out. An existing folder is reused only when it is
+// this repository's worktree of the branch. created reports a new
+// worktree.
+func (s *Service) ensureWorktree(ctx context.Context, repo, branch, base string) (path string, created bool, err error) {
+	path = s.worktreePath(repo, branch)
+	if _, statErr := os.Lstat(path); statErr == nil {
+		list, err := s.worktrees(ctx, repo)
+		if err != nil {
+			return "", false, err
+		}
+		for _, wt := range list {
+			if samePath(wt.path, path) && wt.branch == "refs/heads/"+branch {
+				return path, false, nil
+			}
+		}
+		return "", false, ErrPathTaken
+	}
+	// "--" ends the options, so no path is read as one.
+	args := []string{"worktree", "add", "-b", branch, "--", path}
+	if base != "" {
+		args = append(args, base)
+	}
+	_, addErr := s.git(ctx, worktreeTimeout, repo, args...)
+	if addErr == nil {
+		return path, true, nil
+	}
+	// The branch may exist already: check it out instead.
+	if _, err := s.git(ctx, commandTimeout, repo, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
+		return "", false, addErr
+	}
+	if _, err := s.git(ctx, worktreeTimeout, repo, "worktree", "add", "--", path, branch); err != nil {
+		return "", false, err
+	}
+	return path, true, nil
+}
+
+// resolveRepo checks that path is the top folder of a git repository
+// inside a configured root and returns it with symbolic links resolved.
+func (s *Service) resolveRepo(ctx context.Context, path string) (string, error) {
+	if len(s.roots.roots) == 0 {
+		return "", ErrNoRoots
+	}
+	if !plainPath(path) {
+		return "", ErrFolderNotPlain
+	}
+	repo := canonical(path)
+	if !s.roots.inRepoRoot(repo) {
+		return "", ErrOutsideRoots
+	}
+	if info, err := os.Stat(repo); err != nil || !info.IsDir() {
+		return "", ErrNotRepo
+	}
+	out, err := s.git(ctx, commandTimeout, repo, "rev-parse", "--show-toplevel")
+	if err != nil || !samePath(strings.TrimSpace(string(out)), repo) {
+		return "", ErrNotRepo
+	}
+	return repo, nil
+}
+
+// plainPath reports whether dir is an absolute path of valid UTF-8 without
+// control, format, or line and paragraph separator characters: it goes
+// into a terminal and the UI, where those could act or hide text.
+func plainPath(dir string) bool {
+	if !filepath.IsAbs(dir) || !utf8.ValidString(dir) {
+		return false
+	}
+	for _, r := range dir {
+		if unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) {
+			return false
+		}
+	}
+	return true
+}
