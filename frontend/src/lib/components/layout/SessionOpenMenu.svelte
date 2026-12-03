@@ -12,6 +12,7 @@
   } from "../../icons.js";
   import { m } from "../../i18n/index.js";
   import type { SessionOpeners } from "./sessionOpeners.svelte.js";
+  import { embed } from "../../stores/embed.svelte.js";
 
   // The session header's Resume/Open trigger and its menu. The header owns
   // the state, closes the menu on Escape or an outside click, and handles
@@ -72,6 +73,19 @@
     >{openers.feedback}</span>
     {#if openers.menuOpen}
       <div class="open-menu">
+        {#if openers.hostResumeLink}
+          <a
+            class="open-menu-item"
+            data-testid="host-resume-link"
+            href={openers.hostResumeLink}
+          >
+            <span class="open-menu-num">
+              <CirclePlayIcon size="14" aria-hidden="true" />
+            </span>
+            <span class="open-menu-name">{embed.resumeLabel}</span>
+          </a>
+          <div class="open-menu-divider"></div>
+        {/if}
         {#if openers.canLaunch}
           {#each openers.terminalOpeners as opener, i (opener.id)}
             <button

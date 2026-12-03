@@ -23,6 +23,7 @@
   import type { Route } from "../../stores/router.svelte.js";
   import { sessions } from "../../stores/sessions.svelte.js";
   import { sync } from "../../stores/sync.svelte.js";
+  import { embed } from "../../stores/embed.svelte.js";
   import {
     ActivityIcon,
     DatabaseIcon,
@@ -56,6 +57,8 @@
   const isDesktop = $derived(
     isDesktopSidebarLayout(viewportWidth),
   );
+  // A host asked for only the session list: it fills the view at any width.
+  const sidebarOnly = $derived(embed.layout === "sidebar");
   const currentLayoutWidth = $derived(
     layoutWidth ?? viewportWidth,
   );
@@ -208,8 +211,8 @@
 
 <svelte:window bind:innerWidth={viewportWidth} />
 
-<div class="layout" bind:this={layoutElement}>
-  {#if ui.isMobileViewport && ui.sidebarOpen}
+<div class="layout" class:sidebar-only={sidebarOnly} bind:this={layoutElement}>
+  {#if ui.isMobileViewport && ui.sidebarOpen && !sidebarOnly}
     <button
       class="sidebar-backdrop"
       aria-label={m.nav_close_sidebar()}
@@ -220,8 +223,8 @@
   <aside
     id="session-sidebar"
     class="sidebar"
-    class:open={ui.sidebarOpen}
-    style:width={isDesktop ? `${sidebarWidth}px` : undefined}
+    class:open={ui.sidebarOpen || sidebarOnly}
+    style:width={isDesktop && !sidebarOnly ? `${sidebarWidth}px` : undefined}
   >
     <nav class="mobile-nav">
       <button
@@ -310,6 +313,9 @@
     {@render sidebar()}
   </aside>
 
+  {#if sidebarOnly}
+    <!-- Only the list: no content column, vitals, or handles. -->
+  {:else}
   {#if isDesktop && ui.sidebarOpen}
     <SplitResizeHandle
       ariaLabel={m.nav_resize_sidebar()}
@@ -339,6 +345,7 @@
     <aside class="vitals" style:width={`${vitalsWidth}px`}>
       {@render vitals?.()}
     </aside>
+  {/if}
   {/if}
 </div>
 
@@ -379,6 +386,19 @@
     display: flex;
     flex-direction: column;
     background: var(--bg-surface);
+  }
+
+  /* Beats the narrow-screen drawer rules below: the list is the whole view. */
+  .layout.sidebar-only .sidebar {
+    position: static;
+    width: 100%;
+    display: flex;
+    border-right: 0;
+    box-shadow: none;
+  }
+
+  .layout.sidebar-only .mobile-nav {
+    display: none;
   }
 
   .sidebar-backdrop {

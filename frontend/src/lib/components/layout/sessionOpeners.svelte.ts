@@ -9,6 +9,7 @@ import { isAbortError } from "../../api/runtime.js";
 import { m } from "../../i18n/index.js";
 import { messages as messagesStore } from "../../stores/messages.svelte.js";
 import { sync } from "../../stores/sync.svelte.js";
+import { embed } from "../../stores/embed.svelte.js";
 import { claudeCodeLink } from "../../utils/claude.js";
 import { copyToClipboard } from "../../utils/clipboard.js";
 import { codexDesktopLink } from "../../utils/codex.js";
@@ -70,6 +71,12 @@ export class SessionOpeners {
 
   readonly claudeLink = $derived(
     this.session?.agent === "claude" && this.isLocal ? claudeCodeLink(this.sessionDir) : null,
+  );
+
+  // The host app's own resume (see stores/embed.svelte.ts), for sessions this
+  // machine can resume.
+  readonly hostResumeLink = $derived(
+    this.session && this.canLaunch ? embed.resumeLink(this.session.id) : null,
   );
 
   readonly canCopyCommand = $derived(this.session ? supportsResume(this.session.agent) : false);

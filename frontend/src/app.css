@@ -416,3 +416,10 @@ mark {
     opacity: 0.55;
   }
 }
+
+/* A host showing only the session list (see stores/embed.svelte.ts) hides the
+   header and status bar, so the list takes the full height. */
+:root[data-embed-layout="sidebar"] {
+  --header-height: 0px;
+  --status-bar-height: 0px;
+}

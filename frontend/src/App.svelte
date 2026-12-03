@@ -5,6 +5,7 @@
   import ThreeColumnLayout from "./lib/components/layout/ThreeColumnLayout.svelte";
   import SessionBreadcrumb from "./lib/components/layout/SessionBreadcrumb.svelte";
   import StatusBar from "./lib/components/layout/StatusBar.svelte";
+  import { embed } from "./lib/stores/embed.svelte.js";
   import SessionList from "./lib/components/sidebar/SessionList.svelte";
   import MessageList from "./lib/components/content/MessageList.svelte";
   import StateNotice from "./lib/components/shared/StateNotice.svelte";
@@ -863,7 +864,9 @@
   </div>
 {:else}
 
-<AppHeader />
+{#if embed.layout !== "sidebar"}
+  <AppHeader />
+{/if}
 
 <FlashBanner toneLabels={{ danger: m.settings_save_error_label() }} />
 
@@ -962,7 +965,9 @@
   </ThreeColumnLayout>
 {/if}
 
-<StatusBar />
+{#if embed.layout !== "sidebar"}
+  <StatusBar />
+{/if}
 <PerfDebugPanel />
 
 {#if ui.activeModal === "about"}
