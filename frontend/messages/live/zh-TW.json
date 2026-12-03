@@ -93,5 +93,11 @@
   "settings_live_hints": "顯示鍵盤快速鍵",
   "settings_live_notifications_blocked": "此網站的通知已遭封鎖。請在瀏覽器的網站設定中允許通知。",
   "settings_live_notifications_unsupported": "此瀏覽器無法顯示通知。",
-  "settings_live_local_note": "這些偏好設定只儲存在此瀏覽器中。"
+  "settings_live_local_note": "這些偏好設定只儲存在此瀏覽器中。",
+  "live_dot_working": "執行中 · 工作中",
+  "live_dot_approval": "執行中 · 等待核准",
+  "live_dot_reply": "執行中 · 等待你的回覆",
+  "live_dot_idle": "執行中 · 閒置",
+  "live_dot_errored": "執行中 · 因錯誤停止",
+  "live_dot_finished": "執行中 · 已完成"
 }

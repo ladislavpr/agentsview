@@ -33,6 +33,7 @@
     LogsIcon,
     PencilIcon,
     PinIcon,
+    SquareTerminalIcon,
     TrashIcon,
     TriangleAlertIcon,
   } from "../../icons.js";
@@ -227,6 +228,14 @@
     style:width={isDesktop && !sidebarOnly ? `${sidebarWidth}px` : undefined}
   >
     <nav class="mobile-nav">
+      <button
+        class="mobile-nav-btn"
+        class:active={router.route === "live"}
+        onclick={() => mobileNav("live")}
+      >
+        <SquareTerminalIcon size="12" strokeWidth="2" aria-hidden="true" />
+        {m.live_nav_tab()}
+      </button>
       <button
         class="mobile-nav-btn"
         class:active={router.route === "sessions"}

@@ -61,6 +61,12 @@ describe("LiveCard", () => {
     expect(card.textContent).not.toContain("add a cart page");
   });
 
+  it("shows no branch for a session outside a git branch", () => {
+    const card = render(session({ branch: "HEAD" }));
+    expect(card.querySelector(".live-card__branch")).toBeNull();
+    expect(card.querySelector(".live-card__meta")!.textContent).not.toContain("HEAD");
+  });
+
   it("shows the user's message when it is the newer one", () => {
     const card = render(
       session({

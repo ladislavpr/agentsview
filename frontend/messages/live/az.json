@@ -93,5 +93,11 @@
   "settings_live_hints": "Klaviatura qısayollarını göstər",
   "settings_live_notifications_blocked": "Bu sayt üçün bildirişlər bloklanıb. Onlara brauzerin sayt ayarlarında icazə verin.",
   "settings_live_notifications_unsupported": "Bu brauzer bildiriş göstərə bilmir.",
-  "settings_live_local_note": "Bu tərcihlər yalnız bu brauzerdə saxlanılır."
+  "settings_live_local_note": "Bu tərcihlər yalnız bu brauzerdə saxlanılır.",
+  "live_dot_working": "İşləyir · çalışır",
+  "live_dot_approval": "İşləyir · təsdiq gözləyir",
+  "live_dot_reply": "İşləyir · cavabınızı gözləyir",
+  "live_dot_idle": "İşləyir · boşdadır",
+  "live_dot_errored": "İşləyir · xəta ilə dayanıb",
+  "live_dot_finished": "İşləyir · bitib"
 }

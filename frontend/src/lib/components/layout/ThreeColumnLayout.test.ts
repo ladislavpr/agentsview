@@ -256,6 +256,25 @@ describe("ThreeColumnLayout", () => {
     navigate.mockRestore();
   });
 
+  it("exposes Live first in the mobile nav and closes the sidebar on it", async () => {
+    setViewportWidth(SIDEBAR_DESKTOP_BREAKPOINT - 1);
+    ui.isMobileViewport = true;
+    renderLayout();
+    await tick();
+
+    const navButtons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".mobile-nav .mobile-nav-btn"),
+    );
+    expect(navButtons[0]?.textContent?.trim()).toBe("Live");
+
+    ui.sidebarOpen = true;
+    const navigate = vi.spyOn(router, "navigate").mockImplementation(() => true);
+    navButtons[0]!.click();
+    expect(navigate).toHaveBeenCalledWith("live");
+    expect(ui.sidebarOpen).toBe(false);
+    navigate.mockRestore();
+  });
+
   it("exposes Data in the mobile nav, reachable below the header breakpoint", async () => {
     renderLayout();
     await tick();

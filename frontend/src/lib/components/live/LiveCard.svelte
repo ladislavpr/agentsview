@@ -9,6 +9,7 @@
   import LiveStatusBadge from "./LiveStatusBadge.svelte";
   import LiveToolChip from "./LiveToolChip.svelte";
   import {
+    branchLabel,
     hasTranscript,
     previewLine,
     sessionTitle,
@@ -29,6 +30,7 @@
   const selected = $derived(liveControl.selectedId === session.id);
 
   const title = $derived(sessionTitle(session));
+  const branch = $derived(branchLabel(session.branch));
   const line = $derived(previewLine(session.preview));
   const waiting = $derived(waitingFor(session));
   const tools = $derived(session.preview.last_tools);
@@ -90,10 +92,10 @@
 
   <div class="live-card__meta">
     <span class="live-card__project">{session.project}</span>
-    {#if session.branch}
+    {#if branch}
       <span class="live-card__branch">
         <GitBranchIcon size="11" strokeWidth="2" aria-hidden="true" />
-        {session.branch}
+        {branch}
       </span>
     {/if}
   </div>

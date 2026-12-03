@@ -93,5 +93,11 @@
   "settings_live_hints": "Mostrar atajos de teclado",
   "settings_live_notifications_blocked": "Las notificaciones están bloqueadas para este sitio. Permítelas en la configuración del sitio del navegador.",
   "settings_live_notifications_unsupported": "Este navegador no puede mostrar notificaciones.",
-  "settings_live_local_note": "Estas preferencias se guardan solo en este navegador."
+  "settings_live_local_note": "Estas preferencias se guardan solo en este navegador.",
+  "live_dot_working": "En ejecución · trabajando",
+  "live_dot_approval": "En ejecución · esperando aprobación",
+  "live_dot_reply": "En ejecución · esperando tu respuesta",
+  "live_dot_idle": "En ejecución · inactiva",
+  "live_dot_errored": "En ejecución · detenida por un error",
+  "live_dot_finished": "En ejecución · terminada"
 }

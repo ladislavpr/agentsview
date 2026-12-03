@@ -9,7 +9,13 @@
   import LiveReplyBox from "./LiveReplyBox.svelte";
   import LiveStatusBadge from "./LiveStatusBadge.svelte";
   import LiveToolChip from "./LiveToolChip.svelte";
-  import { hasTranscript, sessionTitle, terminalLabel, waitingFor } from "./liveView.js";
+  import {
+    branchLabel,
+    hasTranscript,
+    sessionTitle,
+    terminalLabel,
+    waitingFor,
+  } from "./liveView.js";
 
   interface Props {
     session: LiveSession;
@@ -20,6 +26,7 @@
   let { session, now }: Props = $props();
 
   const title = $derived(sessionTitle(session));
+  const branch = $derived(branchLabel(session.branch));
   const waiting = $derived(waitingFor(session));
   const selected = $derived(liveControl.selectedId === session.id);
   const replyOpen = $derived((selected || waiting === "reply") && canReply(session));
@@ -71,10 +78,10 @@
       {/if}
     </span>
   {/if}
-  {#if session.branch}
+  {#if branch}
     <span class="live-row__branch">
       <GitBranchIcon size="11" strokeWidth="2" aria-hidden="true" />
-      {session.branch}
+      {branch}
     </span>
   {/if}
   <span

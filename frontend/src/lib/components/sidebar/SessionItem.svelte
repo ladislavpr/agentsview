@@ -1,7 +1,8 @@
 <script lang="ts">
   import { m } from "../../i18n/index.js";
   import { failureMessage } from "../../utils/failure.js";
-  import { getSessionStatus } from "../../stores/sessionStatus.svelte.js";
+  import { getSessionStatus, liveSessionOf } from "../../stores/sessionStatus.svelte.js";
+  import { liveDotLabel } from "../live/liveView.js";
   import { sessions } from "../../stores/sessions.svelte.js";
   import { ui } from "../../stores/ui.svelte.js";
   import type { SessionGroupInput } from "../../stores/sessionGroups.js";
@@ -84,6 +85,11 @@
   }: Props = $props();
 
   let sessionStatus = $derived(getSessionStatus(session, groupSessions));
+  // Agent Session Control: a running session says what it does now.
+  let liveSession = $derived(liveSessionOf(session, groupSessions));
+  let statusLabel = $derived(
+    liveSession ? liveDotLabel(liveSession) : sessionStatusLabel(sessionStatus),
+  );
 
   let isActive = $derived.by(() => {
     const aid = sessions.activeSessionId;
@@ -499,7 +505,7 @@
     </button>
   {/if}
 
-  <StatusDot status={sessionStatus} label={sessionStatusLabel(sessionStatus)} size={6} />
+  <StatusDot status={sessionStatus} label={statusLabel} size={6} />
 
 
   <div class="session-info">

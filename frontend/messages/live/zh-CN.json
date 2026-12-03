@@ -93,5 +93,11 @@
   "settings_live_hints": "显示键盘快捷键",
   "settings_live_notifications_blocked": "此网站的通知已被阻止。请在浏览器的网站设置中允许通知。",
   "settings_live_notifications_unsupported": "此浏览器无法显示通知。",
-  "settings_live_local_note": "这些偏好设置只保存在此浏览器中。"
+  "settings_live_local_note": "这些偏好设置只保存在此浏览器中。",
+  "live_dot_working": "运行中 · 工作中",
+  "live_dot_approval": "运行中 · 等待批准",
+  "live_dot_reply": "运行中 · 等待你的回复",
+  "live_dot_idle": "运行中 · 空闲",
+  "live_dot_errored": "运行中 · 因错误停止",
+  "live_dot_finished": "运行中 · 已完成"
 }

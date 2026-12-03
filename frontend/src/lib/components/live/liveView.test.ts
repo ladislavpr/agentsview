@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import type { LiveSession } from "../../api/generated/index";
 import {
+  branchLabel,
   countByStatus,
   groupLiveSessions,
   loadHideStale,
@@ -8,6 +9,7 @@ import {
   previewLine,
   saveHideStale,
   saveViewMode,
+  stripMarkdown,
   terminalLabel,
   waitingFor,
 } from "./liveView.js";
@@ -98,6 +100,45 @@ describe("previewLine", () => {
       text: "hi",
     });
     expect(previewLine({ ...base, assistant_is_newer: false })).toBeNull();
+  });
+
+  it("shows Markdown as plain text", () => {
+    expect(
+      previewLine({ ...base, assistant_is_newer: true, last_assistant_text: "**Done.** See `x`" }),
+    ).toEqual({ role: "assistant", text: "Done. See x" });
+  });
+});
+
+describe("stripMarkdown", () => {
+  it("drops heading, emphasis, strikethrough and code markers", () => {
+    expect(stripMarkdown("## Summary\n**Fixed** the *login*, ~~not~~ `auth.ts`")).toBe(
+      "Summary\nFixed the login, not auth.ts",
+    );
+    expect(stripMarkdown("__bold__ and _italic_")).toBe("bold and italic");
+  });
+
+  it("keeps the text of links and images and the code inside fences", () => {
+    expect(stripMarkdown("Read [the docs](https://x.test/d) ![chart](c.png)")).toBe(
+      "Read the docs chart",
+    );
+    expect(stripMarkdown("```ts\nconst a = 1;\n```")).toBe("const a = 1;");
+    expect(stripMarkdown("> quoted line")).toBe("quoted line");
+  });
+
+  it("leaves markers inside words and lone asterisks alone", () => {
+    expect(stripMarkdown("rename snake_case_name to 2 * 3")).toBe(
+      "rename snake_case_name to 2 * 3",
+    );
+    expect(stripMarkdown("a*b*c")).toBe("a*b*c");
+  });
+});
+
+describe("branchLabel", () => {
+  it("names a real branch and hides the detached HEAD or a missing one", () => {
+    expect(branchLabel("feat/cart")).toBe("feat/cart");
+    expect(branchLabel("HEAD")).toBeNull();
+    expect(branchLabel("")).toBeNull();
+    expect(branchLabel(undefined)).toBeNull();
   });
 });
 

@@ -641,6 +641,17 @@
    * FitStages); only the app-owned side-region content still uses the
    * shared layout breakpoints. */
 
+  /* Agent Session Control: its name is about 60px wider than the upstream
+     one, and the Live tab adds about 45px more, so at 1440px the tabs
+     would collapse into the dropdown. Below 1600px the logo alone stands
+     for the name and every tab stays in the bar. */
+  /* kit-ui-check-ignore: sized to this header's content, not a layout step */
+  @media (max-width: 1599px) {
+    .header-title {
+      display: none;
+    }
+  }
+
   /* 760px: hide the project picker */
   @media (max-width: 760px) {
     .project-picker {

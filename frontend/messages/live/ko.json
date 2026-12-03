@@ -93,5 +93,11 @@
   "settings_live_hints": "키보드 단축키 표시",
   "settings_live_notifications_blocked": "이 사이트의 알림이 차단되어 있습니다. 브라우저의 사이트 설정에서 허용하세요.",
   "settings_live_notifications_unsupported": "이 브라우저는 알림을 표시할 수 없습니다.",
-  "settings_live_local_note": "이 설정은 이 브라우저에만 저장됩니다."
+  "settings_live_local_note": "이 설정은 이 브라우저에만 저장됩니다.",
+  "live_dot_working": "실행 중 · 작업 중",
+  "live_dot_approval": "실행 중 · 승인 대기",
+  "live_dot_reply": "실행 중 · 답장 대기",
+  "live_dot_idle": "실행 중 · 유휴",
+  "live_dot_errored": "실행 중 · 오류로 멈춤",
+  "live_dot_finished": "실행 중 · 완료됨"
 }

@@ -64,10 +64,41 @@ export interface PreviewLine {
   text: string;
 }
 
-/** The newer of the last user message and the last assistant text. */
+/**
+ * Plain text of a short Markdown preview: headings, emphasis, strikethrough,
+ * inline code and code fences lose their markers, links and images keep
+ * their text. Line breaks stay (the card collapses them). Asterisks and
+ * underscores inside words, as in snake_case, are left alone.
+ */
+export function stripMarkdown(text: string): string {
+  return (
+    text
+      // Code fences: drop the fence lines, keep the code.
+      .replace(/^\s*(```|~~~).*$/gm, "")
+      .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+      .replace(/^\s{0,3}>\s?/gm, "")
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "$2")
+      .replace(/~~(?=\S)(.+?)(?<=\S)~~/g, "$1")
+      .replace(/(^|[^\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])/g, "$1$2")
+      .replace(/(^|[^\w])_(?=\S)([^_\n]+?)(?<=\S)_(?!\w)/g, "$1$2")
+      .trim()
+  );
+}
+
+/** The branch to show, if any: sessions in a folder that is not a git
+ * repository record `HEAD`, which names no branch. */
+export function branchLabel(branch: string | undefined | null): string | null {
+  const name = branch?.trim();
+  return name && name !== "HEAD" ? name : null;
+}
+
+/** The newer of the last user message and the last assistant text, as
+ * plain text. */
 export function previewLine(preview: LivePreview): PreviewLine | null {
-  const assistant = preview.last_assistant_text?.trim();
-  const user = preview.last_user_message?.trim();
+  const assistant = stripMarkdown(preview.last_assistant_text ?? "");
+  const user = stripMarkdown(preview.last_user_message ?? "");
   if (preview.assistant_is_newer && assistant) return { role: "assistant", text: assistant };
   if (user) return { role: "user", text: user };
   if (assistant) return { role: "assistant", text: assistant };
@@ -98,6 +129,23 @@ export function liveStatusLabel(status: LiveSessionStatus): string {
       return m.live_status_errored();
     case "finished":
       return m.live_status_finished();
+  }
+}
+
+/** The status dot's label for a session that runs now, in place of the
+ * archive's recency guess: "Running · waiting for approval". */
+export function liveDotLabel(session: LiveSession): string {
+  switch (session.status) {
+    case "working":
+      return m.live_dot_working();
+    case "waiting":
+      return session.pending_tool_use ? m.live_dot_approval() : m.live_dot_reply();
+    case "idle":
+      return m.live_dot_idle();
+    case "errored":
+      return m.live_dot_errored();
+    case "finished":
+      return m.live_dot_finished();
   }
 }
 

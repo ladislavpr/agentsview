@@ -93,5 +93,11 @@
   "settings_live_hints": "Afficher les raccourcis clavier",
   "settings_live_notifications_blocked": "Les notifications sont bloquées pour ce site. Autorisez-les dans les réglages du site du navigateur.",
   "settings_live_notifications_unsupported": "Ce navigateur ne peut pas afficher de notifications.",
-  "settings_live_local_note": "Ces préférences sont conservées dans ce navigateur uniquement."
+  "settings_live_local_note": "Ces préférences sont conservées dans ce navigateur uniquement.",
+  "live_dot_working": "En cours · au travail",
+  "live_dot_approval": "En cours · attend une approbation",
+  "live_dot_reply": "En cours · attend votre réponse",
+  "live_dot_idle": "En cours · inactive",
+  "live_dot_errored": "En cours · arrêtée sur une erreur",
+  "live_dot_finished": "En cours · terminée"
 }

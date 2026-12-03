@@ -93,5 +93,11 @@
   "settings_live_hints": "キーボードショートカットを表示",
   "settings_live_notifications_blocked": "このサイトの通知はブロックされています。ブラウザのサイト設定で許可してください。",
   "settings_live_notifications_unsupported": "このブラウザは通知を表示できません。",
-  "settings_live_local_note": "これらの設定はこのブラウザにのみ保存されます。"
+  "settings_live_local_note": "これらの設定はこのブラウザにのみ保存されます。",
+  "live_dot_working": "実行中 · 作業中",
+  "live_dot_approval": "実行中 · 承認待ち",
+  "live_dot_reply": "実行中 · 返信待ち",
+  "live_dot_idle": "実行中 · アイドル",
+  "live_dot_errored": "実行中 · エラーで停止",
+  "live_dot_finished": "実行中 · 完了"
 }

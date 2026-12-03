@@ -93,5 +93,11 @@
   "settings_live_hints": "Show keyboard shortcuts",
   "settings_live_notifications_blocked": "Notifications are blocked for this site. Allow them in the browser's site settings.",
   "settings_live_notifications_unsupported": "This browser cannot show notifications.",
-  "settings_live_local_note": "These preferences are kept in this browser only."
+  "settings_live_local_note": "These preferences are kept in this browser only.",
+  "live_dot_working": "Running · working",
+  "live_dot_approval": "Running · waiting for approval",
+  "live_dot_reply": "Running · waiting for your reply",
+  "live_dot_idle": "Running · idle",
+  "live_dot_errored": "Running · stopped on an error",
+  "live_dot_finished": "Running · finished"
 }

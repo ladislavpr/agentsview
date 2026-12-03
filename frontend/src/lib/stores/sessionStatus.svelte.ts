@@ -1,4 +1,4 @@
-import type { LiveSessionStatus } from "../api/generated/index";
+import type { LiveSession, LiveSessionStatus } from "../api/generated/index";
 import { liveSessions } from "./live.svelte.js";
 
 /** Minimal shape that StatusDot / getSessionStatus need from a
@@ -112,19 +112,27 @@ export const LIVE_SESSION_STATUS: Record<LiveSessionStatus, SessionStatus> = {
   finished: "quiet",
 };
 
-/** The live status of the row's own session, else of the first running
+/** The live session of the row's own session, else of the first running
  * member of its group (a continuation chain runs in its newest session). */
+export function liveSessionOf(
+  session: SessionStatusInput,
+  groupSessions?: SessionStatusInput[],
+): LiveSession | undefined {
+  const index = liveSessions.byId;
+  if (index.size === 0) return undefined;
+  const own = session.id ? index.get(session.id) : undefined;
+  if (own) return own;
+  for (const member of groupSessions ?? []) {
+    const live = member.id ? index.get(member.id) : undefined;
+    if (live) return live;
+  }
+  return undefined;
+}
+
 function liveSessionStatus(
   session: SessionStatusInput,
   groupSessions?: SessionStatusInput[],
 ): SessionStatus | undefined {
-  const index = liveSessions.byId;
-  if (index.size === 0) return undefined;
-  const own = session.id ? index.get(session.id) : undefined;
-  if (own) return LIVE_SESSION_STATUS[own.status];
-  for (const member of groupSessions ?? []) {
-    const live = member.id ? index.get(member.id) : undefined;
-    if (live) return LIVE_SESSION_STATUS[live.status];
-  }
-  return undefined;
+  const live = liveSessionOf(session, groupSessions);
+  return live ? LIVE_SESSION_STATUS[live.status] : undefined;
 }
