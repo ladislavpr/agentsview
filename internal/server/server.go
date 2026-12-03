@@ -884,7 +884,10 @@ func (s *Server) declareCollectionWarningHeader() {
 		if item.Get == nil || !archiveSessionRead(&http.Request{Method: http.MethodGet, URL: &url.URL{Path: path}}) {
 			continue
 		}
-		for _, response := range item.Get.Responses {
+		for code, response := range item.Get.Responses {
+			if code != "200" && code != "404" {
+				continue
+			}
 			if response.Headers == nil {
 				response.Headers = make(map[string]*huma.Param)
 			}
