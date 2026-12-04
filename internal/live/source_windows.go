@@ -9,7 +9,7 @@ import (
 
 // NewDefaultSource reports no sessions on Windows: discovery needs ps and
 // lsof.
-func NewDefaultSource(string, BuiltinTerminals) Source {
+func NewDefaultSource(string, BuiltinTerminals, OwnProcesses) Source {
 	return noSessions{}
 }
 

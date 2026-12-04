@@ -5948,6 +5948,33 @@ components:
         - state
         - project
       type: object
+    LiveCreateSessionRequest:
+      additionalProperties: false
+      properties:
+        base_branch:
+          description: What a new branch starts from; the repository's HEAD when empty
+          type: string
+        branch:
+          description: Branch to work on, in its worktree next to the repository (<repo>-<branch>, or in worktree_dir); the worktree and branch are created when missing
+          type: string
+        repo:
+          description: Path of a repository from GET /api/v1/live/repos
+          minLength: 1
+          type: string
+        terminal:
+          description: Where the session opens; default_terminal from the Live settings when empty
+          enum:
+            - builtin
+            - iterm
+            - terminal-app
+            - tmux
+          type: string
+        tmux:
+          description: "Run claude in tmux: a new window of the repository's tmux session when that runs, else a new session. Always on for terminal tmux."
+          type: boolean
+      required:
+        - repo
+      type: object
     LiveFocusResponse:
       additionalProperties: false
       properties:
@@ -5964,6 +5991,27 @@ components:
           type: string
       required:
         - key
+      type: object
+    LiveMetaRequest:
+      additionalProperties: false
+      properties:
+        description:
+          description: Description of the session; empty clears it, absent keeps it
+          type: string
+        title:
+          description: Title shown in place of the session's own; empty clears it, absent keeps it
+          type: string
+      type: object
+    LiveMetaResponse:
+      additionalProperties: false
+      properties:
+        meta:
+          additionalProperties:
+            $ref: "#/components/schemas/LivelifecycleMeta"
+          description: Per Claude Code session ID, the title and description set in place of what discovery found
+          type: object
+      required:
+        - meta
       type: object
     LiveOpenTerminalRequest:
       additionalProperties: false
@@ -6006,6 +6054,32 @@ components:
         - assistant_is_newer
         - last_tools
         - message_count
+      type: object
+    LiveReattachRequest:
+      additionalProperties: false
+      properties:
+        terminal:
+          description: Where the new tab opens; default_terminal from the Live settings when empty, the built-in terminal when that is tmux
+          enum:
+            - builtin
+            - iterm
+            - terminal-app
+          type: string
+      type: object
+    LiveReposResponse:
+      additionalProperties: false
+      properties:
+        repos:
+          description: Git repositories under the repository folders, sorted by name
+          items:
+            $ref: "#/components/schemas/LivelifecycleRepo"
+          type: array
+        roots_configured:
+          description: "False when no repository folders are set in the Live settings: the list is empty until some are"
+          type: boolean
+      required:
+        - repos
+        - roots_configured
       type: object
     LiveSession:
       additionalProperties: false
@@ -6089,6 +6163,30 @@ components:
         - sessions
         - scanned_at
       type: object
+    LiveSummariesRequest:
+      additionalProperties: false
+      properties:
+        ids:
+          description: Live session IDs to summarize; IDs no running session has are left out
+          items:
+            type: string
+          maxItems: 200
+          minItems: 1
+          type: array
+      required:
+        - ids
+      type: object
+    LiveSummariesResponse:
+      additionalProperties: false
+      properties:
+        summaries:
+          additionalProperties:
+            $ref: "#/components/schemas/LivelifecycleSummaryResult"
+          description: Per session ID, its summary or why there is none
+          type: object
+      required:
+        - summaries
+      type: object
     LiveTerminal:
       additionalProperties: false
       properties:
@@ -6168,6 +6266,138 @@ components:
       required:
         - name
         - warnings
+      type: object
+    LivelifecycleCleanupResult:
+      additionalProperties: false
+      properties:
+        branch:
+          type: string
+        branch_deleted:
+          type: boolean
+        terminal:
+          enum:
+            - none
+            - closed
+            - left_open
+          type: string
+      required:
+        - terminal
+        - branch_deleted
+      type: object
+    LivelifecycleCloseResult:
+      additionalProperties: false
+      properties:
+        terminal:
+          enum:
+            - none
+            - closed
+            - left_open
+          type: string
+      required:
+        - terminal
+      type: object
+    LivelifecycleCreated:
+      additionalProperties: false
+      properties:
+        path:
+          type: string
+        terminal_id:
+          type: string
+        tmux_session:
+          type: string
+        tmux_window:
+          type: boolean
+        worktree_created:
+          type: boolean
+      required:
+        - path
+        - worktree_created
+        - tmux_window
+      type: object
+    LivelifecycleLaunched:
+      additionalProperties: false
+      properties:
+        terminal_id:
+          type: string
+      type: object
+    LivelifecycleMeta:
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+        title:
+          type: string
+      type: object
+    LivelifecycleRepo:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        path:
+          type: string
+      required:
+        - name
+        - path
+      type: object
+    LivelifecycleSummary:
+      additionalProperties: false
+      properties:
+        based_on:
+          format: date-time
+          type: string
+        generated_at:
+          format: date-time
+          type: string
+        phase:
+          enum:
+            - done
+            - in_progress
+            - waiting_for_user
+            - blocked
+          type: string
+        text:
+          type: string
+      required:
+        - phase
+        - text
+        - based_on
+        - generated_at
+      type: object
+    LivelifecycleSummaryResult:
+      additionalProperties: false
+      properties:
+        error:
+          type: string
+        summary:
+          $ref: "#/components/schemas/LivelifecycleSummary"
+      type: object
+    LivelivecfgSettings:
+      additionalProperties: false
+      properties:
+        default_terminal:
+          description: "Where new sessions open: the built-in terminal, iTerm2, Terminal, or a detached tmux session"
+          enum:
+            - builtin
+            - iterm
+            - terminal-app
+            - tmux
+          type: string
+        repo_roots:
+          description: Folders holding your git repositories ("~" is your home folder). New sessions start in repositories directly inside them or one level deeper; none configured means no repositories to pick from.
+          items:
+            type: string
+          type: array
+        summaries:
+          description: Allow session summaries, which run claude -p on a small model and spend tokens
+          type: boolean
+        worktree_dir:
+          description: Folder new branch worktrees go in; empty puts each next to its repository as <repo>-<branch>
+          type: string
+      required:
+        - repo_roots
+        - worktree_dir
+        - default_terminal
+        - summaries
       type: object
     LiveptyInfo:
       additionalProperties: false
@@ -17704,6 +17934,152 @@ paths:
       summary: Watch running Claude Code sessions
       tags:
         - Live
+  /api/v1/live/meta:
+    get:
+      operationId: get-api-v1-live-meta
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveMetaResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: List session title and description overrides
+      tags:
+        - Live
+  /api/v1/live/repos:
+    get:
+      operationId: get-api-v1-live-repos
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveReposResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: List the repositories new sessions can start in
+      tags:
+        - Live
   /api/v1/live/sessions:
     get:
       operationId: get-api-v1-live-sessions
@@ -17775,6 +18151,264 @@ paths:
                 $ref: "#/components/schemas/ApiErrorResponse"
           description: Gateway Timeout
       summary: List running Claude Code sessions
+      tags:
+        - Live
+    post:
+      operationId: post-api-v1-live-sessions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveCreateSessionRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LivelifecycleCreated"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: Start a Claude Code session
+      tags:
+        - Live
+  /api/v1/live/sessions/{id}/cleanup:
+    post:
+      operationId: post-api-v1-live-sessions-id-cleanup
+      parameters:
+        - description: Live session ID
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Live session ID
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LivelifecycleCleanupResult"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: Remove a session's worktree and branch
+      tags:
+        - Live
+  /api/v1/live/sessions/{id}/close:
+    post:
+      operationId: post-api-v1-live-sessions-id-close
+      parameters:
+        - description: Live session ID
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Live session ID
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LivelifecycleCloseResult"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: End a running session and close its tab
       tags:
         - Live
   /api/v1/live/sessions/{id}/focus:
@@ -17953,6 +18587,182 @@ paths:
       summary: Press a key in a running session
       tags:
         - Live
+  /api/v1/live/sessions/{id}/kill:
+    post:
+      operationId: post-api-v1-live-sessions-id-kill
+      parameters:
+        - description: Live session ID
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Live session ID
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: End a running session, leaving its tab
+      tags:
+        - Live
+  /api/v1/live/sessions/{id}/meta:
+    put:
+      operationId: put-api-v1-live-sessions-id-meta
+      parameters:
+        - description: Claude Code session ID
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Claude Code session ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveMetaRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LivelifecycleMeta"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: Set a session's title and description
+      tags:
+        - Live
   /api/v1/live/sessions/{id}/raise:
     post:
       operationId: post-api-v1-live-sessions-id-raise
@@ -18038,6 +18848,99 @@ paths:
                 $ref: "#/components/schemas/ApiErrorResponse"
           description: Gateway Timeout
       summary: Raise a running session's terminal window
+      tags:
+        - Live
+  /api/v1/live/sessions/{id}/reattach:
+    post:
+      operationId: post-api-v1-live-sessions-id-reattach
+      parameters:
+        - description: Live session ID
+          in: path
+          name: id
+          required: true
+          schema:
+            description: Live session ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveReattachRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LivelifecycleLaunched"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: Open a tab on a session's detached tmux session
       tags:
         - Live
   /api/v1/live/sessions/{id}/text:
@@ -18127,6 +19030,248 @@ paths:
                 $ref: "#/components/schemas/ApiErrorResponse"
           description: Gateway Timeout
       summary: Type a reply into a running session
+      tags:
+        - Live
+  /api/v1/live/settings:
+    get:
+      operationId: get-api-v1-live-settings
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LivelivecfgSettings"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: Get the Live settings
+      tags:
+        - Live
+    put:
+      operationId: put-api-v1-live-settings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LivelivecfgSettings"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LivelivecfgSettings"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: Save the Live settings
+      tags:
+        - Live
+  /api/v1/live/summaries:
+    post:
+      operationId: post-api-v1-live-summaries
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveSummariesRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveSummariesResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: Summarize running sessions
       tags:
         - Live
   /api/v1/live/terminals:

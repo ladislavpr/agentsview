@@ -1,0 +1,509 @@
+//go:build !windows
+
+package server
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"go.kenn.io/agentsview/internal/live"
+	"go.kenn.io/agentsview/internal/live/lifecycle"
+	"go.kenn.io/agentsview/internal/live/livecfg"
+	"go.kenn.io/agentsview/internal/live/terminal"
+)
+
+// lifecycleWorld fakes everything the lifecycle routes reach outside the
+// server: ps, git, tmux and the user's shell answer from here, and claude
+// processes are entries in a map that signals remove. Nothing is run.
+type lifecycleWorld struct {
+	mu       sync.Mutex
+	lines    []string
+	running  map[int]bool
+	signals  []string
+	toplevel map[string]string
+	tmux     bool // a tmux server with session "app" runs
+}
+
+func newLifecycleWorld(running ...int) *lifecycleWorld {
+	w := &lifecycleWorld{running: map[int]bool{}, toplevel: map[string]string{}}
+	for _, pid := range running {
+		w.running[pid] = true
+	}
+	return w
+}
+
+// run answers commands. Claude 101 runs on ttys005 under shell 50, which
+// tmux shows as pane %5 of session main.
+func (w *lifecycleWorld) run(_ context.Context, name string, args ...string) ([]byte, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	base := filepath.Base(name)
+	w.lines = append(w.lines, strings.Join(append([]string{base}, args...), " "))
+	switch {
+	case base == "ps" && len(args) == 4 && args[0] == "-o" && args[1] == "tty=":
+		if w.running[101] {
+			return []byte("ttys005\n"), nil
+		}
+		return nil, errors.New("exit status 1")
+	case base == "ps" && args[0] == "-t":
+		if w.running[101] {
+			return []byte("   50     1\n  101    50\n"), nil
+		}
+		return []byte("   50     1\n"), nil
+	case base == "git" && len(args) == 4 && args[2] == "rev-parse":
+		if top, ok := w.toplevel[args[1]]; ok {
+			return []byte(top + "\n"), nil
+		}
+		return nil, errors.New("exit status 128")
+	case base == "tmux" && args[0] == "has-session":
+		if w.tmux {
+			return nil, nil
+		}
+		return nil, errors.New("exit status 1")
+	case base == "tmux" && args[0] == "list-panes":
+		return []byte("/dev/ttys005\t%5\tmain\t1\n"), nil
+	}
+	return nil, nil
+}
+
+func (w *lifecycleWorld) IsClaude(_ context.Context, pid int) (bool, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.running[pid], nil
+}
+
+func (w *lifecycleWorld) Signal(pid int, sig lifecycle.Signal) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	name := map[lifecycle.Signal]string{lifecycle.SignalTerm: "TERM", lifecycle.SignalKill: "KILL"}[sig]
+	w.signals = append(w.signals, name+" "+strconv.Itoa(pid))
+	delete(w.running, pid)
+	return nil
+}
+
+// commands returns the commands run whose first word is one of names.
+func (w *lifecycleWorld) commands(names ...string) []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var out []string
+	for _, line := range w.lines {
+		first, _, _ := strings.Cut(line, " ")
+		for _, name := range names {
+			if first == name {
+				out = append(out, line)
+			}
+		}
+	}
+	return out
+}
+
+func (w *lifecycleWorld) sent() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]string(nil), w.signals...)
+}
+
+// fakePrint answers claude -p with a summary.
+type fakePrint struct{ calls int }
+
+func (p *fakePrint) RunPrint(context.Context, []string, string) ([]byte, error) {
+	p.calls++
+	return []byte(`{"is_error":false,"result":"","structured_output":{"phase":"in_progress","summary":"Adding the dark mode toggle."}}`), nil
+}
+
+// useLifecycle replaces the server's lifecycle service and terminal
+// controller with ones that run nothing outside the test.
+func useLifecycle(t *testing.T, srv *Server, w *lifecycleWorld, settings livecfg.Settings, print lifecycle.PrintRunner) {
+	t.Helper()
+	srv.liveTerminal = terminal.New(terminal.Config{Sessions: srv.live, Run: w.run})
+	cfg := lifecycle.Config{
+		Roots:        settings.RepoRoots,
+		WorktreeBase: settings.WorktreeDir,
+		Home:         t.TempDir(),
+		Sessions:     serverLiveSessions{srv},
+		Run:          w.run,
+		GitBin:       "git",
+		TmuxBin:      "tmux",
+		Launcher:     liveLauncher{srv},
+		Closer:       liveLauncher{srv},
+		Processes:    w,
+		Signal:       w,
+		DataDir:      srv.liveDataDir(),
+	}
+	if settings.Summaries {
+		cfg.Print = print
+	}
+	svc, err := lifecycle.New(cfg)
+	require.NoError(t, err)
+	srv.liveLifecycle.set(svc, settings)
+}
+
+// testRepo makes root/app look like a repository: a .git folder, and git
+// naming it as its top folder.
+func testRepo(t *testing.T, w *lifecycleWorld) (root, repo string) {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	repo = filepath.Join(root, "app")
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".git"), 0o700))
+	w.toplevel[repo] = repo
+	return root, repo
+}
+
+func decodeBody[T any](t *testing.T, data []byte) T {
+	t.Helper()
+	var v T
+	require.NoError(t, json.Unmarshal(data, &v))
+	return v
+}
+
+func TestLiveCreateSessionInBuiltinTerminal(t *testing.T) {
+	f := newBuiltinFixture(t)
+	w := newLifecycleWorld()
+	root, repo := testRepo(t, w)
+	useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "builtin"}, nil)
+
+	status, data := f.do(t, http.MethodPost, "/api/v1/live/sessions", map[string]any{"repo": repo})
+	require.Equal(t, http.StatusCreated, status, string(data))
+
+	created := decodeBody[lifecycle.Created](t, data)
+	require.NotEmpty(t, created.TerminalID)
+	assert.Equal(t, lifecycle.Created{Path: repo, TerminalID: created.TerminalID}, created)
+	info, ok := f.srv.builtin.host.Get(created.TerminalID)
+	require.True(t, ok)
+	assert.Equal(t, repo, info.Cwd)
+	assert.Equal(t, "app", info.Title)
+	waitTerminalOutput(t, f.srv.builtin.host, created.TerminalID, "ran: claude")
+}
+
+func TestLiveCreateSessionInDetachedTmux(t *testing.T) {
+	t.Setenv("SHELL", "/bin/zsh")
+	f := newLiveFixture(t, &liveTestSource{})
+	w := newLifecycleWorld()
+	root, repo := testRepo(t, w)
+	useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "tmux"}, nil)
+
+	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions", map[string]any{"repo": repo})
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	assert.Equal(t, lifecycle.Created{Path: repo, TmuxSession: "app"}, decodeBody[lifecycle.Created](t, rec.Body.Bytes()))
+	assert.Equal(t, []string{
+		"tmux has-session -t =app",
+		"zsh -l -i -c unset CLAUDECODE CLAUDE_CODE_ENTRYPOINT TMUX TMUX_PANE; cd " + repo +
+			" && tmux new-session -d -s app -c " + repo + " claude",
+	}, w.commands("tmux", "zsh"))
+}
+
+func TestLiveCreateSessionInRunningTmuxSession(t *testing.T) {
+	f := newLiveFixture(t, &liveTestSource{})
+	w := newLifecycleWorld()
+	w.tmux = true
+	root, repo := testRepo(t, w)
+	useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "iterm"}, nil)
+
+	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions", map[string]any{"repo": repo, "tmux": true})
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	assert.Equal(t, lifecycle.Created{Path: repo, TmuxSession: "app", TmuxWindow: true}, decodeBody[lifecycle.Created](t, rec.Body.Bytes()))
+	assert.Equal(t, []string{
+		"tmux has-session -t =app",
+		"tmux new-window -t =app: -c " + repo + " claude",
+	}, w.commands("tmux"))
+	assert.Empty(t, w.commands("osascript"), "a new window of a running tmux session opens no tab")
+}
+
+func TestLiveCreateSessionRefuses(t *testing.T) {
+	w := newLifecycleWorld()
+	root, repo := testRepo(t, w)
+	outside := t.TempDir()
+	tests := []struct {
+		name     string
+		settings livecfg.Settings
+		body     map[string]any
+		want     int
+		wantCode string
+	}{
+		{name: "no repository folders", settings: livecfg.Defaults(), body: map[string]any{"repo": repo}, want: http.StatusConflict, wantCode: "no_repo_roots"},
+		{name: "outside the repository folders", body: map[string]any{"repo": outside}, want: http.StatusBadRequest},
+		{name: "not a repository", body: map[string]any{"repo": root}, want: http.StatusBadRequest},
+		{name: "invalid branch", body: map[string]any{"repo": repo, "branch": "x;rm -rf ~"}, want: http.StatusBadRequest},
+		{name: "base without branch", body: map[string]any{"repo": repo, "base_branch": "main"}, want: http.StatusBadRequest},
+		{name: "unknown terminal", body: map[string]any{"repo": repo, "terminal": "xterm"}, want: http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newLiveFixture(t, &liveTestSource{})
+			settings := tt.settings
+			if settings.DefaultTerminal == "" {
+				settings = livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "builtin"}
+			}
+			useLifecycle(t, f.srv, w, settings, nil)
+			rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions", tt.body)
+			require.Equal(t, tt.want, rec.Code, rec.Body.String())
+			if tt.wantCode != "" {
+				assert.Contains(t, rec.Body.String(), `"code":"`+tt.wantCode+`"`)
+			}
+			assert.Empty(t, f.srv.builtin.host.List(), "no terminal opened")
+		})
+	}
+}
+
+// liveTmuxSessionAt is a running session in tmux pane %5 on ttys005.
+func liveTmuxSessionAt(cwd string) live.Session {
+	s := liveTmuxSession()
+	s.Cwd = cwd
+	return s
+}
+
+func TestLiveCloseSessionInTmuxKillsItsPane(t *testing.T) {
+	src := &liveTestSource{}
+	src.set(liveTmuxSessionAt("/work/alpha"))
+	f := newLiveFixture(t, src)
+	w := newLifecycleWorld(101)
+	useLifecycle(t, f.srv, w, livecfg.Defaults(), nil)
+
+	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions/aaaaaaaa-0000-4000-8000-000000000001/close", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	assert.JSONEq(t, `{"terminal":"closed"}`, rec.Body.String())
+	assert.Equal(t, []string{"TERM 101"}, w.sent())
+	assert.Equal(t, []string{
+		"tmux list-panes -a -F #{pane_tty}\t#{pane_id}\t#{session_name}\t#{window_index}",
+		"tmux list-clients -F #{client_tty}\t#{client_pid}\t#{client_session}",
+		"tmux kill-pane -t %5",
+	}, w.commands("tmux"))
+}
+
+func TestLiveCloseSessionInBuiltinTerminal(t *testing.T) {
+	f := newBuiltinFixture(t)
+	dir := t.TempDir()
+	opened := f.open(t, map[string]string{"command": "claude", "cwd": dir})
+	session := liveTestSession(live.StatusIdle)
+	session.Cwd = dir
+	session.Terminal = live.Terminal{App: live.TerminalAppBuiltin, AppName: "Built-in terminal", ID: opened.ID, TTY: "/dev/ttys005"}
+	f.src.set(session)
+	w := newLifecycleWorld(101)
+	useLifecycle(t, f.srv, w, livecfg.Defaults(), nil)
+
+	status, data := f.do(t, http.MethodPost, "/api/v1/live/sessions/"+session.ID+"/close", nil)
+	require.Equal(t, http.StatusOK, status, string(data))
+
+	assert.JSONEq(t, `{"terminal":"closed"}`, string(data))
+	_, ok := f.srv.builtin.host.Get(opened.ID)
+	assert.False(t, ok, "the built-in terminal is closed")
+	assert.Empty(t, w.commands("tmux", "osascript"))
+}
+
+func TestLiveKillSessionLeavesItsTab(t *testing.T) {
+	src := &liveTestSource{}
+	src.set(liveTmuxSessionAt("/work/alpha"))
+	f := newLiveFixture(t, src)
+	w := newLifecycleWorld(101)
+	useLifecycle(t, f.srv, w, livecfg.Defaults(), nil)
+
+	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions/aaaaaaaa-0000-4000-8000-000000000001/kill", nil)
+	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+
+	assert.Equal(t, []string{"TERM 101"}, w.sent())
+	assert.Empty(t, w.commands("tmux"))
+}
+
+func TestLiveSessionActionErrors(t *testing.T) {
+	const id = "aaaaaaaa-0000-4000-8000-000000000001"
+	tests := []struct {
+		name    string
+		path    string
+		body    any
+		running []int
+		want    int
+	}{
+		{name: "close unknown session", path: "/api/v1/live/sessions/nope/close", running: []int{101}, want: http.StatusNotFound},
+		{name: "close ended process", path: "/api/v1/live/sessions/" + id + "/close", want: http.StatusConflict},
+		{name: "kill ended process", path: "/api/v1/live/sessions/" + id + "/kill", want: http.StatusConflict},
+		{name: "cleanup a folder that is no worktree", path: "/api/v1/live/sessions/" + id + "/cleanup", running: []int{101}, want: http.StatusConflict},
+		{name: "reattach a session a client shows", path: "/api/v1/live/sessions/" + id + "/reattach", body: map[string]string{}, running: []int{101}, want: http.StatusConflict},
+		{name: "reattach to an unknown terminal", path: "/api/v1/live/sessions/" + id + "/reattach", body: map[string]string{"terminal": "tmux"}, running: []int{101}, want: http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src := &liveTestSource{}
+			src.set(liveTmuxSessionAt(t.TempDir()))
+			f := newLiveFixture(t, src)
+			w := newLifecycleWorld(tt.running...)
+			useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{t.TempDir()}, DefaultTerminal: "builtin"}, nil)
+
+			rec := serveJSON(t, f.handler, http.MethodPost, tt.path, tt.body)
+			require.Equal(t, tt.want, rec.Code, rec.Body.String())
+			assert.Empty(t, w.sent(), "no process was signalled")
+			assert.Empty(t, w.commands("tmux", "osascript"))
+		})
+	}
+}
+
+func TestLiveRepos(t *testing.T) {
+	w := newLifecycleWorld()
+	root, repo := testRepo(t, w)
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "notes"), 0o700))
+
+	t.Run("under the repository folders", func(t *testing.T) {
+		f := newLiveFixture(t, &liveTestSource{})
+		useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "builtin"}, nil)
+		rec := serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/repos", nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.JSONEq(t, `{"repos":[{"name":"app","path":"`+repo+`"}],"roots_configured":true}`, rec.Body.String())
+	})
+	t.Run("none configured", func(t *testing.T) {
+		f := newLiveFixture(t, &liveTestSource{})
+		useLifecycle(t, f.srv, w, livecfg.Defaults(), nil)
+		rec := serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/repos", nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.JSONEq(t, `{"repos":[],"roots_configured":false}`, rec.Body.String())
+	})
+}
+
+func TestLiveSummaries(t *testing.T) {
+	session := liveTestSession(live.StatusIdle)
+	transcript := filepath.Join(t.TempDir(), "s.jsonl")
+	require.NoError(t, os.WriteFile(transcript, []byte(
+		`{"type":"user","message":{"role":"user","content":"Add a dark mode toggle"}}`+"\n"), 0o600))
+	session.TranscriptPath = transcript
+	body := map[string]any{"ids": []string{session.ID, "gone"}}
+
+	t.Run("off", func(t *testing.T) {
+		src := &liveTestSource{}
+		src.set(session)
+		f := newLiveFixture(t, src)
+		print := &fakePrint{}
+		useLifecycle(t, f.srv, newLifecycleWorld(), livecfg.Defaults(), print)
+		rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/summaries", body)
+		require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"code":"summaries_off"`)
+		assert.Zero(t, print.calls)
+	})
+	t.Run("on", func(t *testing.T) {
+		src := &liveTestSource{}
+		src.set(session)
+		f := newLiveFixture(t, src)
+		print := &fakePrint{}
+		useLifecycle(t, f.srv, newLifecycleWorld(), livecfg.Settings{RepoRoots: []string{}, DefaultTerminal: "builtin", Summaries: true}, print)
+		rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/summaries", body)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+		got := decodeBody[liveSummariesResponse](t, rec.Body.Bytes())
+		require.Len(t, got.Summaries, 1, "an ID no running session has is left out")
+		result := got.Summaries[session.ID]
+		require.NotNil(t, result.Summary, result.Error)
+		assert.Equal(t, "in_progress", result.Summary.Phase)
+		assert.Equal(t, "Adding the dark mode toggle.", result.Summary.Text)
+		assert.Equal(t, 1, print.calls)
+	})
+	t.Run("no IDs", func(t *testing.T) {
+		f := newLiveFixture(t, &liveTestSource{})
+		useLifecycle(t, f.srv, newLifecycleWorld(), livecfg.Settings{DefaultTerminal: "builtin", Summaries: true}, &fakePrint{})
+		rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/summaries", map[string]any{"ids": []string{}})
+		assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	})
+}
+
+func TestLiveMeta(t *testing.T) {
+	const id = "aaaaaaaa-0000-4000-8000-000000000001"
+	f := newLiveFixture(t, &liveTestSource{})
+	useLifecycle(t, f.srv, newLifecycleWorld(), livecfg.Defaults(), nil)
+
+	rec := serveJSON(t, f.handler, http.MethodPut, "/api/v1/live/sessions/"+id+"/meta",
+		map[string]string{"title": "  Dark mode  ", "description": "Follow the system setting"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"title":"Dark mode","description":"Follow the system setting"}`, rec.Body.String())
+
+	rec = serveJSON(t, f.handler, http.MethodPut, "/api/v1/live/sessions/"+id+"/meta", map[string]string{"description": ""})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	rec = serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/meta", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"meta":{"`+id+`":{"title":"Dark mode"}}}`, rec.Body.String())
+
+	info, err := os.Stat(filepath.Join(f.dir, "live-meta.json"))
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+
+	rec = serveJSON(t, f.handler, http.MethodPut, "/api/v1/live/sessions/pid-101/meta", map[string]string{"title": "x"})
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+}
+
+func TestLiveSettings(t *testing.T) {
+	f := newLiveFixture(t, &liveTestSource{})
+	w := newLifecycleWorld()
+	root, repo := testRepo(t, w)
+	configPath := filepath.Join(f.dir, "config.toml")
+	require.NoError(t, os.WriteFile(configPath, []byte("github_token = \"keep\"\n\n[live]\nnotifications = false\n"), 0o600))
+	f.srv.liveLifecycle = f.srv.loadLiveLifecycle()
+
+	rec := serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/settings", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"repo_roots":[],"worktree_dir":"","default_terminal":"builtin","summaries":false}`, rec.Body.String())
+
+	rec = serveJSON(t, f.handler, http.MethodPut, "/api/v1/live/settings", map[string]any{
+		"repo_roots": []string{" " + root + " ", ""}, "worktree_dir": "", "default_terminal": "tmux", "summaries": true,
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"repo_roots":["`+root+`"],"worktree_dir":"","default_terminal":"tmux","summaries":true}`, rec.Body.String())
+
+	saved, raw, err := livecfg.Read(configPath)
+	require.NoError(t, err)
+	assert.Equal(t, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "tmux", Summaries: true}, saved)
+	assert.Equal(t, false, raw["notifications"], "keys the settings do not know stay")
+	data, err := os.ReadFile(configPath)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `github_token = "keep"`, "other settings stay")
+
+	// The service now lists the new folder's repositories. Its runner is
+	// the real one, which finds the .git folder without running git.
+	rec = serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/repos", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"repos":[{"name":"app","path":"`+repo+`"}],"roots_configured":true}`, rec.Body.String())
+
+	for name, body := range map[string]map[string]any{
+		"relative folder":  {"repo_roots": []string{"code"}, "worktree_dir": "", "default_terminal": "builtin", "summaries": false},
+		"unknown terminal": {"repo_roots": []string{}, "worktree_dir": "", "default_terminal": "xterm", "summaries": false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := serveJSON(t, f.handler, http.MethodPut, "/api/v1/live/settings", body)
+			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+			again, _, err := livecfg.Read(configPath)
+			require.NoError(t, err)
+			assert.Equal(t, saved, again, "nothing was written")
+		})
+	}
+}
+
+func TestLiveLifecycleRoutesUnavailableOutsideLocalDaemon(t *testing.T) {
+	detached := newLiveFixture(t, &liveTestSource{})
+	require.NoError(t, detached.db.ClearHostSources(t.Context()))
+	require.NoError(t, detached.db.EnableArchiveOnly(t.Context()))
+	w := newLifecycleWorld(101)
+	useLifecycle(t, detached.srv, w, livecfg.Defaults(), nil)
+
+	for _, route := range []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/live/settings"},
+		{http.MethodGet, "/api/v1/live/repos"},
+		{http.MethodGet, "/api/v1/live/meta"},
+		{http.MethodPost, "/api/v1/live/sessions/aaaaaaaa-0000-4000-8000-000000000001/kill"},
+	} {
+		t.Run(route.method+" "+route.path, func(t *testing.T) {
+			rec := serveJSON(t, detached.handler, route.method, route.path, nil)
+			assert.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
+		})
+	}
+	assert.Empty(t, w.sent())
+}

@@ -41,7 +41,7 @@ func (s *Server) newLiveBuiltin(claudeDir string, cfg pty.Config) *liveBuiltin {
 	b := &liveBuiltin{
 		host:     host,
 		launcher: pty.NewLauncher(host, claudeDir, serverLiveSessions{s}),
-		source:   live.NewDefaultSource(claudeDir, host),
+		source:   live.NewDefaultSource(claudeDir, host, s.liveOwnProcesses()),
 	}
 	b.resume = b.launcher.Resume
 	if s.dataDir != "" {

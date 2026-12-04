@@ -3,17 +3,35 @@
  */
 import type {
   DeleteApiV1LiveTerminalsByIdPathParameters,
+  LiveCreateSessionRequest,
   LiveFocusResponse,
   LiveKeyRequest,
+  LiveMetaRequest,
+  LiveMetaResponse,
   LiveOpenTerminalRequest,
+  LiveReattachRequest,
+  LiveReposResponse,
   LiveSnapshot,
+  LiveSummariesRequest,
+  LiveSummariesResponse,
   LiveTerminalsResponse,
   LiveTextRequest,
+  LivelifecycleCleanupResult,
+  LivelifecycleCloseResult,
+  LivelifecycleCreated,
+  LivelifecycleLaunched,
+  LivelifecycleMeta,
+  LivelivecfgSettings,
   LiveptyInfo,
+  PostApiV1LiveSessionsByIdCleanupPathParameters,
+  PostApiV1LiveSessionsByIdClosePathParameters,
   PostApiV1LiveSessionsByIdFocusPathParameters,
   PostApiV1LiveSessionsByIdKeyPathParameters,
+  PostApiV1LiveSessionsByIdKillPathParameters,
   PostApiV1LiveSessionsByIdRaisePathParameters,
+  PostApiV1LiveSessionsByIdReattachPathParameters,
   PostApiV1LiveSessionsByIdTextPathParameters,
+  PutApiV1LiveSessionsByIdMetaPathParameters,
 } from "../models";
 
 import { orvalRequest } from "../../runtime.ts";
@@ -35,6 +53,38 @@ export const getApiV1LiveEvents = async (
   });
 };
 
+export const getGetApiV1LiveMetaUrl = () => {
+  return `/api/v1/live/meta`;
+};
+
+/**
+ * @summary List session title and description overrides
+ */
+export const getApiV1LiveMeta = async (
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LiveMetaResponse> => {
+  return orvalFetch<LiveMetaResponse>(getGetApiV1LiveMetaUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetApiV1LiveReposUrl = () => {
+  return `/api/v1/live/repos`;
+};
+
+/**
+ * @summary List the repositories new sessions can start in
+ */
+export const getApiV1LiveRepos = async (
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LiveReposResponse> => {
+  return orvalFetch<LiveReposResponse>(getGetApiV1LiveReposUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
 export const getGetApiV1LiveSessionsUrl = () => {
   return `/api/v1/live/sessions`;
 };
@@ -48,6 +98,82 @@ export const getApiV1LiveSessions = async (
   return orvalFetch<LiveSnapshot>(getGetApiV1LiveSessionsUrl(), {
     ...options,
     method: "GET",
+  });
+};
+
+export const getPostApiV1LiveSessionsUrl = () => {
+  return `/api/v1/live/sessions`;
+};
+
+/**
+ * @summary Start a Claude Code session
+ */
+export const postApiV1LiveSessions = async (
+  liveCreateSessionRequest: LiveCreateSessionRequest,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LivelifecycleCreated> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return orvalFetch<LivelifecycleCreated>(getPostApiV1LiveSessionsUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    body: JSON.stringify(liveCreateSessionRequest),
+  });
+};
+
+export const getPostApiV1LiveSessionsByIdCleanupUrl = ({
+  id,
+}: PostApiV1LiveSessionsByIdCleanupPathParameters) => {
+  return `/api/v1/live/sessions/${encodeURIComponent(String(id))}/cleanup`;
+};
+
+/**
+ * @summary Remove a session's worktree and branch
+ */
+export const postApiV1LiveSessionsByIdCleanup = async (
+  { id }: PostApiV1LiveSessionsByIdCleanupPathParameters,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LivelifecycleCleanupResult> => {
+  return orvalFetch<LivelifecycleCleanupResult>(getPostApiV1LiveSessionsByIdCleanupUrl({ id }), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getPostApiV1LiveSessionsByIdCloseUrl = ({
+  id,
+}: PostApiV1LiveSessionsByIdClosePathParameters) => {
+  return `/api/v1/live/sessions/${encodeURIComponent(String(id))}/close`;
+};
+
+/**
+ * @summary End a running session and close its tab
+ */
+export const postApiV1LiveSessionsByIdClose = async (
+  { id }: PostApiV1LiveSessionsByIdClosePathParameters,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LivelifecycleCloseResult> => {
+  return orvalFetch<LivelifecycleCloseResult>(getPostApiV1LiveSessionsByIdCloseUrl({ id }), {
+    ...options,
+    method: "POST",
   });
 };
 
@@ -111,6 +237,66 @@ export const postApiV1LiveSessionsByIdKey = async (
   });
 };
 
+export const getPostApiV1LiveSessionsByIdKillUrl = ({
+  id,
+}: PostApiV1LiveSessionsByIdKillPathParameters) => {
+  return `/api/v1/live/sessions/${encodeURIComponent(String(id))}/kill`;
+};
+
+/**
+ * @summary End a running session, leaving its tab
+ */
+export const postApiV1LiveSessionsByIdKill = async (
+  { id }: PostApiV1LiveSessionsByIdKillPathParameters,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<void> => {
+  return orvalFetch<void>(getPostApiV1LiveSessionsByIdKillUrl({ id }), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getPutApiV1LiveSessionsByIdMetaUrl = ({
+  id,
+}: PutApiV1LiveSessionsByIdMetaPathParameters) => {
+  return `/api/v1/live/sessions/${encodeURIComponent(String(id))}/meta`;
+};
+
+/**
+ * @summary Set a session's title and description
+ */
+export const putApiV1LiveSessionsByIdMeta = async (
+  { id }: PutApiV1LiveSessionsByIdMetaPathParameters,
+  liveMetaRequest: LiveMetaRequest,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LivelifecycleMeta> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return orvalFetch<LivelifecycleMeta>(getPutApiV1LiveSessionsByIdMetaUrl({ id }), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    body: JSON.stringify(liveMetaRequest),
+  });
+};
+
 export const getPostApiV1LiveSessionsByIdRaiseUrl = ({
   id,
 }: PostApiV1LiveSessionsByIdRaisePathParameters) => {
@@ -127,6 +313,47 @@ export const postApiV1LiveSessionsByIdRaise = async (
   return orvalFetch<LiveFocusResponse>(getPostApiV1LiveSessionsByIdRaiseUrl({ id }), {
     ...options,
     method: "POST",
+  });
+};
+
+export const getPostApiV1LiveSessionsByIdReattachUrl = ({
+  id,
+}: PostApiV1LiveSessionsByIdReattachPathParameters) => {
+  return `/api/v1/live/sessions/${encodeURIComponent(String(id))}/reattach`;
+};
+
+/**
+ * @summary Open a tab on a session's detached tmux session
+ */
+export const postApiV1LiveSessionsByIdReattach = async (
+  { id }: PostApiV1LiveSessionsByIdReattachPathParameters,
+  liveReattachRequest: LiveReattachRequest,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LivelifecycleLaunched> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return orvalFetch<LivelifecycleLaunched>(getPostApiV1LiveSessionsByIdReattachUrl({ id }), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    body: JSON.stringify(liveReattachRequest),
   });
 };
 
@@ -168,6 +395,98 @@ export const postApiV1LiveSessionsByIdText = async (
     method: "POST",
     headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
     body: JSON.stringify(liveTextRequest),
+  });
+};
+
+export const getGetApiV1LiveSettingsUrl = () => {
+  return `/api/v1/live/settings`;
+};
+
+/**
+ * @summary Get the Live settings
+ */
+export const getApiV1LiveSettings = async (
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LivelivecfgSettings> => {
+  return orvalFetch<LivelivecfgSettings>(getGetApiV1LiveSettingsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getPutApiV1LiveSettingsUrl = () => {
+  return `/api/v1/live/settings`;
+};
+
+/**
+ * @summary Save the Live settings
+ */
+export const putApiV1LiveSettings = async (
+  livelivecfgSettings: LivelivecfgSettings,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LivelivecfgSettings> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return orvalFetch<LivelivecfgSettings>(getPutApiV1LiveSettingsUrl(), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    body: JSON.stringify(livelivecfgSettings),
+  });
+};
+
+export const getPostApiV1LiveSummariesUrl = () => {
+  return `/api/v1/live/summaries`;
+};
+
+/**
+ * @summary Summarize running sessions
+ */
+export const postApiV1LiveSummaries = async (
+  liveSummariesRequest: LiveSummariesRequest,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LiveSummariesResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return orvalFetch<LiveSummariesResponse>(getPostApiV1LiveSummariesUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    body: JSON.stringify(liveSummariesRequest),
   });
 };
 

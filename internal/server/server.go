@@ -36,6 +36,7 @@ import (
 	"go.kenn.io/agentsview/internal/kata"
 	"go.kenn.io/agentsview/internal/kept"
 	"go.kenn.io/agentsview/internal/live"
+	"go.kenn.io/agentsview/internal/live/lifecycle"
 	"go.kenn.io/agentsview/internal/live/terminal"
 	"go.kenn.io/agentsview/internal/parser"
 	"go.kenn.io/agentsview/internal/pricingrefresh"
@@ -80,7 +81,7 @@ type VersionInfo struct {
 // Bump it when a client-visible contract cannot be decoded safely by an older
 // CLI or daemon.
 const (
-	APIVersion = 46
+	APIVersion = 47
 	// SyncPendingAPIVersion reports catch-up in sync status.
 	SyncPendingAPIVersion = 15
 	// UsageWaitAPIVersion supports bounded usage waits and safe refresh retries.
@@ -143,6 +144,8 @@ type Server struct {
 	live                  *live.Monitor
 	liveTerminal          *terminal.Controller
 	builtin               *liveBuiltin
+	livePrint             *lifecycle.ExecPrintRunner
+	liveLifecycle         *liveLifecycle
 	syncInterval          *sync.IntervalOverride
 	mux                   *http.ServeMux
 	api                   huma.API

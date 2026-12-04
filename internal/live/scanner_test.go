@@ -340,3 +340,29 @@ func TestScannerNamesBuiltinTerminals(t *testing.T) {
 	assert.Equal(t, builtin("t-gamma", "/dev/ttys004"), byID[gammaID].Terminal)
 	assert.False(t, byID[gammaID].Orphaned, "the app shows it")
 }
+
+// ownProcesses lists the server's own claude processes.
+type ownProcesses []int
+
+func (o ownProcesses) Running() []int { return o }
+
+func TestScannerLeavesOutOwnProcesses(t *testing.T) {
+	dir := claudeFixture(t)
+	now := scanNow
+	cmds := &fakeCommands{t: t, fail: map[string]bool{}}
+	scanner := NewScanner(ScannerConfig{
+		ClaudeDir: dir,
+		Run:       cmds.run,
+		Now:       func() time.Time { return now },
+		// 102 is a summary's `claude -p` run; 999 has already exited.
+		Own: ownProcesses{102, 999},
+	})
+
+	snap, err := scanner.Scan(t.Context())
+	require.NoError(t, err)
+	pids := []int{}
+	for _, s := range snap.Sessions {
+		pids = append(pids, s.PID)
+	}
+	assert.Equal(t, []int{101, 104}, pids)
+}

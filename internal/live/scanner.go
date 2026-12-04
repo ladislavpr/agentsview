@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -42,6 +43,15 @@ type ScannerConfig struct {
 	// Builtin, when set, names the built-in terminal a tty belongs to: a
 	// session shown there gets terminal app TerminalAppBuiltin.
 	Builtin BuiltinTerminals
+	// Own, when set, lists claude processes the server runs itself (the
+	// `claude -p` runs that write summaries): they are left out.
+	Own OwnProcesses
+}
+
+// OwnProcesses lists the claude processes the server runs itself;
+// *lifecycle.ExecPrintRunner is one.
+type OwnProcesses interface {
+	Running() []int
 }
 
 // BuiltinTerminals finds the server's built-in terminals by tty;
@@ -129,7 +139,7 @@ func (s *Scanner) Scan(ctx context.Context) (Snapshot, error) {
 
 	projectsDir := filepath.Join(s.cfg.ClaudeDir, "projects")
 	reg := readRegistry(filepath.Join(s.cfg.ClaudeDir, "sessions"), projectsDir)
-	pids := sessionPIDs(claudePIDs(tree), reg)
+	pids := s.withoutOwn(sessionPIDs(claudePIDs(tree), reg))
 
 	cwds := map[int]string{}
 	if len(pids) > 0 {
@@ -175,6 +185,18 @@ func (s *Scanner) Scan(ctx context.Context) (Snapshot, error) {
 	}
 	s.prune(sessions, seenPaths)
 	return Snapshot{Sessions: sessions, ScannedAt: now.UTC()}, nil
+}
+
+// withoutOwn drops the server's own claude processes from pids.
+func (s *Scanner) withoutOwn(pids []int) []int {
+	if s.cfg.Own == nil {
+		return pids
+	}
+	own := s.cfg.Own.Running()
+	if len(own) == 0 {
+		return pids
+	}
+	return slices.DeleteFunc(pids, func(pid int) bool { return slices.Contains(own, pid) })
 }
 
 // place refreshes where the sessions show on a slower cadence, since it

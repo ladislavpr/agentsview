@@ -17,6 +17,9 @@ import (
 )
 
 func (s *Server) registerLiveRoutes() {
+	if s.livePrint == nil {
+		s.livePrint = s.newLivePrintRunner()
+	}
 	if s.builtin == nil {
 		s.builtin = s.newLiveBuiltin(liveClaudeDir(s.cfg), pty.Config{})
 	}
@@ -36,6 +39,7 @@ func (s *Server) registerLiveRoutes() {
 	s.stream(group, http.MethodGet, "/events", "Watch running Claude Code sessions", s.humaLiveEvents)
 	s.registerLiveTerminalRoutes(group)
 	s.registerLiveBuiltinRoutes(group)
+	s.registerLiveLifecycleRoutes(group)
 }
 
 // liveClaudeDir is Claude Code's configuration directory: the parent of the
