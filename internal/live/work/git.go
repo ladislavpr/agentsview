@@ -1,0 +1,407 @@
+package work
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Runner runs a command (git or gh) in dir and returns its standard
+// output. On failure it returns whatever the command printed along with the
+// error; an error with an ExitCode() int method tells the exit status, as
+// *exec.ExitError does.
+type Runner func(ctx context.Context, dir string, args ...string) ([]byte, error)
+
+const (
+	// gitTimeout bounds each git call.
+	gitTimeout = 3 * time.Second
+	// branchPRTimeout bounds `gh pr list`.
+	branchPRTimeout = 5 * time.Second
+	// shortTTL is how long a branch, a commit count and a `git status` stay
+	// cached: sessions are polled every few seconds, and these rarely change
+	// faster.
+	shortTTL = 5 * time.Second
+	// branchPRTTL and noBranchPRTTL are how long a branch's pull request,
+	// or the lack of one, stays cached.
+	branchPRTTL   = 60 * time.Second
+	noBranchPRTTL = 30 * time.Second
+	// gitNotARepo is git's exit status outside a repository.
+	gitNotARepo = 128
+)
+
+// binaryCandidates are checked before PATH: an app started from the Dock or
+// a launch agent does not see the Homebrew directories on PATH.
+var binaryCandidates = []string{"/opt/homebrew/bin", "/usr/local/bin"}
+
+// findBinary returns the path of a command-line tool, or "" when it is
+// not installed.
+func findBinary(name string) string {
+	for _, dir := range binaryCandidates {
+		path := filepath.Join(dir, name)
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			return path
+		}
+	}
+	if path, err := exec.LookPath(name); err == nil {
+		return path
+	}
+	return ""
+}
+
+// execRunner runs bin with extra environment variables; with bin empty
+// (not installed) every call fails with exec.ErrNotFound.
+func execRunner(bin string, env ...string) Runner {
+	return func(ctx context.Context, dir string, args ...string) ([]byte, error) {
+		if bin == "" {
+			return nil, exec.ErrNotFound
+		}
+		cmd := exec.CommandContext(ctx, bin, args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), env...)
+		return cmd.Output()
+	}
+}
+
+// exitCode returns the exit status an error carries, or -1.
+func exitCode(err error) int {
+	var coded interface{ ExitCode() int }
+	if errors.As(err, &coded) {
+		return coded.ExitCode()
+	}
+	return -1
+}
+
+// flight runs one call per key at a time; callers with the same key share
+// it.
+type flight[V any] struct {
+	mu    sync.Mutex
+	calls map[string]*flightCall[V]
+}
+
+type flightCall[V any] struct {
+	done chan struct{}
+	val  V
+}
+
+// do returns the result of fn for key, starting it unless a call for key
+// runs. fn is shared by every waiter, so it starts from
+// context.Background(): one waiter's cancellation must not fail the others.
+// fn bounds itself with its command timeout.
+func (f *flight[V]) do(ctx context.Context, key string, fn func(context.Context) V) (V, error) {
+	f.mu.Lock()
+	if f.calls == nil {
+		f.calls = map[string]*flightCall[V]{}
+	}
+	c, ok := f.calls[key]
+	if !ok {
+		c = &flightCall[V]{done: make(chan struct{})}
+		f.calls[key] = c
+		go func() {
+			c.val = fn(context.Background())
+			f.mu.Lock()
+			delete(f.calls, key)
+			f.mu.Unlock()
+			close(c.done)
+		}()
+	}
+	f.mu.Unlock()
+	select {
+	case <-c.done:
+		return c.val, nil
+	case <-ctx.Done():
+		var zero V
+		return zero, ctx.Err()
+	}
+}
+
+type cached[V any] struct {
+	val V
+	at  time.Time
+	ttl time.Duration
+}
+
+func (c cached[V]) fresh(now time.Time) bool { return now.Sub(c.at) < c.ttl }
+
+// branchPR is the latest pull request whose head is a branch.
+type branchPR struct {
+	url   string
+	state string
+	// headOID is the commit the PR's head points to on GitHub.
+	headOID string
+}
+
+// changedFiles is a repo's uncommitted changes; ok is false when git
+// failed.
+type changedFiles struct {
+	files []string
+	ok    bool
+}
+
+// gitInfo asks git and gh about repos, caching the answers that are asked
+// for on every poll.
+type gitInfo struct {
+	git, gh Runner
+	now     func() time.Time
+
+	mu sync.Mutex
+	// roots maps an existing directory to its repo root, "" when it is in
+	// no repo. A directory does not move between repos.
+	roots         map[string]string
+	mainWorktrees map[string]string
+	branches      map[string]cached[string]
+	commits       map[string]cached[*int]
+	statuses      map[string]cached[changedFiles]
+	branchPRs     map[string]cached[*branchPR]
+
+	statusFlight   flight[changedFiles]
+	branchPRFlight flight[*branchPR]
+}
+
+func newGitInfo(git, gh Runner, now func() time.Time) *gitInfo {
+	return &gitInfo{
+		git:           git,
+		gh:            gh,
+		now:           now,
+		roots:         map[string]string{},
+		mainWorktrees: map[string]string{},
+		branches:      map[string]cached[string]{},
+		commits:       map[string]cached[*int]{},
+		statuses:      map[string]cached[changedFiles]{},
+		branchPRs:     map[string]cached[*branchPR]{},
+	}
+}
+
+// output runs git in dir, trimmed; "" on any failure.
+func (g *gitInfo) output(ctx context.Context, dir string, args ...string) string {
+	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
+	defer cancel()
+	out, err := g.git(ctx, dir, args...)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// repoRoot returns the root of the repo (or worktree) holding dir, or "".
+// The directory may no longer exist (a session can delete what it created):
+// its nearest existing parent is asked.
+func (g *gitInfo) repoRoot(ctx context.Context, dir string) string {
+	existing := dir
+	for {
+		if info, err := os.Stat(existing); err == nil && info.IsDir() {
+			break
+		}
+		parent := filepath.Dir(existing)
+		if parent == existing {
+			return ""
+		}
+		existing = parent
+	}
+	g.mu.Lock()
+	root, ok := g.roots[existing]
+	g.mu.Unlock()
+	if ok {
+		return root
+	}
+	callCtx, cancel := context.WithTimeout(ctx, gitTimeout)
+	defer cancel()
+	out, err := g.git(callCtx, existing, "rev-parse", "--show-toplevel")
+	switch {
+	case err == nil:
+		root = filepath.FromSlash(strings.TrimSpace(string(out)))
+	case exitCode(err) == gitNotARepo:
+		root = ""
+	default:
+		// A timeout or a missing git: ask again next time.
+		return ""
+	}
+	g.mu.Lock()
+	g.roots[existing] = root
+	g.mu.Unlock()
+	return root
+}
+
+// branch returns the branch checked out in root ("HEAD" when detached),
+// or "".
+func (g *gitInfo) branch(ctx context.Context, root string) string {
+	now := g.now()
+	g.mu.Lock()
+	c, ok := g.branches[root]
+	g.mu.Unlock()
+	if ok && c.fresh(now) {
+		return c.val
+	}
+	branch := g.output(ctx, root, "rev-parse", "--abbrev-ref", "HEAD")
+	g.mu.Lock()
+	g.branches[root] = cached[string]{val: branch, at: now, ttl: shortTTL}
+	g.mu.Unlock()
+	return branch
+}
+
+// countCommitsNotIn returns how many commits of branch ref lacks
+// (`git rev-list --count ref..branch`), or nil when git cannot tell (a ref
+// missing here, such as a PR head pushed from another clone).
+func (g *gitInfo) countCommitsNotIn(ctx context.Context, dir, branch, ref string) *int {
+	out := g.output(ctx, dir, "rev-list", "--count", ref+".."+branch)
+	n, err := strconv.Atoi(out)
+	if err != nil {
+		return nil
+	}
+	return &n
+}
+
+// mainWorktree returns the main checkout of the repo whose root is root,
+// or "". Cached once known: a worktree does not change its main checkout.
+func (g *gitInfo) mainWorktree(ctx context.Context, root string) string {
+	g.mu.Lock()
+	main, ok := g.mainWorktrees[root]
+	g.mu.Unlock()
+	if ok {
+		return main
+	}
+	out := g.output(ctx, root, "worktree", "list", "--porcelain")
+	// The first "worktree" line is always the main worktree.
+	for l := range strings.SplitSeq(out, "\n") {
+		if path, ok := strings.CutPrefix(l, "worktree "); ok {
+			main = filepath.FromSlash(path)
+			break
+		}
+	}
+	if main == "" {
+		return ""
+	}
+	g.mu.Lock()
+	g.mainWorktrees[root] = main
+	g.mu.Unlock()
+	return main
+}
+
+// readChangedFiles lists the uncommitted changes of the repo whose root is
+// root (modified, staged or untracked files) as absolute paths. An
+// untracked directory is one entry ending in a separator, as git lists it.
+func (g *gitInfo) readChangedFiles(ctx context.Context, root string) changedFiles {
+	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
+	defer cancel()
+	// -z: raw paths (no quoting), NUL-separated; status lines start with a
+	// space, so no trimming. --no-optional-locks: polling must not take
+	// .git/index.lock from a session's own git calls.
+	out, err := g.git(ctx, root, "--no-optional-locks", "status", "--porcelain", "-z")
+	if err != nil {
+		return changedFiles{}
+	}
+	files := []string{}
+	entries := strings.Split(string(out), "\x00")
+	for i := 0; i < len(entries); i++ {
+		entry := entries[i]
+		if len(entry) < 4 {
+			continue
+		}
+		rel := entry[3:]
+		path := filepath.Join(root, filepath.FromSlash(rel))
+		if strings.HasSuffix(rel, "/") {
+			path += string(filepath.Separator)
+		}
+		files = append(files, path)
+		// A rename or copy (staged or not) is followed by the path it came
+		// from.
+		if strings.ContainsAny(entry[:2], "RC") {
+			i++
+		}
+	}
+	return changedFiles{files: files, ok: true}
+}
+
+// changedFiles returns the uncommitted changes of a repo: one `git status`
+// per repo at a time, shared by the sessions working in it, and cached
+// briefly.
+func (g *gitInfo) changedFiles(ctx context.Context, root string) (changedFiles, error) {
+	now := g.now()
+	g.mu.Lock()
+	c, ok := g.statuses[root]
+	g.mu.Unlock()
+	if ok && c.fresh(now) {
+		return c.val, nil
+	}
+	return g.statusFlight.do(ctx, root, func(ctx context.Context) changedFiles {
+		files := g.readChangedFiles(ctx, root)
+		g.mu.Lock()
+		g.statuses[root] = cached[changedFiles]{val: files, at: g.now(), ttl: shortTTL}
+		g.mu.Unlock()
+		return files
+	})
+}
+
+// branchPR returns the latest pull request whose head is branch, or nil.
+// Overlapping polls, and sessions in the same repo, share one `gh` call per
+// branch.
+func (g *gitInfo) branchPR(ctx context.Context, dir, branch string) (*branchPR, error) {
+	key := dir + "\x00" + branch
+	now := g.now()
+	g.mu.Lock()
+	c, ok := g.branchPRs[key]
+	g.mu.Unlock()
+	if ok && c.fresh(now) {
+		return c.val, nil
+	}
+	return g.branchPRFlight.do(ctx, key, func(ctx context.Context) *branchPR {
+		pr := g.lookUpBranchPR(ctx, dir, branch)
+		ttl := noBranchPRTTL
+		if pr != nil {
+			ttl = branchPRTTL
+		}
+		g.mu.Lock()
+		g.branchPRs[key] = cached[*branchPR]{val: pr, at: g.now(), ttl: ttl}
+		g.mu.Unlock()
+		return pr
+	})
+}
+
+func (g *gitInfo) lookUpBranchPR(ctx context.Context, dir, branch string) *branchPR {
+	ctx, cancel := context.WithTimeout(ctx, branchPRTimeout)
+	defer cancel()
+	// `gh pr list --head` rather than `gh pr view`, which reads a numeric
+	// branch name as a PR number; `--state all` so merged and closed PRs
+	// still show their status. --head= keeps a branch name starting with
+	// "-" a value.
+	out, err := g.gh(ctx, dir, "pr", "list", "--head="+branch,
+		"--json", "url,state,headRefOid", "--state", "all", "--limit", "1")
+	if err != nil {
+		return nil
+	}
+	var found []struct {
+		URL        string `json:"url"`
+		State      string `json:"state"`
+		HeadRefOID string `json:"headRefOid"`
+	}
+	if json.Unmarshal(out, &found) != nil || len(found) == 0 || found[0].URL == "" {
+		return nil
+	}
+	return &branchPR{url: found[0].URL, state: found[0].State, headOID: found[0].HeadRefOID}
+}
+
+// dropExpired forgets cached answers past their time, so the caches stay
+// bounded by the repos sessions currently work in.
+func (g *gitInfo) dropExpired() {
+	now := g.now()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	dropStale(g.branches, now)
+	dropStale(g.commits, now)
+	dropStale(g.statuses, now)
+	dropStale(g.branchPRs, now)
+}
+
+func dropStale[V any](m map[string]cached[V], now time.Time) {
+	for k, c := range m {
+		if !c.fresh(now) {
+			delete(m, k)
+		}
+	}
+}

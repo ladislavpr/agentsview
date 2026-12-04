@@ -75,13 +75,13 @@ type scanState struct {
 	dirs     map[string]*dirEntry
 	dirOrder []string
 	// prs maps a created PR URL to when it was created.
-	prs      map[string]time.Time
-	prOrder  []string
-	files    map[string]time.Time
-	fileOrd  []string
-	pending  map[string]pendingCall
-	lastCwd  string
-	lastAt   time.Time
+	prs     map[string]time.Time
+	prOrder []string
+	files   map[string]time.Time
+	fileOrd []string
+	pending map[string]pendingCall
+	lastCwd string
+	lastAt  time.Time
 }
 
 type dirEntry struct {
