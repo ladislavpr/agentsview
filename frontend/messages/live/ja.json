@@ -112,6 +112,8 @@
   "live_terminal_region": "セッションのターミナル",
   "live_terminal_connecting": "ターミナルに接続中…",
   "live_terminal_reconnecting": "ターミナルに再接続中…",
+  "live_terminal_failed_unauthorized": "サーバーがターミナルへのアクセスを拒否しました。このサーバーへのアプリのアクセス権を確認してから再試行してください。",
+  "live_terminal_failed_unreachable": "ターミナルに接続できませんでした。",
   "live_terminal_ended_line": "セッションが終了しました",
   "live_terminal_ended_line_code": "セッションが終了コード {code} で終了しました",
   "live_terminal_ended_title": "セッションが終了しました",

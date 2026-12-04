@@ -80,6 +80,7 @@ const sockets = vi.hoisted(() => ({
     input: ReturnType<typeof vi.fn>;
     resize: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
+    retry: ReturnType<typeof vi.fn>;
   }[],
 }));
 
@@ -92,7 +93,7 @@ vi.mock("@xterm/addon-fit", () => ({
 vi.mock("@xterm/addon-webgl", () => ({ WebglAddon: xterm.FakeWebgl }));
 vi.mock("../../live/terminalSocket.js", () => ({
   connectTerminal: (options: TerminalSocketOptions) => {
-    const conn = { options, input: vi.fn(), resize: vi.fn(), dispose: vi.fn() };
+    const conn = { options, input: vi.fn(), resize: vi.fn(), dispose: vi.fn(), retry: vi.fn() };
     sockets.opened.push(conn);
     return conn;
   },
@@ -245,6 +246,30 @@ describe("TerminalPane", () => {
     flushSync();
     expect(document.body.querySelector("[role='status']")?.textContent?.trim()).toBe(
       "Reconnecting to the terminal…",
+    );
+  });
+
+  it("says why attaching stopped and tries again on Retry", () => {
+    render();
+    socket().options.onFailed?.("unauthorized");
+    flushSync();
+    const alert = document.body.querySelector("[role='alert']");
+    expect(alert?.textContent).toContain("The server refused access to the terminal.");
+    expect(document.body.querySelector("[role='status']")).toBeNull();
+
+    alert!.querySelector("button")!.click();
+    flushSync();
+    expect(socket().retry).toHaveBeenCalledTimes(1);
+    expect(sockets.opened).toHaveLength(1);
+    expect(document.body.querySelector("[role='alert']")).toBeNull();
+    expect(document.body.querySelector("[role='status']")?.textContent?.trim()).toBe(
+      "Connecting to the terminal…",
+    );
+
+    socket().options.onFailed?.("unreachable");
+    flushSync();
+    expect(document.body.querySelector("[role='alert']")?.textContent).toContain(
+      "Couldn't connect to the terminal.",
     );
   });
 

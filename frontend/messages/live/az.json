@@ -112,6 +112,8 @@
   "live_terminal_region": "Sessiya terminalı",
   "live_terminal_connecting": "Terminala qoşulur…",
   "live_terminal_reconnecting": "Terminala yenidən qoşulur…",
+  "live_terminal_failed_unauthorized": "Server terminala girişi rədd etdi. Tətbiqin bu serverə girişini yoxlayın, sonra yenidən cəhd edin.",
+  "live_terminal_failed_unreachable": "Terminala qoşulmaq mümkün olmadı.",
   "live_terminal_ended_line": "Sessiya bitdi",
   "live_terminal_ended_line_code": "Sessiya {code} çıxış kodu ilə bitdi",
   "live_terminal_ended_title": "Sessiya bitdi",

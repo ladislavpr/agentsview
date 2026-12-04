@@ -112,6 +112,8 @@
   "live_terminal_region": "세션 터미널",
   "live_terminal_connecting": "터미널에 연결하는 중…",
   "live_terminal_reconnecting": "터미널에 다시 연결하는 중…",
+  "live_terminal_failed_unauthorized": "서버가 터미널 접근을 거부했습니다. 이 서버에 대한 앱의 접근 권한을 확인한 뒤 다시 시도하세요.",
+  "live_terminal_failed_unreachable": "터미널에 연결할 수 없습니다.",
   "live_terminal_ended_line": "세션이 종료되었습니다",
   "live_terminal_ended_line_code": "세션이 종료 코드 {code}(으)로 종료되었습니다",
   "live_terminal_ended_title": "세션이 종료되었습니다",

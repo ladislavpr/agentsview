@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { LiveptyInfo } from "../api/generated/index";
+import { ApiError } from "../api/runtime.js";
 import {
   connectTerminal,
+  TERMINAL_MAX_FAILED_ATTEMPTS,
   TERMINAL_RETRY_BASE_MS,
   terminalSocketUrl,
   type TerminalWebSocket,
@@ -62,6 +64,7 @@ function setup(exists: (id: string) => Promise<boolean> = async () => true) {
   const onHello = vi.fn();
   const onExit = vi.fn();
   const onClosed = vi.fn();
+  const onFailed = vi.fn();
   const existsSpy = vi.fn(exists);
   const conn = connectTerminal({
     id: "t1",
@@ -76,12 +79,13 @@ function setup(exists: (id: string) => Promise<boolean> = async () => true) {
     onOutput: (data) => output.push(decoder.decode(data)),
     onExit,
     onClosed,
+    onFailed,
   });
   const attach = (socket: FakeSocket, start: number, terminal = info) => {
     socket.open();
     socket.text({ type: "hello", terminal, start });
   };
-  return { conn, sockets, output, onHello, onExit, onClosed, existsSpy, attach };
+  return { conn, sockets, output, onHello, onExit, onClosed, onFailed, existsSpy, attach };
 }
 
 beforeEach(() => {
@@ -165,6 +169,60 @@ describe("connectTerminal", () => {
     await vi.advanceTimersByTimeAsync(TERMINAL_RETRY_BASE_MS);
     expect(t.sockets).toHaveLength(3);
     expect(t.onClosed).not.toHaveBeenCalled();
+  });
+
+  it("stops after attempts in a row that end before a hello, and tries again on retry", async () => {
+    const t = setup(async () => true);
+    // A hello in between starts the count again.
+    t.sockets[0]!.drop(1006);
+    await vi.runOnlyPendingTimersAsync();
+    t.attach(t.sockets[1]!, 0);
+    t.sockets[1]!.drop(1006);
+    for (let i = 0; i < TERMINAL_MAX_FAILED_ATTEMPTS; i++) {
+      await vi.runOnlyPendingTimersAsync();
+      expect(t.onFailed).not.toHaveBeenCalled();
+      t.sockets.at(-1)!.drop(1006);
+    }
+    await vi.runAllTimersAsync();
+    expect(t.onFailed).toHaveBeenCalledExactlyOnceWith("unreachable");
+    expect(t.onClosed).not.toHaveBeenCalled();
+    const attempts = t.sockets.length;
+    expect(attempts).toBe(2 + TERMINAL_MAX_FAILED_ATTEMPTS);
+
+    t.conn.retry();
+    expect(t.sockets).toHaveLength(attempts + 1);
+    t.attach(t.sockets.at(-1)!, 0);
+    expect(t.onHello).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops at once when the server refuses the app's credentials", async () => {
+    const t = setup(async () => {
+      throw new ApiError(401, "unauthorized");
+    });
+    t.sockets[0]!.drop(1006);
+    await vi.runAllTimersAsync();
+    expect(t.onFailed).toHaveBeenCalledExactlyOnceWith("unauthorized");
+    expect(t.sockets).toHaveLength(1);
+  });
+
+  it("counts a socket that cannot be created as a failed attempt instead of stalling", async () => {
+    const onFailed = vi.fn();
+    const createSocket = vi.fn(() => {
+      throw new SyntaxError("bad URL");
+    });
+    connectTerminal({
+      id: "t1",
+      createSocket,
+      url: (id, from) => `ws://test/${id}?from=${from}`,
+      exists: async () => true,
+      onOutput() {},
+      onExit() {},
+      onClosed() {},
+      onFailed,
+    });
+    await vi.runAllTimersAsync();
+    expect(createSocket).toHaveBeenCalledTimes(TERMINAL_MAX_FAILED_ATTEMPTS);
+    expect(onFailed).toHaveBeenCalledExactlyOnceWith("unreachable");
   });
 
   it("reports the exit and keeps the socket; closed ends the connection", async () => {

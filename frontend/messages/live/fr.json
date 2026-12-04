@@ -112,6 +112,8 @@
   "live_terminal_region": "Terminal de la session",
   "live_terminal_connecting": "Connexion au terminal…",
   "live_terminal_reconnecting": "Reconnexion au terminal…",
+  "live_terminal_failed_unauthorized": "Le serveur a refusé l'accès au terminal. Vérifiez l'accès de l'application à ce serveur, puis réessayez.",
+  "live_terminal_failed_unreachable": "Impossible de se connecter au terminal.",
   "live_terminal_ended_line": "La session est terminée",
   "live_terminal_ended_line_code": "La session s'est terminée avec le code de sortie {code}",
   "live_terminal_ended_title": "La session est terminée",

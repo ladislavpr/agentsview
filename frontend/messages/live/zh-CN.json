@@ -112,6 +112,8 @@
   "live_terminal_region": "会话终端",
   "live_terminal_connecting": "正在连接终端…",
   "live_terminal_reconnecting": "正在重新连接终端…",
+  "live_terminal_failed_unauthorized": "服务器拒绝访问该终端。请检查应用对此服务器的访问权限，然后重试。",
+  "live_terminal_failed_unreachable": "无法连接到终端。",
   "live_terminal_ended_line": "会话已结束",
   "live_terminal_ended_line_code": "会话已结束，退出码 {code}",
   "live_terminal_ended_title": "会话已结束",

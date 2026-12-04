@@ -112,6 +112,8 @@
   "live_terminal_region": "工作階段終端機",
   "live_terminal_connecting": "正在連線到終端機…",
   "live_terminal_reconnecting": "正在重新連線到終端機…",
+  "live_terminal_failed_unauthorized": "伺服器拒絕存取此終端機。請檢查應用程式對此伺服器的存取權限，然後重試。",
+  "live_terminal_failed_unreachable": "無法連線到終端機。",
   "live_terminal_ended_line": "工作階段已結束",
   "live_terminal_ended_line_code": "工作階段已結束，結束代碼 {code}",
   "live_terminal_ended_title": "工作階段已結束",

@@ -1,5 +1,5 @@
 import { LiveService, type LiveptyInfo } from "../api/generated/index";
-import { getAuthToken, getGeneratedBase } from "../api/runtime.js";
+import { ApiError, getAuthToken, getGeneratedBase } from "../api/runtime.js";
 import { createTerminalFeed } from "./terminalFeed.js";
 
 /** First reconnect delay after a dropped socket; it doubles up to
@@ -9,6 +9,14 @@ export const TERMINAL_RETRY_MAX_MS = 10_000;
 /** The server closes a socket whose client fell behind the output with
  * this status; the client attaches again from the offset it reached. */
 export const TERMINAL_CLOSE_BEHIND = 4000;
+/** Attempts in a row that end before a hello, after which the client
+ * stops and reports the failure instead of retrying silently. */
+export const TERMINAL_MAX_FAILED_ATTEMPTS = 5;
+
+/** Why attaching stopped: the server refused the app's credentials, or the
+ * socket kept failing although the terminal exists (or the server could
+ * not be asked). */
+export type TerminalFailure = "unauthorized" | "unreachable";
 
 /** What the client needs of a WebSocket, so tests can hand in a fake. */
 export interface TerminalWebSocket {
@@ -37,6 +45,8 @@ export interface TerminalSocketHandlers {
   /** The server closed or forgot the terminal, or it does not exist. The
    * connection is over. */
   onClosed(): void;
+  /** Attaching stopped; `retry` on the connection tries again. */
+  onFailed?(reason: TerminalFailure): void;
 }
 
 export interface TerminalSocketOptions extends TerminalSocketHandlers {
@@ -55,6 +65,8 @@ export interface TerminalConnection {
   input(data: string): void;
   /** Sets the terminal's size; sent again after each reattach. */
   resize(cols: number, rows: number): void;
+  /** Tries again after `onFailed`, from where the output stood. */
+  retry(): void;
   /** Closes the connection for good. */
   dispose(): void;
 }
@@ -69,6 +81,10 @@ export function terminalSocketUrl(id: string, from: number): string {
   const token = getAuthToken();
   if (token) url.searchParams.set("token", token);
   return url.toString();
+}
+
+function refused(err: unknown): boolean {
+  return err instanceof ApiError && (err.status === 401 || err.status === 403);
 }
 
 async function terminalExists(id: string): Promise<boolean> {
@@ -95,6 +111,9 @@ interface ServerMessage {
  *   Output is passed on once across reattaches.
  * - A socket that closes before its hello may mean the terminal is gone:
  *   the client asks the server's list and stops when it is not there.
+ *   When that list answers 401 or 403, or TERMINAL_MAX_FAILED_ATTEMPTS
+ *   attempts in a row end before a hello, it stops and reports
+ *   `onFailed`; `retry` starts again.
  * - `exit` reports the exit and keeps the socket (the terminal stays
  *   readable); `closed` ends the connection.
  */
@@ -111,6 +130,10 @@ export function connectTerminal(options: TerminalSocketOptions): TerminalConnect
   /** The offset of the next binary frame's first byte. */
   let next = 0;
   let attempt = 0;
+  /** Attempts in a row that ended before a hello. */
+  let failedAttempts = 0;
+  /** Stopped after onFailed, until retry. */
+  let failed = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let size: { cols: number; rows: number } | null = null;
   /** An exit the hello reported, held until the output up to the
@@ -139,11 +162,26 @@ export function connectTerminal(options: TerminalSocketOptions): TerminalConnect
     options.onClosed();
   }
 
+  function fail(reason: TerminalFailure) {
+    if (finished || failed) return;
+    failed = true;
+    options.onFailed?.(reason);
+  }
+
   function connect() {
     timer = null;
-    if (finished) return;
+    if (finished || failed) return;
     attached = false;
-    const ws = createSocket(urlFor(options.id, feed.end));
+    let ws: TerminalWebSocket;
+    try {
+      ws = createSocket(urlFor(options.id, feed.end));
+    } catch {
+      // A socket that cannot even open (a bad URL, a blocked scheme)
+      // counts as an attempt that failed before its hello.
+      socket = null;
+      void onDrop(1006, false);
+      return;
+    }
     ws.binaryType = "arraybuffer";
     socket = ws;
     ws.onmessage = (event) => {
@@ -172,6 +210,7 @@ export function connectTerminal(options: TerminalSocketOptions): TerminalConnect
       case "hello": {
         attached = true;
         attempt = 0;
+        failedAttempts = 0;
         next = typeof message.start === "number" ? message.start : feed.end;
         if (size) send({ type: "resize", ...size });
         const wasFirst = first;
@@ -209,15 +248,24 @@ export function connectTerminal(options: TerminalSocketOptions): TerminalConnect
       return;
     }
     if (!wasAttached) {
+      failedAttempts++;
       let found = true;
       try {
         found = await exists(options.id);
-      } catch {
-        // The server is unreachable: keep trying.
+      } catch (err) {
+        if (refused(err)) {
+          fail("unauthorized");
+          return;
+        }
+        // The server is unreachable: try again, up to the limit.
       }
       if (finished) return;
       if (!found) {
         finish();
+        return;
+      }
+      if (failedAttempts >= TERMINAL_MAX_FAILED_ATTEMPTS) {
+        fail("unreachable");
         return;
       }
     }
@@ -231,6 +279,13 @@ export function connectTerminal(options: TerminalSocketOptions): TerminalConnect
   return {
     input(data) {
       send({ type: "input", data });
+    },
+    retry() {
+      if (finished || !failed) return;
+      failed = false;
+      failedAttempts = 0;
+      attempt = 0;
+      connect();
     },
     resize(cols, rows) {
       if (cols <= 0 || rows <= 0) return;
