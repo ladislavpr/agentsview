@@ -63,38 +63,61 @@ func terminalAppOpenTabScript(command string) string {
 end tell`, escapeForAppleScript(command))
 }
 
-// terminalAppCloseScript selects the tab with the tty and closes it with
-// Cmd-W, since Terminal's dictionary cannot close a tab. It prints "closed",
-// or "notfound" having sent nothing: the keystroke goes to whatever app is
-// in front, so it is sent only once the tab was found and, right before it,
-// Terminal is in front with that tab selected.
+// terminalAppCloseScript closes the tab with the tty. It prints "closed",
+// "notfound" having closed nothing, or "leftopen" when the tab is still
+// there afterwards: Terminal's "Ask before closing" setting put up a sheet
+// that waits for the user, or the tab did not close in time.
+//
+// A window holding only that tab is closed by reference, which nothing
+// else can intercept. Terminal's dictionary cannot close one tab of
+// several, so then the tab is selected and Cmd-W pressed through System
+// Events. The keystroke goes to whatever app is in front, so it is sent
+// only once, right before it, Terminal is in front with that tab
+// selected; a user switching apps in the instant between that check and
+// the keystroke remains a race this cannot close.
 func terminalAppCloseScript(tty string) string {
 	safeTTY := escapeForAppleScript(tty)
 	return fmt.Sprintf(`if application "Terminal" is not running then return "notfound"
 tell application "Terminal"
-  set found to false
+  set targetWindow to missing value
   repeat with aWindow in windows
     repeat with aTab in tabs of aWindow
       if tty of aTab is "%[1]s" then
-        set selected tab of aWindow to aTab
-        set index of aWindow to 1
-        set found to true
+        set targetWindow to window id (id of aWindow)
+        set targetTab to aTab
         exit repeat
       end if
     end repeat
-    if found then exit repeat
+    if targetWindow is not missing value then exit repeat
   end repeat
-  if not found then return "notfound"
-  activate
+  if targetWindow is missing value then return "notfound"
+  set byKeystroke to (count of tabs of targetWindow) > 1
+  if byKeystroke then
+    set selected tab of targetWindow to targetTab
+    set index of targetWindow to 1
+    activate
+  else
+    close targetWindow saving no
+  end if
 end tell
+if byKeystroke then
+  delay %[2]s
+  tell application "System Events"
+    if not (frontmost of process "Terminal") then return "notfound"
+  end tell
+  tell application "Terminal"
+    if tty of selected tab of front window is not "%[1]s" then return "notfound"
+  end tell
+  %[3]s
+end if
 delay %[2]s
-tell application "System Events"
-  if not (frontmost of process "Terminal") then return "notfound"
-end tell
 tell application "Terminal"
-  if tty of selected tab of front window is not "%[1]s" then return "notfound"
+  repeat with aWindow in windows
+    repeat with aTab in tabs of aWindow
+      if tty of aTab is "%[1]s" then return "leftopen"
+    end repeat
+  end repeat
 end tell
-%[3]s
 return "closed"`, safeTTY, focusDelay, systemEventsScript("Terminal", `keystroke "w" using command down`))
 }
 

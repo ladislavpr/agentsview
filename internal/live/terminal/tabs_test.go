@@ -164,32 +164,48 @@ func TestCloseTabTerminalApp(t *testing.T) {
 
 	want := `if application "Terminal" is not running then return "notfound"
 tell application "Terminal"
-  set found to false
+  set targetWindow to missing value
   repeat with aWindow in windows
     repeat with aTab in tabs of aWindow
       if tty of aTab is "/dev/ttys007" then
-        set selected tab of aWindow to aTab
-        set index of aWindow to 1
-        set found to true
+        set targetWindow to window id (id of aWindow)
+        set targetTab to aTab
         exit repeat
       end if
     end repeat
-    if found then exit repeat
+    if targetWindow is not missing value then exit repeat
   end repeat
-  if not found then return "notfound"
-  activate
+  if targetWindow is missing value then return "notfound"
+  set byKeystroke to (count of tabs of targetWindow) > 1
+  if byKeystroke then
+    set selected tab of targetWindow to targetTab
+    set index of targetWindow to 1
+    activate
+  else
+    close targetWindow saving no
+  end if
 end tell
-delay 0.2
-tell application "System Events"
-  if not (frontmost of process "Terminal") then return "notfound"
-end tell
-tell application "Terminal"
-  if tty of selected tab of front window is not "/dev/ttys007" then return "notfound"
-end tell
-tell application "System Events"
+if byKeystroke then
+  delay 0.2
+  tell application "System Events"
+    if not (frontmost of process "Terminal") then return "notfound"
+  end tell
+  tell application "Terminal"
+    if tty of selected tab of front window is not "/dev/ttys007" then return "notfound"
+  end tell
+  tell application "System Events"
   tell process "Terminal"
     keystroke "w" using command down
   end tell
+end tell
+end if
+delay 0.2
+tell application "Terminal"
+  repeat with aWindow in windows
+    repeat with aTab in tabs of aWindow
+      if tty of aTab is "/dev/ttys007" then return "leftopen"
+    end repeat
+  end repeat
 end tell
 return "closed"`
 	assert.Equal(t, []string{want}, runner.scripts())
@@ -205,6 +221,7 @@ func TestCloseTabNotClosed(t *testing.T) {
 		want   []string
 	}{
 		{name: "tab not found", macOS: true, target: TabTarget{App: "terminal-app", TTY: "/dev/ttys007"}, out: "notfound\n", want: []string{"osascript"}},
+		{name: "tab still open behind a question", macOS: true, target: TabTarget{App: "terminal-app", TTY: "/dev/ttys007"}, out: "leftopen\n", want: []string{"osascript"}},
 		{name: "terminal that cannot close tabs", macOS: true, target: TabTarget{App: "ghostty", TTY: "/dev/ttys007"}},
 		{name: "unknown terminal", macOS: true, target: TabTarget{App: "unknown", TTY: "/dev/ttys007"}},
 		{name: "AppleScript off macOS", target: TabTarget{App: "iterm", TTY: "/dev/ttys007"}},
