@@ -355,6 +355,9 @@ claude mcp add --scope user \
 - `AGENTSVIEW_DATA_DIR` points the tools at the desktop app's archive. Leave it
   out when you run `agentsview serve` with the default data folder.
 - Open `/mcp` in Claude Code to check that the server is connected.
+- The approval stops agents that reach the app only through these tools. An
+  agent with a shell on this machine can call the app's local API or run
+  `claude --resume` itself.
 - See the [MCP guide](https://agentsview.io/docs/mcp/) for the other tools.
 
 ## Supported Agents

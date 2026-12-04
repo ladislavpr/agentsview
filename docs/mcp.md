@@ -149,8 +149,16 @@ the live session tools. They are not part of the memory profile, `--server`, or
   the Live settings' default terminal. It refuses a running session. Unless
   `ask_before_agent_resume` is off, the app asks you first and the call waits
   up to 60 seconds for your answer. With no app window open, it refuses at
-  once. It allows one resume every 5 seconds, and none for 10 minutes for a
-  session you declined.
+  once. It allows one resume every 5 seconds and 3 every 10 minutes. After you
+  decline one, it refuses every resume for 1 minute, doubling with each decline
+  in a row up to 30 minutes, until you allow one; a session you declined waits
+  10 minutes. A refusal ends in a code such as `[declined_backoff]` or
+  `[too_many_requests]`.
+
+The approval guards against agents whose only route to the app is these MCP
+tools. It does not guard against an agent with a shell on this machine: such an
+agent can call the app's local API itself, which answers approvals, changes the
+Live settings and opens terminals, or run `claude --resume` directly.
 
 With `list_sessions`, you can filter by `labels` (every listed label must match)
 and `pr` (`owner/repo`, `owner/repo#123`, or `github.com::owner/repo#123`). Each
