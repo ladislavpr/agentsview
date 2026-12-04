@@ -95,7 +95,10 @@ const prFields = `fragment Pr on PullRequest {
   reviewThreads(first: 100) { totalCount nodes { isResolved } }
   commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) {
     totalCount
-    nodes { ... on CheckRun { status conclusion } ... on StatusContext { state } }
+    nodes {
+      ... on CheckRun { name status conclusion startedAt checkSuite { workflowRun { workflow { name } } } }
+      ... on StatusContext { state }
+    }
   } } } } }
 }`
 
@@ -123,9 +126,71 @@ func prQueryArgs(prs []prRef) []string {
 }
 
 type gqlCheck struct {
+	// Name, StartedAt and CheckSuite are a CheckRun's; State a
+	// StatusContext's.
+	Name       string  `json:"name"`
 	Status     string  `json:"status"`
 	Conclusion *string `json:"conclusion"`
-	State      string  `json:"state"`
+	StartedAt  *string `json:"startedAt"`
+	CheckSuite *struct {
+		WorkflowRun *struct {
+			Workflow struct {
+				Name string `json:"name"`
+			} `json:"workflow"`
+		} `json:"workflowRun"`
+	} `json:"checkSuite"`
+	State string `json:"state"`
+}
+
+// runKey names a check run across its re-runs: its workflow (if any) and
+// its name. "" for a status context or a run without a name.
+func (c gqlCheck) runKey() string {
+	if c.Name == "" {
+		return ""
+	}
+	workflow := ""
+	if c.CheckSuite != nil && c.CheckSuite.WorkflowRun != nil {
+		workflow = c.CheckSuite.WorkflowRun.Workflow.Name
+	}
+	return workflow + "\x00" + c.Name
+}
+
+// newerRun reports whether check run a started after b. A run not started
+// yet (queued, as a re-run is at first) is the newest.
+func newerRun(a, b gqlCheck) bool {
+	if a.StartedAt == nil {
+		return true
+	}
+	if b.StartedAt == nil {
+		return false
+	}
+	at, errA := time.Parse(time.RFC3339, *a.StartedAt)
+	bt, errB := time.Parse(time.RFC3339, *b.StartedAt)
+	return errA == nil && (errB != nil || at.After(bt))
+}
+
+// latestRuns keeps only the latest run of each check: a commit's rollup
+// lists every run, so a check that failed and passed on a re-run is in it
+// twice. Status contexts come one per context already.
+func latestRuns(checks []gqlCheck) []gqlCheck {
+	latest := map[string]int{}
+	out := make([]gqlCheck, 0, len(checks))
+	for _, c := range checks {
+		key := c.runKey()
+		if key == "" {
+			out = append(out, c)
+			continue
+		}
+		if i, ok := latest[key]; ok {
+			if newerRun(c, out[i]) {
+				out[i] = c
+			}
+			continue
+		}
+		latest[key] = len(out)
+		out = append(out, c)
+	}
+	return out
 }
 
 type gqlPR struct {
@@ -161,9 +226,10 @@ type gqlPR struct {
 }
 
 // SKIPPED and NEUTRAL are done: a path filter skipping half the matrix must
-// not leave the checks pending.
+// not leave the checks pending. So is STALE, which GitHub sets on a run it
+// gave up on (it never completes).
 var (
-	passedChecks = map[string]bool{"SUCCESS": true, "SKIPPED": true, "NEUTRAL": true}
+	passedChecks = map[string]bool{"SUCCESS": true, "SKIPPED": true, "NEUTRAL": true, "STALE": true}
 	failedChecks = map[string]bool{
 		"FAILURE": true, "TIMED_OUT": true, "CANCELLED": true,
 		"ACTION_REQUIRED": true, "STARTUP_FAILURE": true, "ERROR": true,
@@ -182,6 +248,10 @@ func toPRStatus(url string, pr gqlPR) PRStatus {
 			read, total = rollup.Contexts.Nodes, rollup.Contexts.TotalCount
 		}
 	}
+	// Earlier runs of a re-run check do not count, in the total either.
+	latest := latestRuns(read)
+	total -= len(read) - len(latest)
+	read = latest
 	passing, failing := 0, 0
 	for _, c := range read {
 		result := c.State

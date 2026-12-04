@@ -98,6 +98,85 @@ func TestToPRStatusFailsOnAnyFailingCheckOrStatus(t *testing.T) {
 	}
 }
 
+// rollupPR is an open PR whose head commit's rollup lists nodes, as
+// GitHub's GraphQL API answers.
+func rollupPR(t *testing.T, total int, nodes string) gqlPR {
+	t.Helper()
+	return mustPR(t, fmt.Sprintf(`{"state":"OPEN","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN",`+
+		`"commits":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{"totalCount":%d,"nodes":[%s]}}}}]}}`, total, nodes))
+}
+
+func TestToPRStatusCountsOnlyTheLatestRunOfEachCheck(t *testing.T) {
+	run := func(workflow, name, conclusion, startedAt string) string {
+		started, concl := "null", "null"
+		if startedAt != "" {
+			started = `"` + startedAt + `"`
+		}
+		status := "QUEUED"
+		if conclusion != "" {
+			concl, status = `"`+conclusion+`"`, "COMPLETED"
+		}
+		return fmt.Sprintf(`{"name":%q,"status":%q,"conclusion":%s,"startedAt":%s,`+
+			`"checkSuite":{"workflowRun":{"workflow":{"name":%q}}}}`, name, status, concl, started, workflow)
+	}
+	tests := []struct {
+		name   string
+		nodes  []string
+		checks string
+		detail ChecksDetail
+	}{
+		{
+			name: "a failed run passed on a re-run",
+			nodes: []string{
+				run("ci", "test", "SUCCESS", "2026-12-01T10:05:00Z"),
+				run("ci", "test", "FAILURE", "2026-12-01T10:00:00Z"),
+			},
+			checks: "passing",
+			detail: ChecksDetail{Total: 1, Passing: 1},
+		},
+		{
+			name: "a passed run failed on a re-run",
+			nodes: []string{
+				run("ci", "test", "SUCCESS", "2026-12-01T10:00:00Z"),
+				run("ci", "test", "FAILURE", "2026-12-01T10:05:00Z"),
+			},
+			checks: "failing",
+			detail: ChecksDetail{Total: 1, Failing: 1},
+		},
+		{
+			name: "a re-run still queued",
+			nodes: []string{
+				run("ci", "test", "FAILURE", "2026-12-01T10:00:00Z"),
+				run("ci", "test", "", ""),
+			},
+			checks: "pending",
+			detail: ChecksDetail{Total: 1, Pending: 1},
+		},
+		{
+			name: "same name in two workflows",
+			nodes: []string{
+				run("ci", "test", "SUCCESS", "2026-12-01T10:00:00Z"),
+				run("nightly", "test", "FAILURE", "2026-12-01T10:00:00Z"),
+			},
+			checks: "failing",
+			detail: ChecksDetail{Total: 2, Passing: 1, Failing: 1},
+		},
+		{
+			name:   "a run GitHub marked stale",
+			nodes:  []string{run("ci", "test", "STALE", "2026-12-01T10:00:00Z"), `{"state":"SUCCESS"}`},
+			checks: "passing",
+			detail: ChecksDetail{Total: 2, Passing: 2},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := toPRStatus(prA, rollupPR(t, len(tt.nodes), strings.Join(tt.nodes, ",")))
+			assert.Equal(t, tt.checks, s.Checks)
+			assert.Equal(t, &tt.detail, s.ChecksDetail)
+		})
+	}
+}
+
 func TestToPRStatusWithoutARollupHasNoChecks(t *testing.T) {
 	s := toPRStatus(prA, basePR())
 	assert.Equal(t, "none", s.Checks)
