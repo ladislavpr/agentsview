@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/BurntSushi/toml"
 )
@@ -33,6 +34,10 @@ var (
 	// ErrInvalidFolder reports a folder that is neither absolute nor
 	// under "~", or holds control characters.
 	ErrInvalidFolder = errors.New("folders must be absolute paths or start with ~/")
+	// ErrInvalidPrompt reports a create_pr_prompt holding a control
+	// character other than whitespace: typed into a terminal, it would act
+	// as a key.
+	ErrInvalidPrompt = errors.New("create_pr_prompt must not contain control characters")
 )
 
 // Settings are the Live view's server settings.
@@ -41,6 +46,7 @@ type Settings struct {
 	WorktreeDir     string   `toml:"worktree_dir" json:"worktree_dir" doc:"Folder new branch worktrees go in; empty puts each next to its repository as <repo>-<branch>"`
 	DefaultTerminal string   `toml:"default_terminal" json:"default_terminal" enum:"builtin,iterm,terminal-app,tmux" doc:"Where new sessions open: the built-in terminal, iTerm2, Terminal, or a detached tmux session"`
 	Summaries       bool     `toml:"summaries" json:"summaries" doc:"Allow session summaries, which run claude -p on a small model and spend tokens"`
+	CreatePRPrompt  string   `toml:"create_pr_prompt" json:"create_pr_prompt" doc:"What the open_pr next action types into a session, such as a slash command (/create-pr); empty types the built-in request to push the branch and open a pull request. Line breaks become spaces."`
 }
 
 // Defaults are the settings without a [live] table: no repository
@@ -93,7 +99,8 @@ func Read(path string) (Settings, map[string]any, error) {
 	return s, raw.Live, nil
 }
 
-// Normalize trims the folders and drops empty ones.
+// Normalize trims the folders and the create-PR prompt, and drops empty
+// folders.
 func (s Settings) Normalize() Settings {
 	roots := []string{}
 	for _, root := range s.RepoRoots {
@@ -103,11 +110,13 @@ func (s Settings) Normalize() Settings {
 	}
 	s.RepoRoots = roots
 	s.WorktreeDir = strings.TrimSpace(s.WorktreeDir)
+	s.CreatePRPrompt = strings.TrimSpace(s.CreatePRPrompt)
 	return s
 }
 
-// Validate checks the default terminal and that every folder is absolute
-// or under "~".
+// Validate checks the default terminal, that every folder is absolute or
+// under "~", and that the create-PR prompt holds no control character but
+// whitespace.
 func (s Settings) Validate() error {
 	if !slices.Contains(Terminals, s.DefaultTerminal) {
 		return ErrInvalidTerminal
@@ -120,7 +129,16 @@ func (s Settings) Validate() error {
 	if s.WorktreeDir != "" && !validFolder(s.WorktreeDir) {
 		return ErrInvalidFolder
 	}
+	if strings.ContainsFunc(s.CreatePRPrompt, func(r rune) bool { return unicode.IsControl(r) && !lineSpace(r) }) {
+		return ErrInvalidPrompt
+	}
 	return nil
+}
+
+// lineSpace reports the control characters the next action collapses into
+// a space when it types the create-PR prompt (the regexp class \s).
+func lineSpace(r rune) bool {
+	return r == '\t' || r == '\n' || r == '\f' || r == '\r'
 }
 
 func validFolder(path string) bool {
@@ -131,7 +149,7 @@ func validFolder(path string) bool {
 }
 
 // Table returns the [live] table to write: existing with these settings'
-// keys replaced. An empty worktree_dir is left out.
+// keys replaced. An empty worktree_dir or create_pr_prompt is left out.
 func (s Settings) Table(existing map[string]any) map[string]any {
 	table := maps.Clone(existing)
 	if table == nil {
@@ -144,6 +162,11 @@ func (s Settings) Table(existing map[string]any) map[string]any {
 		delete(table, "worktree_dir")
 	} else {
 		table["worktree_dir"] = s.WorktreeDir
+	}
+	if s.CreatePRPrompt == "" {
+		delete(table, "create_pr_prompt")
+	} else {
+		table["create_pr_prompt"] = s.CreatePRPrompt
 	}
 	return table
 }

@@ -3,8 +3,10 @@ package livecfg
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/BurntSushi/toml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,6 +34,7 @@ repo_roots = ["~/code", "/srv/repos"]
 worktree_dir = "~/worktrees"
 default_terminal = "iterm"
 summaries = true
+create_pr_prompt = "/create-pr"
 notifications = false
 
 [terminal]
@@ -39,11 +42,12 @@ mode = "auto"
 `,
 			want: Settings{
 				RepoRoots: []string{"~/code", "/srv/repos"}, WorktreeDir: "~/worktrees",
-				DefaultTerminal: "iterm", Summaries: true,
+				DefaultTerminal: "iterm", Summaries: true, CreatePRPrompt: "/create-pr",
 			},
 			wantRaw: map[string]any{
 				"repo_roots": []any{"~/code", "/srv/repos"}, "worktree_dir": "~/worktrees",
-				"default_terminal": "iterm", "summaries": true, "notifications": false,
+				"default_terminal": "iterm", "summaries": true, "create_pr_prompt": "/create-pr",
+				"notifications": false,
 			},
 		},
 		{
@@ -85,6 +89,7 @@ func TestReadRejects(t *testing.T) {
 		{"unknown terminal", "[live]\ndefault_terminal = \"xterm\"\n", ErrInvalidTerminal},
 		{"relative root", "[live]\nrepo_roots = [\"code\"]\n", ErrInvalidFolder},
 		{"relative worktree folder", "[live]\nworktree_dir = \"wt\"\n", ErrInvalidFolder},
+		{"escape in the create-PR prompt", "[live]\ncreate_pr_prompt = \"/create-pr\\u001b[A\"\n", ErrInvalidPrompt},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -110,14 +115,26 @@ func TestValidateFolders(t *testing.T) {
 	}
 }
 
+func TestValidateCreatePRPrompt(t *testing.T) {
+	for _, ok := range []string{"", "/create-pr", "Open a pull request.\nUse the template.\tThanks"} {
+		assert.NoError(t, Settings{DefaultTerminal: "builtin", CreatePRPrompt: ok}.Validate(), ok)
+	}
+	for _, bad := range []string{"/create-pr\x1b", "a\x03b", "a\u0085b"} {
+		assert.ErrorIs(t, Settings{DefaultTerminal: "builtin", CreatePRPrompt: bad}.Validate(), ErrInvalidPrompt, bad)
+	}
+}
+
 func TestNormalize(t *testing.T) {
-	got := Settings{RepoRoots: []string{" ~/code ", "", "~/code", "/srv"}, WorktreeDir: "  "}.Normalize()
+	got := Settings{
+		RepoRoots: []string{" ~/code ", "", "~/code", "/srv"}, WorktreeDir: "  ", CreatePRPrompt: "\n /create-pr \n",
+	}.Normalize()
 	assert.Equal(t, []string{"~/code", "/srv"}, got.RepoRoots)
 	assert.Empty(t, got.WorktreeDir)
+	assert.Equal(t, "/create-pr", got.CreatePRPrompt)
 }
 
 func TestTableKeepsUnknownKeys(t *testing.T) {
-	existing := map[string]any{"notifications": false, "worktree_dir": "~/old", "summaries": true}
+	existing := map[string]any{"notifications": false, "worktree_dir": "~/old", "summaries": true, "create_pr_prompt": "/old"}
 	s := Settings{RepoRoots: []string{"~/code"}, DefaultTerminal: "tmux"}
 
 	got := s.Table(existing)
@@ -129,4 +146,16 @@ func TestTableKeepsUnknownKeys(t *testing.T) {
 		"summaries":        false,
 	}, got)
 	assert.Equal(t, "~/old", existing["worktree_dir"], "the table read is left as it was")
+}
+
+func TestTableRoundTripsTheCreatePRPrompt(t *testing.T) {
+	s := Settings{RepoRoots: []string{}, DefaultTerminal: "builtin", CreatePRPrompt: "/create-pr"}
+	table := s.Table(nil)
+	assert.Equal(t, "/create-pr", table["create_pr_prompt"])
+
+	var b strings.Builder
+	require.NoError(t, toml.NewEncoder(&b).Encode(map[string]any{TableName: table}))
+	got, _, err := Read(writeConfig(t, b.String()))
+	require.NoError(t, err)
+	assert.Equal(t, s, got)
 }
