@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -114,6 +115,32 @@ func TestReadChangedFilesListsEveryKindOfChange(t *testing.T) {
 	}, got.files)
 
 	assert.False(t, g.readChangedFiles(t.Context(), tempBase(t)).ok, "outside a repo")
+}
+
+func TestReadChangedFilesNeverRunsAPlantedFSMonitor(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the planted hook is a shell script")
+	}
+	git := newRealGit(t)
+	base := tempBase(t)
+	repo := filepath.Join(base, "repo")
+	require.NoError(t, os.Mkdir(repo, 0o755))
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	commitFile(t, repo, "base")
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "edited.ts"), []byte("new"), 0o600))
+	// A folder named in a transcript may hold a repo whose config came
+	// from somewhere else, such as an unpacked archive.
+	marker := filepath.Join(base, "ran")
+	hook := filepath.Join(base, "hook.sh")
+	require.NoError(t, os.WriteFile(hook, []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0o700))
+	gitIn(t, repo, "config", "core.fsmonitor", hook)
+	g := newGitInfo(git.runner, nil, time.Now)
+
+	got := g.readChangedFiles(t.Context(), repo)
+
+	require.True(t, got.ok)
+	assert.Equal(t, []string{filepath.Join(repo, "edited.ts")}, got.files)
+	assert.NoFileExists(t, marker, "git status ran the repo's fsmonitor hook")
 }
 
 func TestRepoRootAsksTheNearestExistingDirectoryAndRemembersNoRepo(t *testing.T) {

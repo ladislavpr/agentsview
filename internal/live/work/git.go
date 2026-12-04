@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,6 +67,21 @@ func execRunner(bin string, env ...string) Runner {
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), env...)
 		return cmd.Output()
+	}
+}
+
+// gitSafetyArgs go before every git command. The folders git runs in come
+// from transcripts, so their repo config is not trusted: a planted
+// core.fsmonitor would run a program on `git status`, and a bare repo
+// planted inside a checkout would bring its own config. Polling also
+// takes no optional locks (.git/index.lock), so it never gets in the way
+// of a session's own git calls.
+var gitSafetyArgs = []string{"-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit", "--no-optional-locks"}
+
+// safeGit returns run with gitSafetyArgs before every command.
+func safeGit(run Runner) Runner {
+	return func(ctx context.Context, dir string, args ...string) ([]byte, error) {
+		return run(ctx, dir, append(slices.Clone(gitSafetyArgs), args...)...)
 	}
 }
 
@@ -169,9 +185,11 @@ type gitInfo struct {
 	branchPRFlight flight[*branchPR]
 }
 
+// newGitInfo returns a gitInfo that runs every git command through
+// safeGit.
 func newGitInfo(git, gh Runner, now func() time.Time) *gitInfo {
 	return &gitInfo{
-		git:           git,
+		git:           safeGit(git),
 		gh:            gh,
 		now:           now,
 		roots:         map[string]string{},
@@ -295,9 +313,8 @@ func (g *gitInfo) readChangedFiles(ctx context.Context, root string) changedFile
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
 	// -z: raw paths (no quoting), NUL-separated; status lines start with a
-	// space, so no trimming. --no-optional-locks: polling must not take
-	// .git/index.lock from a session's own git calls.
-	out, err := g.git(ctx, root, "--no-optional-locks", "status", "--porcelain", "-z")
+	// space, so no trimming.
+	out, err := g.git(ctx, root, "status", "--porcelain", "-z")
 	if err != nil {
 		return changedFiles{}
 	}

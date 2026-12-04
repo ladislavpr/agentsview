@@ -126,7 +126,7 @@ func TestUncommittedAsksGitOncePerRepoWhileFresh(t *testing.T) {
 	f.uncommitted(t, []RepoRef{f.repo}, nil)
 	f.uncommitted(t, []RepoRef{f.repo}, nil)
 
-	assert.Len(t, f.git.called("--no-optional-locks status"), 1)
+	assert.Len(t, f.git.called("status"), 1)
 }
 
 func TestChangedFilesRunsOneGitStatusPerRepoAtATime(t *testing.T) {

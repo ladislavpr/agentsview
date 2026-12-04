@@ -37,7 +37,13 @@ type fakeGit struct {
 func (f *fakeGit) run(_ context.Context, dir string, args ...string) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	cmd := strings.Join(args, " ")
+	// Every git call must keep the repo's config from running programs
+	// (core.fsmonitor) and its locks free.
+	cmd, safe := strings.CutPrefix(strings.Join(args, " "),
+		"-c core.fsmonitor=false -c safe.bareRepository=explicit --no-optional-locks ")
+	if !safe {
+		return nil, errors.New("git call without the safety options: " + strings.Join(args, " "))
+	}
 	f.calls = append(f.calls, dir+": "+cmd)
 	root := ""
 	for _, r := range f.roots {
@@ -62,7 +68,7 @@ func (f *fakeGit) run(_ context.Context, dir string, args ...string) ([]byte, er
 			return []byte(strconv.Itoa(n) + "\n"), nil
 		}
 		return nil, exitCodeError{code: 128}
-	case cmd == "--no-optional-locks status --porcelain -z":
+	case cmd == "status --porcelain -z":
 		entries, ok := f.status[dir]
 		if !ok {
 			return nil, exitCodeError{code: 128}
