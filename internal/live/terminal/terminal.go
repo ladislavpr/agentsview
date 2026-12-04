@@ -112,7 +112,7 @@ type Controller struct {
 	kittySocket     func() string
 	cmuxSessionFile func() string
 	shell           func() string
-	sleep          func(ctx context.Context, d time.Duration) error
+	sleep           func(ctx context.Context, d time.Duration) error
 }
 
 // New returns a Controller.
