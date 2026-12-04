@@ -339,6 +339,24 @@ agentsview report stats --include-git-outcomes
   `Ctrl/Cmd+G` to open a session by ID or UUID, `?` for all shortcuts)
 - **Export** sessions as HTML or publish to GitHub Gist
 
+## Live Session Tools for Agents
+
+`agentsview mcp` also gives Claude Code tools for the sessions running on this
+machine: `list_live_sessions`, `is_live`, `focus_session`, and
+`resume_session`. A resume asks you in the app first, unless you turned that
+off in the Live settings. Register the server once for all your projects:
+
+```bash
+claude mcp add --scope user \
+  -e AGENTSVIEW_DATA_DIR="$HOME/.agent-session-control/agentsview" \
+  agent-session-control -- <path to agentsview> mcp
+```
+
+- `AGENTSVIEW_DATA_DIR` points the tools at the desktop app's archive. Leave it
+  out when you run `agentsview serve` with the default data folder.
+- Open `/mcp` in Claude Code to check that the server is connected.
+- See the [MCP guide](https://agentsview.io/docs/mcp/) for the other tools.
+
 ## Supported Agents
 
 agentsview discovers sessions from all of these. Aider is opt-in because it has
