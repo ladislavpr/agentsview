@@ -265,3 +265,20 @@ func TestPromptNeverCarriesAFormatOrSeparatorCharacterOrInvalidUTF8(t *testing.T
 		})
 	}
 }
+
+func TestCheckWorkAgeRefusesPRActionsOnOldWork(t *testing.T) {
+	tests := []struct {
+		kind ActionKind
+		age  time.Duration
+		want error
+	}{
+		{ActionMergePR, 20 * time.Second, nil},
+		{ActionMergePR, 21 * time.Second, ErrStaleWork},
+		{ActionFixPR, time.Hour, ErrStaleWork},
+		{ActionCommit, time.Hour, nil},
+		{ActionOpenPR, time.Hour, nil},
+	}
+	for _, tt := range tests {
+		assert.ErrorIs(t, CheckWorkAge(tt.kind, tt.age), tt.want, "%s %s", tt.kind, tt.age)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // ActionKind is a next action a session can be asked to take.
@@ -29,7 +30,24 @@ var (
 	// ErrUnsafePrompt reports a prompt that would carry a control
 	// character into the terminal.
 	ErrUnsafePrompt = errors.New("the prompt would contain a control character")
+	// ErrStaleWork reports a fix_pr or merge_pr on work read too long ago
+	// to stand for the pull request's status now.
+	ErrStaleWork = errors.New("the session's work was read too long ago to act on its pull requests")
 )
+
+// MaxPRWorkAge is how long ago a session's work may have been read for a
+// fix_pr or merge_pr on it: its pull request statuses are themselves up to
+// liveTTL old when read.
+const MaxPRWorkAge = 2 * liveTTL
+
+// CheckWorkAge returns ErrStaleWork for a fix_pr or merge_pr on work read
+// age ago, when that is longer than MaxPRWorkAge.
+func CheckWorkAge(kind ActionKind, age time.Duration) error {
+	if (kind == ActionFixPR || kind == ActionMergePR) && age > MaxPRWorkAge {
+		return ErrStaleWork
+	}
+	return nil
+}
 
 // CanTakePrompt reports whether a session takes a typed prompt: only while
 // it runs and is idle at its input. "waiting" means a permission or

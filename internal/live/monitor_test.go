@@ -370,3 +370,141 @@ func TestMonitorPrunesSessionsThatLeft(t *testing.T) {
 		assert.Equal(t, []string{"a"}, tracker.pruned[len(tracker.pruned)-1], "the tracker forgets b")
 	})
 }
+
+func TestMonitorForgetsTheWorkWhenTheLastSubscriberLeaves(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		src := &fakeSource{sessions: []Session{session("a", StatusIdle)}}
+		tracker := &fakeTracker{works: map[string]work.SessionWork{"a": repoWork("main")}}
+		m := NewMonitor(t.Context(), src, WithWork(tracker))
+		readAt := time.Now()
+		ctx, cancel := context.WithCancel(t.Context())
+		updates := m.Subscribe(ctx)
+		synctest.Wait()
+		snap := <-updates
+		require.NotNil(t, snap.Sessions[0].Work)
+		assert.Equal(t, readAt, snap.Sessions[0].WorkReadAt, "when the read started")
+
+		cancel()
+		synctest.Wait()
+		// Still within the interval: the snapshot stored is served.
+		snap, err := m.Snapshot(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, map[string]*work.SessionWork{"a": nil}, works(snap))
+		assert.True(t, snap.Sessions[0].WorkReadAt.IsZero())
+		assert.Equal(t, 1, src.count())
+	})
+}
+
+// promptRecorder is a Prompt's build and send: build answers the prompt
+// "do <id>" (after waiting for gate, when set), send records it.
+type promptRecorder struct {
+	mu   sync.Mutex
+	sent []string
+	gate chan struct{}
+}
+
+func (p *promptRecorder) build(s Session) (string, error) {
+	if p.gate != nil {
+		<-p.gate
+	}
+	return "do " + s.ID, nil
+}
+
+func (p *promptRecorder) send(_ context.Context, prompt string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sent = append(p.sent, prompt)
+	return nil
+}
+
+func (p *promptRecorder) prompts() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string{}, p.sent...)
+}
+
+// running is a session of a running process.
+func running(id string, status Status) Session {
+	s := session(id, status)
+	s.PID = 100
+	return s
+}
+
+func TestMonitorPromptJudgesAScanMadeForIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		src := &fakeSource{sessions: []Session{running("a", StatusIdle)}}
+		m := NewMonitor(t.Context(), src)
+		rec := &promptRecorder{}
+		_, err := m.Snapshot(t.Context())
+		require.NoError(t, err)
+
+		// The cached snapshot, a moment old, still says idle.
+		src.set([]Session{running("a", StatusWaiting)}, nil)
+		err = m.Prompt(t.Context(), "a", rec.build, rec.send)
+		require.ErrorIs(t, err, ErrNotIdle)
+		assert.Equal(t, 2, src.count())
+
+		err = m.Prompt(t.Context(), "gone", rec.build, rec.send)
+		require.ErrorIs(t, err, ErrSessionNotFound)
+		assert.Empty(t, rec.prompts())
+	})
+}
+
+func TestMonitorPromptWaitsForTheSessionToTakeTheLastOne(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		src := &fakeSource{sessions: []Session{running("a", StatusIdle), running("b", StatusIdle)}}
+		m := NewMonitor(t.Context(), src)
+		rec := &promptRecorder{}
+		prompt := func(id string) error { return m.Prompt(t.Context(), id, rec.build, rec.send) }
+
+		require.NoError(t, prompt("a"))
+		// Still idle: the session may not have started on the prompt yet.
+		require.ErrorIs(t, prompt("a"), ErrNotIdle)
+		require.NoError(t, prompt("b"), "other sessions take prompts")
+
+		src.set([]Session{running("a", StatusWorking), running("b", StatusIdle)}, nil)
+		require.ErrorIs(t, prompt("a"), ErrNotIdle)
+		src.set([]Session{running("a", StatusIdle), running("b", StatusIdle)}, nil)
+		require.NoError(t, prompt("a"), "busy, then idle again: done with the last prompt")
+
+		assert.Equal(t, []string{"do a", "do b", "do a"}, rec.prompts())
+	})
+}
+
+func TestMonitorPromptHoldsAtMostAMinute(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		src := &fakeSource{sessions: []Session{running("a", StatusIdle)}}
+		m := NewMonitor(t.Context(), src)
+		rec := &promptRecorder{}
+		prompt := func() error { return m.Prompt(t.Context(), "a", rec.build, rec.send) }
+
+		require.NoError(t, prompt())
+		time.Sleep(time.Minute - time.Second)
+		require.ErrorIs(t, prompt(), ErrNotIdle)
+		time.Sleep(time.Second)
+		require.NoError(t, prompt(), "never seen busy, but a minute passed")
+		assert.Equal(t, []string{"do a", "do a"}, rec.prompts())
+	})
+}
+
+func TestMonitorPromptSendsOneOfTwoAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		src := &fakeSource{sessions: []Session{running("a", StatusIdle)}}
+		m := NewMonitor(t.Context(), src)
+		gate := make(chan struct{})
+		rec := &promptRecorder{gate: gate}
+
+		errs := make(chan error, 2)
+		for range 2 {
+			go func() { errs <- m.Prompt(t.Context(), "a", rec.build, rec.send) }()
+		}
+		// One call checked the session and builds its prompt; the other
+		// must not pass the check meanwhile.
+		synctest.Wait()
+		close(gate)
+		got := []error{<-errs, <-errs}
+
+		assert.ElementsMatch(t, []error{nil, ErrNotIdle}, got)
+		assert.Equal(t, []string{"do a"}, rec.prompts())
+	})
+}

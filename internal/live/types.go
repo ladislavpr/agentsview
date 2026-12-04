@@ -47,6 +47,9 @@ type Session struct {
 	// Work is set by a Monitor tracking work, once the session's work was
 	// read; sources leave it nil.
 	Work *work.SessionWork `json:"work,omitempty" doc:"What the session works on: repos, uncommitted changes, unpushed branches and pull requests. Absent until it was read, which happens only while someone watches the live sessions."`
+	// WorkReadAt is when the read of Work started; a next action on a pull
+	// request refuses work read too long ago. Not part of the API.
+	WorkReadAt time.Time `json:"-"`
 }
 
 // Preview summarizes the end of a session's conversation.

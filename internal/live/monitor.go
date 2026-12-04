@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json/v2"
+	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -16,6 +18,17 @@ const (
 	DefaultInterval = 2 * time.Second
 	// scanTimeout bounds one scan, which runs detached from its callers.
 	scanTimeout = 30 * time.Second
+	// promptHold is the longest a session that was sent a prompt takes no
+	// other, while no scan has shown it busy and then idle again.
+	promptHold = 60 * time.Second
+)
+
+var (
+	// ErrSessionNotFound reports a session ID no scan finds.
+	ErrSessionNotFound = errors.New("no running session has this ID")
+	// ErrNotIdle reports a session not idle at its prompt, or one still
+	// taking the last prompt sent to it.
+	ErrNotIdle = errors.New("the session is not idle at its prompt, so a typed prompt could answer something else")
 )
 
 // Monitor scans on demand. It scans every interval only while someone
@@ -33,7 +46,8 @@ const (
 // time, and folds the answer into the snapshots. The tracker runs git and
 // gh and may take many seconds, so the scans never wait for it: a snapshot
 // carries the work last read, and new work is published (and sent to
-// subscribers, as a change) when it arrives.
+// subscribers, as a change) when it arrives. The work is forgotten when
+// the last subscriber leaves: nobody keeps it current then.
 type Monitor struct {
 	source   Source
 	tracker  WorkTracker
@@ -51,10 +65,37 @@ type Monitor struct {
 	latestHash [sha256.Size]byte
 	hasLatest  bool
 	// work is the work last read, by session ID.
-	work     map[string]work.SessionWork
-	flight   *flight
+	work   map[string]readWork
+	flight *flight
+	// flights counts the scans started.
+	flights  uint64
 	subs     map[*subscriber]struct{}
 	stopLoop context.CancelFunc
+	// prompted holds the sessions sent a prompt that no later scan has
+	// shown busy and then idle again yet, by ID.
+	prompted map[string]*promptMark
+	// promptLocks serializes Prompt per session.
+	promptLocks map[string]*promptLock
+}
+
+// readWork is a session's work and when its read started.
+type readWork struct {
+	work work.SessionWork
+	at   time.Time
+}
+
+// promptMark is a prompt sent to a session.
+type promptMark struct {
+	// seq is the scans started before the prompt was sent: only later
+	// ones show what the session does with it.
+	seq     uint64
+	at      time.Time
+	sawBusy bool
+}
+
+type promptLock struct {
+	held  chan struct{}
+	users int
 }
 
 // WorkTracker tells what live sessions work on; *work.Tracker is one.
@@ -68,8 +109,13 @@ type WorkTracker interface {
 
 type flight struct {
 	done chan struct{}
+	// seq numbers the scan among those started.
+	seq  uint64
 	snap Snapshot
 	err  error
+	// scanErr is the scan's own error; err is nil when an earlier
+	// snapshot stood in.
+	scanErr error
 }
 
 type subscriber struct {
@@ -99,13 +145,15 @@ func WithWork(tracker WorkTracker) MonitorOption {
 // NewMonitor returns a Monitor over source. lifetime ends all scanning.
 func NewMonitor(lifetime context.Context, source Source, opts ...MonitorOption) *Monitor {
 	m := &Monitor{
-		source:   source,
-		interval: DefaultInterval,
-		now:      time.Now,
-		lifetime: lifetime,
-		workWake: make(chan struct{}, 1),
-		work:     map[string]work.SessionWork{},
-		subs:     map[*subscriber]struct{}{},
+		source:      source,
+		interval:    DefaultInterval,
+		now:         time.Now,
+		lifetime:    lifetime,
+		workWake:    make(chan struct{}, 1),
+		work:        map[string]readWork{},
+		subs:        map[*subscriber]struct{}{},
+		prompted:    map[string]*promptMark{},
+		promptLocks: map[string]*promptLock{},
 	}
 	for _, opt := range opts {
 		opt(m)
@@ -125,6 +173,90 @@ func (m *Monitor) Snapshot(ctx context.Context) (Snapshot, error) {
 	}
 	m.mu.Unlock()
 	return m.scan(ctx)
+}
+
+// Prompt types one prompt into a session idle at its prompt. It holds the
+// session's prompt lock throughout, so two calls never both pass the
+// check, and judges the session by a scan started after the call, never a
+// cached snapshot. build makes the prompt from the session as scanned
+// (its work included); send types it.
+//
+// ErrSessionNotFound reports a session the scan does not find; ErrNotIdle
+// one not idle at its prompt, or one sent a prompt that no scan since has
+// shown busy and then idle again, for up to promptHold: the session may
+// not have started on that prompt yet, and text typed meanwhile could
+// answer a permission prompt it shows next. Errors of build and send are
+// returned as they are.
+func (m *Monitor) Prompt(ctx context.Context, id string, build func(Session) (string, error), send func(context.Context, string) error) error {
+	unlock, err := m.lockPrompt(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	snap, err := m.scanFresh(ctx)
+	if err != nil {
+		return err
+	}
+	idx := slices.IndexFunc(snap.Sessions, func(s Session) bool { return s.ID == id })
+	if idx < 0 {
+		return ErrSessionNotFound
+	}
+	sess := snap.Sessions[idx]
+	if !work.CanTakePrompt(sess.PID, string(sess.Status)) || m.promptPending(id) {
+		return ErrNotIdle
+	}
+	prompt, err := build(sess)
+	if err != nil {
+		return err
+	}
+	// Marked before sending: a send that fails halfway may have typed.
+	m.mu.Lock()
+	m.prompted[id] = &promptMark{seq: m.flights, at: m.now()}
+	m.mu.Unlock()
+	return send(ctx, prompt)
+}
+
+// lockPrompt takes the prompt lock of session id, waiting for it until
+// ctx ends.
+func (m *Monitor) lockPrompt(ctx context.Context, id string) (func(), error) {
+	m.mu.Lock()
+	l, ok := m.promptLocks[id]
+	if !ok {
+		l = &promptLock{held: make(chan struct{}, 1)}
+		m.promptLocks[id] = l
+	}
+	l.users++
+	m.mu.Unlock()
+	leave := func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if l.users--; l.users == 0 {
+			delete(m.promptLocks, id)
+		}
+	}
+	select {
+	case l.held <- struct{}{}:
+	case <-ctx.Done():
+		leave()
+		return nil, ctx.Err()
+	}
+	return func() {
+		<-l.held
+		leave()
+	}, nil
+}
+
+// promptPending reports whether session id is still taking the last
+// prompt sent to it.
+func (m *Monitor) promptPending(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	mark, ok := m.prompted[id]
+	if ok && m.now().Sub(mark.at) >= promptHold {
+		delete(m.prompted, id)
+		ok = false
+	}
+	return ok
 }
 
 // Subscribe returns a channel that receives the current snapshot and then
@@ -162,6 +294,12 @@ func (m *Monitor) unsubscribe(sub *subscriber) {
 	if len(m.subs) == 0 && m.stopLoop != nil {
 		m.stopLoop()
 		m.stopLoop = nil
+		// Nobody keeps the work current any more: a snapshot taken later
+		// must not offer actions on what it was minutes ago.
+		clear(m.work)
+		if m.hasLatest {
+			m.publish(m.latest)
+		}
 	}
 }
 
@@ -185,9 +323,7 @@ func (m *Monitor) scan(ctx context.Context) (Snapshot, error) {
 	m.mu.Lock()
 	f := m.flight
 	if f == nil {
-		f = &flight{done: make(chan struct{})}
-		m.flight = f
-		go m.runFlight(f)
+		f = m.startFlight()
 	}
 	m.mu.Unlock()
 	select {
@@ -196,6 +332,43 @@ func (m *Monitor) scan(ctx context.Context) (Snapshot, error) {
 	case <-ctx.Done():
 		return Snapshot{}, ctx.Err()
 	}
+}
+
+// scanFresh returns the snapshot of a scan started after the call: it
+// waits out a scan already in flight, and fails when its own scan does.
+func (m *Monitor) scanFresh(ctx context.Context) (Snapshot, error) {
+	m.mu.Lock()
+	after := m.flights
+	m.mu.Unlock()
+	for {
+		m.mu.Lock()
+		f := m.flight
+		if f == nil {
+			f = m.startFlight()
+		}
+		m.mu.Unlock()
+		select {
+		case <-f.done:
+		case <-ctx.Done():
+			return Snapshot{}, ctx.Err()
+		}
+		if f.seq <= after {
+			continue
+		}
+		if f.scanErr != nil {
+			return Snapshot{}, f.scanErr
+		}
+		return f.snap, nil
+	}
+}
+
+// startFlight starts a scan. The caller holds m.mu.
+func (m *Monitor) startFlight() *flight {
+	m.flights++
+	f := &flight{done: make(chan struct{}), seq: m.flights}
+	m.flight = f
+	go m.runFlight(f)
+	return f
 }
 
 func (m *Monitor) runFlight(f *flight) {
@@ -207,8 +380,10 @@ func (m *Monitor) runFlight(f *flight) {
 	snap, err := m.source.Scan(ctx)
 
 	m.mu.Lock()
+	f.scanErr = err
 	if err == nil {
 		snap = m.publish(snap)
+		m.followPrompts(f.seq, snap.Sessions)
 		select {
 		case m.workWake <- struct{}{}:
 		default:
@@ -220,6 +395,32 @@ func (m *Monitor) runFlight(f *flight) {
 	m.flight = nil
 	m.mu.Unlock()
 	close(f.done)
+}
+
+// followPrompts updates the prompts sent from scan seq's sessions: a
+// prompt is done once a scan started after it shows its session busy
+// and a later one idle again, or when the session is gone. The caller
+// holds m.mu.
+func (m *Monitor) followPrompts(seq uint64, sessions []Session) {
+	now := m.now()
+	for id, mark := range m.prompted {
+		if now.Sub(mark.at) >= promptHold {
+			delete(m.prompted, id)
+			continue
+		}
+		if seq <= mark.seq {
+			continue
+		}
+		idx := slices.IndexFunc(sessions, func(s Session) bool { return s.ID == id })
+		switch {
+		case idx < 0:
+			delete(m.prompted, id)
+		case !work.CanTakePrompt(sessions[idx].PID, string(sessions[idx].Status)):
+			mark.sawBusy = true
+		case mark.sawBusy:
+			delete(m.prompted, id)
+		}
+	}
 }
 
 // workLoop reads the work of the latest snapshot's sessions after each
@@ -235,6 +436,7 @@ func (m *Monitor) workLoop(ctx context.Context) {
 		}
 		m.mu.Lock()
 		inputs := workInputs(m.latest.Sessions)
+		readAt := m.now()
 		m.mu.Unlock()
 		works, err := m.tracker.Work(ctx, inputs)
 		if err != nil {
@@ -243,9 +445,15 @@ func (m *Monitor) workLoop(ctx context.Context) {
 		}
 		m.tracker.Prune(inputs)
 		m.mu.Lock()
-		m.work = make(map[string]work.SessionWork, len(inputs))
+		if ctx.Err() != nil {
+			// The last subscriber left (and cleared the work) while the
+			// read finished.
+			m.mu.Unlock()
+			return
+		}
+		m.work = make(map[string]readWork, len(inputs))
 		for i, in := range inputs {
-			m.work[in.ID] = works[i]
+			m.work[in.ID] = readWork{work: works[i], at: readAt}
 		}
 		if m.hasLatest {
 			m.publish(m.latest)
@@ -298,9 +506,10 @@ func (m *Monitor) withWork(sessions []Session) []Session {
 	}
 	out := make([]Session, len(sessions))
 	for i, s := range sessions {
-		s.Work = nil
-		if w, ok := m.work[s.ID]; ok {
-			s.Work = &w
+		s.Work, s.WorkReadAt = nil, time.Time{}
+		if r, ok := m.work[s.ID]; ok {
+			w := r.work
+			s.Work, s.WorkReadAt = &w, r.at
 		}
 		out[i] = s
 	}
