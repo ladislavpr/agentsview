@@ -170,6 +170,9 @@ type changedFiles struct {
 type gitInfo struct {
 	git, gh Runner
 	now     func() time.Time
+	// pause holds the branch lookups back; the Tracker's status reads
+	// share it.
+	pause *ghPause
 
 	mu sync.Mutex
 	// roots maps an existing directory to its repo root, "" when it is in
@@ -192,6 +195,7 @@ func newGitInfo(git, gh Runner, now func() time.Time) *gitInfo {
 		git:           safeGit(git),
 		gh:            gh,
 		now:           now,
+		pause:         &ghPause{},
 		roots:         map[string]string{},
 		mainWorktrees: map[string]string{},
 		branches:      map[string]cached[string]{},
@@ -368,6 +372,8 @@ func (g *gitInfo) cachedStatus(root string) (changedFiles, bool) {
 	return c.val, ok && c.fresh(g.now())
 }
 
+// cachedBranchPR returns the pull request last found for key (nil when
+// none or never looked up) and whether that answer is fresh.
 func (g *gitInfo) cachedBranchPR(key string) (*branchPR, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -377,17 +383,23 @@ func (g *gitInfo) cachedBranchPR(key string) (*branchPR, bool) {
 
 // branchPR returns the latest pull request whose head is branch, or nil.
 // Overlapping polls, and sessions in the same repo, share one `gh` call per
-// branch.
+// branch. While GitHub reads are paused (the hourly budget runs low, or gh
+// is missing or logged out) it runs no gh and returns what it found last.
 func (g *gitInfo) branchPR(ctx context.Context, dir, branch string) (*branchPR, error) {
 	key := dir + "\x00" + branch
-	if pr, ok := g.cachedBranchPR(key); ok {
+	if pr, ok := g.cachedBranchPR(key); ok || g.pause.active(g.now()) {
 		return pr, nil
 	}
 	return g.branchPRFlight.do(ctx, key, func(ctx context.Context) *branchPR {
-		if pr, ok := g.cachedBranchPR(key); ok {
+		if pr, ok := g.cachedBranchPR(key); ok || g.pause.active(g.now()) {
 			return pr
 		}
-		pr := g.lookUpBranchPR(ctx, dir, branch)
+		pr, available := g.lookUpBranchPR(ctx, dir, branch)
+		if !available {
+			g.pause.extend(g.now().Add(ghBackoff))
+			last, _ := g.cachedBranchPR(key)
+			return last
+		}
 		ttl := noBranchPRTTL
 		if pr != nil {
 			ttl = branchPRTTL
@@ -403,7 +415,9 @@ func (g *gitInfo) branchPR(ctx context.Context, dir, branch string) (*branchPR, 
 // are looked at for one of this repo's own.
 const branchPRCandidates = 5
 
-func (g *gitInfo) lookUpBranchPR(ctx context.Context, dir, branch string) *branchPR {
+// lookUpBranchPR asks gh for the latest pull request whose head is
+// branch; available is false when gh is missing or logged out.
+func (g *gitInfo) lookUpBranchPR(ctx context.Context, dir, branch string) (pr *branchPR, available bool) {
 	ghCtx, cancel := context.WithTimeout(ctx, branchPRTimeout)
 	defer cancel()
 	// `gh pr list --head` rather than `gh pr view`, which reads a numeric
@@ -414,7 +428,7 @@ func (g *gitInfo) lookUpBranchPR(ctx context.Context, dir, branch string) *branc
 		"--json", "url,state,headRefOid,isCrossRepository", "--state", "all",
 		"--limit", strconv.Itoa(branchPRCandidates))
 	if err != nil {
-		return nil
+		return nil, !ghUnavailable(err)
 	}
 	var found []struct {
 		URL        string `json:"url"`
@@ -423,7 +437,7 @@ func (g *gitInfo) lookUpBranchPR(ctx context.Context, dir, branch string) *branc
 		CrossRepo  bool   `json:"isCrossRepository"`
 	}
 	if json.Unmarshal(out, &found) != nil {
-		return nil
+		return nil, true
 	}
 	// --head matches the branch name in any fork: a fork's pull request
 	// with the same branch name is someone else's, unless its head is in
@@ -432,9 +446,9 @@ func (g *gitInfo) lookUpBranchPR(ctx context.Context, dir, branch string) *branc
 		if pr.URL == "" || (pr.CrossRepo && !g.containsCommit(ctx, dir, branch, pr.HeadRefOID)) {
 			continue
 		}
-		return &branchPR{url: pr.URL, state: pr.State, headOID: pr.HeadRefOID}
+		return &branchPR{url: pr.URL, state: pr.State, headOID: pr.HeadRefOID}, true
 	}
-	return nil
+	return nil, true
 }
 
 // containsCommit reports whether branch in dir contains the commit oid.
@@ -457,7 +471,17 @@ func (g *gitInfo) dropExpired() {
 	dropStale(g.branches, now)
 	dropStale(g.commits, now)
 	dropStale(g.statuses, now)
-	dropStale(g.branchPRs, now)
+	if !g.pause.active(now) {
+		dropStale(g.branchPRs, now)
+	} else {
+		// While gh is paused the last answers stand in, as stale statuses
+		// do, for up to maxStale.
+		for k, c := range g.branchPRs {
+			if now.Sub(c.at) >= maxStale {
+				delete(g.branchPRs, k)
+			}
+		}
+	}
 }
 
 func dropStale[V any](m map[string]cached[V], now time.Time) {

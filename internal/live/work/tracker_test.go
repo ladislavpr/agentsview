@@ -24,7 +24,11 @@ type fakeGitHub struct {
 	branchPRs    map[string]*branchPR
 	statuses     map[string]string
 	graphqlCalls [][]string
+	listCalls    int
 	unavailable  bool
+	// rateLimit is the GraphQL answer's rateLimit object; 4000 points left
+	// when empty.
+	rateLimit string
 }
 
 func (f *fakeGitHub) run(_ context.Context, _ string, args ...string) ([]byte, error) {
@@ -34,6 +38,7 @@ func (f *fakeGitHub) run(_ context.Context, _ string, args ...string) ([]byte, e
 		return nil, &exec.Error{Name: "gh", Err: exec.ErrNotFound}
 	}
 	if len(args) > 2 && args[0] == "pr" && args[1] == "list" {
+		f.listCalls++
 		branch := strings.TrimPrefix(args[2], "--head=")
 		var found []map[string]string
 		if pr := f.branchPRs[branch]; pr != nil {
@@ -48,7 +53,11 @@ func (f *fakeGitHub) run(_ context.Context, _ string, args ...string) ([]byte, e
 			vars[k] = v
 		}
 		var urls []string
-		parts := []string{`"rateLimit":{"remaining":4000,"resetAt":"2026-12-01T11:00:00Z"}`}
+		limit := f.rateLimit
+		if limit == "" {
+			limit = `{"remaining":4000,"resetAt":"2026-12-01T11:00:00Z"}`
+		}
+		parts := []string{`"rateLimit":` + limit}
 		for i := 0; ; i++ {
 			owner, ok := vars[fmt.Sprintf("o%d", i)]
 			if !ok {
@@ -238,6 +247,29 @@ func TestTrackerComputesASessionAgainOnlyWhenDue(t *testing.T) {
 	f.clock.Advance(refreshInterval)
 	f.work(t, f.session())
 	assert.Greater(t, f.git.count(), calls, "due after the refresh interval")
+}
+
+func TestTrackerLooksUpNoBranchPRWhileTheHourlyBudgetRunsLow(t *testing.T) {
+	f := newTrackerFixture(t)
+	head := headOf(t, f.repo, "feature")
+	f.gh.branchPRs["feature"] = &branchPR{url: "https://github.com/acme/repo/pull/4", state: "OPEN", headOID: head}
+	resetAt := f.clock.Now().Add(30 * time.Minute)
+	f.gh.rateLimit = fmt.Sprintf(`{"remaining":%d,"resetAt":%q}`, rateReserve-1, resetAt.UTC().Format(time.RFC3339))
+	f.work(t, f.session())
+	require.Equal(t, 1, f.gh.listCalls)
+
+	// Past the branch's cache time, and pruned: still no gh call, and the
+	// PR found last still shows.
+	f.clock.Advance(branchPRTTL + refreshInterval)
+	f.tracker.Prune([]Session{f.session()})
+	got := f.work(t, f.session())[0]
+	assert.Equal(t, 1, f.gh.listCalls)
+	require.Len(t, got.PRs, 2)
+	assert.Equal(t, "https://github.com/acme/repo/pull/4", got.PRs[0].URL)
+
+	f.clock.Advance(resetAt.Sub(f.clock.Now()))
+	f.work(t, f.session())
+	assert.Equal(t, 2, f.gh.listCalls, "looked up again once the budget refilled")
 }
 
 func TestTrackerPruneForgetsEndedSessions(t *testing.T) {

@@ -80,7 +80,7 @@ func answerNone(string) (PRStatus, bool)     { return PRStatus{}, false }
 func newTestCache(answer func(string) (PRStatus, bool)) (*prCache, *fakeReader, *fakeClock) {
 	reader := &fakeReader{answer: answer}
 	clock := &fakeClock{now: cacheStart}
-	return newPRCache(reader.read, clock.Now), reader, clock
+	return newPRCache(reader.read, clock.Now, &ghPause{}), reader, clock
 }
 
 func getStatuses(t *testing.T, c *prCache, urls ...string) map[string]*PRStatus {
@@ -132,7 +132,7 @@ func TestPRCacheSharesAReadInFlight(t *testing.T) {
 		started <- struct{}{}
 		<-release
 		return reader.read(ctx, urls)
-	}, func() time.Time { return cacheStart })
+	}, func() time.Time { return cacheStart }, &ghPause{})
 
 	results := make([]map[string]*PRStatus, 2)
 	var wg sync.WaitGroup
@@ -179,9 +179,31 @@ func TestPRCacheDropsAStatusTooOldToStandIn(t *testing.T) {
 func TestPRCacheWithoutGHHasNoStatus(t *testing.T) {
 	c := newPRCache(func(context.Context, []string) prRead {
 		return prRead{statuses: map[string]PRStatus{}, unavailable: true}
-	}, func() time.Time { return cacheStart })
+	}, func() time.Time { return cacheStart }, &ghPause{})
 
 	assert.Empty(t, getStatuses(t, c, cacheA))
+}
+
+func TestPRCacheWaitsTenMinutesAfterFindingGHUnusable(t *testing.T) {
+	reader := &fakeReader{answer: answerNone}
+	clock := &fakeClock{now: cacheStart}
+	pause := &ghPause{}
+	c := newPRCache(func(ctx context.Context, urls []string) prRead {
+		r := reader.read(ctx, urls)
+		r.unavailable = true
+		return r
+	}, clock.Now, pause)
+	getStatuses(t, c, cacheA)
+
+	// Past the retry after an ordinary failure, but gh is still missing.
+	clock.Advance(retryAfter)
+	getStatuses(t, c, cacheA, cacheB)
+	assert.Equal(t, 1, reader.callCount())
+	assert.True(t, pause.active(clock.Now()), "branch lookups pause too")
+
+	clock.Advance(10*time.Minute - retryAfter)
+	getStatuses(t, c, cacheA)
+	assert.Equal(t, 2, reader.callCount())
 }
 
 func TestPRCachePausesUntilTheHourlyBudgetRefills(t *testing.T) {
@@ -205,7 +227,7 @@ func TestPRCacheReturnsWhenTheRequestIsCanceled(t *testing.T) {
 	c := newPRCache(func(context.Context, []string) prRead {
 		<-release
 		return prRead{}
-	}, func() time.Time { return cacheStart })
+	}, func() time.Time { return cacheStart }, &ghPause{})
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 

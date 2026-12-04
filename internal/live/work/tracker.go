@@ -119,12 +119,13 @@ func NewTracker(cfg Config) *Tracker {
 		cfg.Now = time.Now
 	}
 	gh := cfg.GH
+	git := newGitInfo(cfg.Git, gh, cfg.Now)
 	return &Tracker{
-		git:         newGitInfo(cfg.Git, cfg.GH, cfg.Now),
+		git:         git,
 		transcripts: newTranscripts(cfg.Home),
 		prs: newPRCache(func(ctx context.Context, urls []string) prRead {
 			return readPRStatuses(ctx, gh, urls)
-		}, cfg.Now),
+		}, cfg.Now, git.pause),
 		now:      cfg.Now,
 		realDirs: map[string]string{},
 		results:  map[string]sessionResult{},

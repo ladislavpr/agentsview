@@ -290,6 +290,38 @@ func TestBranchPRSkipsAnotherForksPRWithTheSameBranchName(t *testing.T) {
 	}
 }
 
+func TestBranchPRWaitsTenMinutesAfterFindingGHLoggedOut(t *testing.T) {
+	clock := &fakeClock{now: cacheStart}
+	var mu sync.Mutex
+	calls := 0
+	loggedOut := func(context.Context, string, ...string) ([]byte, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls++
+		return nil, exitCodeError{code: ghAuthRequired}
+	}
+	g := newGitInfo(nil, loggedOut, clock.Now)
+	lookUp := func(branch string) {
+		pr, err := g.branchPR(t.Context(), "/repo", branch)
+		require.NoError(t, err)
+		assert.Nil(t, pr)
+	}
+
+	lookUp("feature")
+	clock.Advance(noBranchPRTTL)
+	lookUp("feature")
+	lookUp("other")
+	mu.Lock()
+	assert.Equal(t, 1, calls, "no gh call while it is known to be logged out")
+	mu.Unlock()
+
+	clock.Advance(10*time.Minute - noBranchPRTTL)
+	lookUp("feature")
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, 2, calls)
+}
+
 func TestBranchPRWithoutUsableGHIsNone(t *testing.T) {
 	g := newGitInfo(nil, execRunner(""), time.Now)
 	pr, err := g.branchPR(t.Context(), "/repo", "feature")

@@ -24,7 +24,33 @@ const (
 	// work (opening and merging pull requests): below it, statuses are not
 	// read until the hourly budget refills.
 	rateReserve = 1000
+	// ghBackoff is how long gh is not run after it was found missing or
+	// logged out.
+	ghBackoff = 10 * time.Minute
 )
+
+// ghPause holds GitHub reads back while the hourly budget runs low or gh
+// is missing or logged out. The status reads and the branch lookups share
+// one: both spend the same budget.
+type ghPause struct {
+	mu    sync.Mutex
+	until time.Time
+}
+
+func (p *ghPause) active(now time.Time) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return now.Before(p.until)
+}
+
+// extend pauses until at least until.
+func (p *ghPause) extend(until time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if until.After(p.until) {
+		p.until = until
+	}
+}
 
 func ttlOf(s PRStatus) time.Duration {
 	if s.State == "MERGED" {
@@ -39,14 +65,14 @@ func ttlOf(s PRStatus) time.Duration {
 // or the rate limit runs low) comes back with StaleFrom set, so nothing
 // acts on it as if it were current.
 type prCache struct {
-	read func(ctx context.Context, urls []string) prRead
-	now  func() time.Time
+	read  func(ctx context.Context, urls []string) prRead
+	now   func() time.Time
+	pause *ghPause
 
-	mu          sync.Mutex
-	entries     map[string]cachedPR
-	failedAt    map[string]time.Time
-	inflight    map[string]chan struct{}
-	pausedUntil time.Time
+	mu       sync.Mutex
+	entries  map[string]cachedPR
+	failedAt map[string]time.Time
+	inflight map[string]chan struct{}
 }
 
 type cachedPR struct {
@@ -54,10 +80,13 @@ type cachedPR struct {
 	at     time.Time
 }
 
-func newPRCache(read func(ctx context.Context, urls []string) prRead, now func() time.Time) *prCache {
+// newPRCache returns a prCache whose reads hold back while pause is
+// active, and which extends pause when GitHub says to.
+func newPRCache(read func(ctx context.Context, urls []string) prRead, now func() time.Time, pause *ghPause) *prCache {
 	return &prCache{
 		read:     read,
 		now:      now,
+		pause:    pause,
 		entries:  map[string]cachedPR{},
 		failedAt: map[string]time.Time{},
 		inflight: map[string]chan struct{}{},
@@ -72,7 +101,7 @@ func (c *prCache) fresh(url string, now time.Time) bool {
 func (c *prCache) mayRead(url string, now time.Time) bool {
 	failed, hasFailed := c.failedAt[url]
 	_, running := c.inflight[url]
-	return !now.Before(c.pausedUntil) && !running && !c.fresh(url, now) &&
+	return !c.pause.active(now) && !running && !c.fresh(url, now) &&
 		(!hasFailed || now.Sub(failed) >= retryAfter)
 }
 
@@ -100,7 +129,10 @@ func (c *prCache) startRead(urls []string) {
 			delete(c.inflight, url)
 		}
 		if r.rateLimit != nil && r.rateLimit.remaining < rateReserve {
-			c.pausedUntil = r.rateLimit.resetAt
+			c.pause.extend(r.rateLimit.resetAt)
+		}
+		if r.unavailable {
+			c.pause.extend(at.Add(ghBackoff))
 		}
 		close(done)
 	}()
