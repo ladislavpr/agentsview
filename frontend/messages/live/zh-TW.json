@@ -410,5 +410,43 @@
   ],
   "live_approval_failed": "無法傳送回覆：{detail}",
   "settings_live_ask_resume": "代理恢復工作階段前先詢問",
-  "settings_live_ask_resume_hint": "Claude Code 工作階段可以透過本應用程式的 MCP 工具恢復過去的工作階段。開啟時，應用程式會先在對話框中詢問你；關閉時，它們不經詢問即可恢復。"
+  "settings_live_ask_resume_hint": "Claude Code 工作階段可以透過本應用程式的 MCP 工具恢復過去的工作階段。開啟時，應用程式會先在對話框中詢問你；關閉時，它們不經詢問即可恢復。",
+  "settings_live_import_title": "從早期應用程式匯入",
+  "settings_live_import_description": "早期的 Agent Session Control 應用程式在這台電腦上留下了設定。匯入會將它們複製到這裡，並保持其檔案不變。本應用程式已有的設定保留原值。",
+  "settings_live_import_would": "匯入將設定",
+  "settings_live_import_done": "已匯入",
+  "settings_live_import_nothing": "沒有可匯入的內容：本應用程式已有這些設定。",
+  "settings_live_import_nothing_done": "未匯入任何內容：本應用程式已有這些設定。",
+  "settings_live_import_skipped": "未匯入",
+  "settings_live_import_finished": "匯入完成。下方表單顯示匯入的設定。",
+  "settings_live_import": "匯入",
+  "settings_live_importing": "正在匯入…",
+  "settings_live_import_failed": "無法匯入設定：{detail}",
+  "settings_live_import_titles": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 個工作階段的標題和描述",
+        "countPlural=other": "{countLabel} 個工作階段的標題和描述"
+      }
+    }
+  ],
+  "settings_live_import_reason_count": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{reason}（{countLabel} 個工作階段）",
+        "countPlural=other": "{reason}（{countLabel} 個工作階段）"
+      }
+    }
+  ],
+  "settings_live_import_reason_already_set": "本應用程式已有自己的值，予以保留",
+  "settings_live_import_reason_unsupported_terminal": "新工作階段無法在該終端機應用程式中開啟",
+  "settings_live_import_reason_invalid": "不是有效的值",
+  "settings_live_import_reason_default": "早期應用程式的預設值；本應用程式保留自己的值",
+  "settings_live_import_reason_not_carried_over": "本應用程式沒有此設定",
+  "settings_live_import_reason_unreadable": "無法讀取該檔案",
+  "settings_live_import_reason_full": "沒有空間容納更多標題覆寫"
 }

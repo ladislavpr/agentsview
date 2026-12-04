@@ -1,21 +1,29 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { flushSync, mount, tick, unmount } from "svelte";
-import type { LivelivecfgSettings } from "../../api/generated/index";
+import type { LiveImportResponse, LivelivecfgSettings } from "../../api/generated/index";
 import { ApiError } from "../../api/runtime.js";
 
-const { getSettings, putSettings } = vi.hoisted(() => ({
+const { getSettings, putSettings, previewImport, runImport } = vi.hoisted(() => ({
   getSettings: vi.fn(),
   putSettings: vi.fn<(body: LivelivecfgSettings) => Promise<LivelivecfgSettings>>(),
+  previewImport: vi.fn(),
+  runImport: vi.fn(),
 }));
 
 vi.mock("../../api/generated/index", () => ({
-  LiveService: { getApiV1LiveSettings: getSettings, putApiV1LiveSettings: putSettings },
+  LiveService: {
+    getApiV1LiveSettings: getSettings,
+    putApiV1LiveSettings: putSettings,
+    getApiV1LiveImportLegacy: previewImport,
+    postApiV1LiveImportLegacy: runImport,
+  },
 }));
 
 const { default: LiveServerSettings } = await import("./LiveServerSettings.svelte");
 const { liveServerSettings, normalizeSettings, validFolder } =
   await import("../../stores/liveServerSettings.svelte.js");
+const { livePrefs, LIVE_PREFS_KEY } = await import("../../stores/livePrefs.svelte.js");
 
 const stored: LivelivecfgSettings = {
   repo_roots: ["~/Projects"],
@@ -26,11 +34,22 @@ const stored: LivelivecfgSettings = {
   ask_before_agent_resume: true,
 };
 
+const nothingToImport: LiveImportResponse = {
+  available: false,
+  imported: { settings: [], titles: 0 },
+  skipped: [],
+  browser_prefs: {},
+};
+
 let component: ReturnType<typeof mount> | undefined;
 
 beforeEach(() => {
   getSettings.mockReset();
   putSettings.mockReset();
+  previewImport.mockReset();
+  runImport.mockReset();
+  // No earlier app on this machine unless a test says so.
+  previewImport.mockResolvedValue(nothingToImport);
   liveServerSettings.current = null;
   liveServerSettings.unavailable = false;
   liveServerSettings.error = null;
@@ -238,5 +257,125 @@ describe("LiveServerSettings: asking before an agent resumes", () => {
       create_pr_prompt: "/pr",
       ask_before_agent_resume: false,
     });
+  });
+});
+
+describe("LiveServerSettings: import from the earlier app", () => {
+  const earlier: LiveImportResponse = {
+    available: true,
+    imported: { settings: ["repo_roots", "ask_before_agent_resume"], titles: 3 },
+    skipped: [
+      { key: "terminalApp", reason: "unsupported_terminal" },
+      { key: "session-meta.json", reason: "already_set", count: 2 },
+      { key: "editor", reason: "some_new_reason" as never },
+    ],
+    browser_prefs: {
+      notifications: false,
+      notification_sound: true,
+      show_keyboard_hints: false,
+      stale_threshold_minutes: 30,
+    },
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    livePrefs.current = { notifications: true, sound: true, alwaysNotify: false, showHints: true };
+  });
+
+  function card(): HTMLElement | null {
+    return document.querySelector<HTMLElement>('[data-testid="live-import"]');
+  }
+
+  function items(testid: string): string[] {
+    return [...document.querySelectorAll(`[data-testid="${testid}"] li`)].map((li) =>
+      li.textContent!.replace(/\s+/g, " ").trim(),
+    );
+  }
+
+  it("offers nothing when the earlier app left no files", async () => {
+    getSettings.mockResolvedValue(stored);
+    await render();
+    expect(previewImport).toHaveBeenCalledTimes(1);
+    expect(card()).toBeNull();
+  });
+
+  it("previews the import, imports, keeps the browser preferences and refreshes the form", async () => {
+    getSettings.mockResolvedValueOnce(stored);
+    getSettings.mockResolvedValueOnce({
+      ...stored,
+      repo_roots: ["~/Projects", "~/Code"],
+      ask_before_agent_resume: false,
+    });
+    previewImport.mockResolvedValue(earlier);
+    runImport.mockResolvedValue(earlier);
+    await render();
+
+    expect(items("live-import-changes")).toEqual([
+      "Repository folders",
+      "Ask before an agent resumes a session",
+      "Notify when a session needs you or finishes a turn",
+      "Show keyboard shortcuts",
+      "Titles and descriptions of 3 sessions",
+    ]);
+    expect(items("live-import-skipped")).toEqual([
+      "terminalApp: new sessions can't open in that terminal app",
+      "session-meta.json: this app has its own value, which stays (2 sessions)",
+      "editor: some_new_reason",
+      "staleThresholdMinutes: this app has no such setting",
+    ]);
+    // The dry run changes nothing here.
+    expect(runImport).not.toHaveBeenCalled();
+    expect(localStorage.getItem(LIVE_PREFS_KEY)).toBeNull();
+
+    button("Import").click();
+    await settle();
+    expect(runImport).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(localStorage.getItem(LIVE_PREFS_KEY)!)).toEqual({
+      notifications: false,
+      sound: true,
+      alwaysNotify: false,
+      showHints: false,
+    });
+    expect(getSettings).toHaveBeenCalledTimes(2);
+    expect(rootInputs().map((i) => i.value)).toEqual(["~/Projects", "~/Code"]);
+    expect(
+      document.querySelector<HTMLInputElement>(
+        'input[aria-label="Ask before an agent resumes a session"]',
+      )!.checked,
+    ).toBe(false);
+    expect(card()!.textContent).toContain("Imported");
+    expect(card()!.querySelector('[role="status"]')!.textContent).toBe(
+      "Import finished. The form below shows the imported settings.",
+    );
+    expect([...card()!.querySelectorAll("button")]).toHaveLength(0);
+  });
+
+  it("offers no import when everything is here already", async () => {
+    getSettings.mockResolvedValue(stored);
+    previewImport.mockResolvedValue({
+      available: true,
+      imported: { settings: [], titles: 0 },
+      skipped: [{ key: "terminalApp", reason: "already_set" }],
+      browser_prefs: { notifications: true, show_keyboard_hints: true },
+    });
+    await render();
+    expect(card()!.textContent).toContain(
+      "Nothing left to import: this app already has these settings.",
+    );
+    expect([...card()!.querySelectorAll("button")]).toHaveLength(0);
+  });
+
+  it("says why the import failed and keeps the preferences", async () => {
+    getSettings.mockResolvedValue(stored);
+    previewImport.mockResolvedValue(earlier);
+    runImport.mockRejectedValue(new ApiError(409, "the [live] table cannot be read"));
+    await render();
+    button("Import").click();
+    await settle();
+    expect(card()!.querySelector('[role="alert"]')!.textContent).toBe(
+      "Couldn't import the settings: the [live] table cannot be read",
+    );
+    expect(localStorage.getItem(LIVE_PREFS_KEY)).toBeNull();
+    expect(getSettings).toHaveBeenCalledTimes(1);
   });
 });

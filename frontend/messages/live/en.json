@@ -410,5 +410,43 @@
   ],
   "live_approval_failed": "Couldn't send the answer: {detail}",
   "settings_live_ask_resume": "Ask before an agent resumes a session",
-  "settings_live_ask_resume_hint": "Claude Code sessions can resume past sessions through this app's MCP tools. On, the app asks you first in a dialog; off, they resume without asking."
+  "settings_live_ask_resume_hint": "Claude Code sessions can resume past sessions through this app's MCP tools. On, the app asks you first in a dialog; off, they resume without asking.",
+  "settings_live_import_title": "Import from the earlier app",
+  "settings_live_import_description": "The earlier Agent Session Control app left its settings on this machine. Importing copies them here and leaves its files as they are. Settings this app already has keep their values.",
+  "settings_live_import_would": "Importing sets",
+  "settings_live_import_done": "Imported",
+  "settings_live_import_nothing": "Nothing left to import: this app already has these settings.",
+  "settings_live_import_nothing_done": "Nothing was imported: this app already had these settings.",
+  "settings_live_import_skipped": "Left out",
+  "settings_live_import_finished": "Import finished. The form below shows the imported settings.",
+  "settings_live_import": "Import",
+  "settings_live_importing": "Importing…",
+  "settings_live_import_failed": "Couldn't import the settings: {detail}",
+  "settings_live_import_titles": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Titles and descriptions of {countLabel} session",
+        "countPlural=other": "Titles and descriptions of {countLabel} sessions"
+      }
+    }
+  ],
+  "settings_live_import_reason_count": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{reason} ({countLabel} session)",
+        "countPlural=other": "{reason} ({countLabel} sessions)"
+      }
+    }
+  ],
+  "settings_live_import_reason_already_set": "this app has its own value, which stays",
+  "settings_live_import_reason_unsupported_terminal": "new sessions can't open in that terminal app",
+  "settings_live_import_reason_invalid": "not a valid value",
+  "settings_live_import_reason_default": "the earlier app's default; this app keeps its own",
+  "settings_live_import_reason_not_carried_over": "this app has no such setting",
+  "settings_live_import_reason_unreadable": "the file can't be read",
+  "settings_live_import_reason_full": "no room for more title overrides"
 }

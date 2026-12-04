@@ -410,5 +410,43 @@
   ],
   "live_approval_failed": "Cavab göndərilmədi: {detail}",
   "settings_live_ask_resume": "Agent sessiyanı davam etdirməzdən əvvəl soruş",
-  "settings_live_ask_resume_hint": "Claude Code sessiyaları bu tətbiqin MCP alətləri ilə keçmiş sessiyaları davam etdirə bilər. Açıq olanda tətbiq əvvəlcə dialoqda sizdən soruşur; bağlı olanda soruşmadan davam edirlər."
+  "settings_live_ask_resume_hint": "Claude Code sessiyaları bu tətbiqin MCP alətləri ilə keçmiş sessiyaları davam etdirə bilər. Açıq olanda tətbiq əvvəlcə dialoqda sizdən soruşur; bağlı olanda soruşmadan davam edirlər.",
+  "settings_live_import_title": "Əvvəlki tətbiqdən idxal et",
+  "settings_live_import_description": "Əvvəlki Agent Session Control tətbiqi ayarlarını bu kompüterdə qoyub. İdxal onları bura köçürür, faylları isə olduğu kimi saxlayır. Bu tətbiqdə artıq olan ayarlar öz dəyərlərini saxlayır.",
+  "settings_live_import_would": "İdxal bunları təyin edir",
+  "settings_live_import_done": "İdxal edildi",
+  "settings_live_import_nothing": "İdxal ediləcək bir şey yoxdur: bu tətbiqdə artıq bu ayarlar var.",
+  "settings_live_import_nothing_done": "Heç nə idxal edilmədi: bu tətbiqdə artıq bu ayarlar var idi.",
+  "settings_live_import_skipped": "Kənarda qaldı",
+  "settings_live_import_finished": "İdxal başa çatdı. Aşağıdakı forma idxal edilmiş ayarları göstərir.",
+  "settings_live_import": "İdxal et",
+  "settings_live_importing": "İdxal edilir…",
+  "settings_live_import_failed": "Ayarlar idxal edilmədi: {detail}",
+  "settings_live_import_titles": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} sessiyanın başlıq və təsvirləri",
+        "countPlural=other": "{countLabel} sessiyanın başlıq və təsvirləri"
+      }
+    }
+  ],
+  "settings_live_import_reason_count": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{reason} ({countLabel} sessiya)",
+        "countPlural=other": "{reason} ({countLabel} sessiya)"
+      }
+    }
+  ],
+  "settings_live_import_reason_already_set": "bu tətbiqin öz dəyəri var və o qalır",
+  "settings_live_import_reason_unsupported_terminal": "yeni sessiyalar həmin terminal tətbiqində açıla bilmir",
+  "settings_live_import_reason_invalid": "etibarlı dəyər deyil",
+  "settings_live_import_reason_default": "əvvəlki tətbiqin standart dəyəri; bu tətbiq öz dəyərini saxlayır",
+  "settings_live_import_reason_not_carried_over": "bu tətbiqdə belə ayar yoxdur",
+  "settings_live_import_reason_unreadable": "fayl oxuna bilmir",
+  "settings_live_import_reason_full": "daha çox başlıq dəyişikliyi üçün yer yoxdur"
 }

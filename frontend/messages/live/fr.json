@@ -410,5 +410,43 @@
   ],
   "live_approval_failed": "Impossible d'envoyer la réponse : {detail}",
   "settings_live_ask_resume": "Demander avant qu'un agent reprenne une session",
-  "settings_live_ask_resume_hint": "Les sessions Claude Code peuvent reprendre d'anciennes sessions via les outils MCP de cette app. Activé, l'app vous demande d'abord dans une boîte de dialogue ; désactivé, elles reprennent sans demander."
+  "settings_live_ask_resume_hint": "Les sessions Claude Code peuvent reprendre d'anciennes sessions via les outils MCP de cette app. Activé, l'app vous demande d'abord dans une boîte de dialogue ; désactivé, elles reprennent sans demander.",
+  "settings_live_import_title": "Importer depuis l'ancienne app",
+  "settings_live_import_description": "L'ancienne app Agent Session Control a laissé ses réglages sur cette machine. L'import les copie ici et laisse ses fichiers tels quels. Les réglages que cette app a déjà gardent leurs valeurs.",
+  "settings_live_import_would": "L'import définit",
+  "settings_live_import_done": "Importé",
+  "settings_live_import_nothing": "Rien à importer : cette app a déjà ces réglages.",
+  "settings_live_import_nothing_done": "Rien n'a été importé : cette app avait déjà ces réglages.",
+  "settings_live_import_skipped": "Non importé",
+  "settings_live_import_finished": "Import terminé. Le formulaire ci-dessous affiche les réglages importés.",
+  "settings_live_import": "Importer",
+  "settings_live_importing": "Import en cours…",
+  "settings_live_import_failed": "Impossible d'importer les réglages : {detail}",
+  "settings_live_import_titles": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Titres et descriptions de {countLabel} session",
+        "countPlural=other": "Titres et descriptions de {countLabel} sessions"
+      }
+    }
+  ],
+  "settings_live_import_reason_count": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{reason} ({countLabel} session)",
+        "countPlural=other": "{reason} ({countLabel} sessions)"
+      }
+    }
+  ],
+  "settings_live_import_reason_already_set": "cette app a sa propre valeur, qui est conservée",
+  "settings_live_import_reason_unsupported_terminal": "les nouvelles sessions ne peuvent pas s'ouvrir dans ce terminal",
+  "settings_live_import_reason_invalid": "valeur non valide",
+  "settings_live_import_reason_default": "valeur par défaut de l'ancienne app ; cette app garde la sienne",
+  "settings_live_import_reason_not_carried_over": "cette app n'a pas ce réglage",
+  "settings_live_import_reason_unreadable": "le fichier est illisible",
+  "settings_live_import_reason_full": "plus de place pour d'autres titres personnalisés"
 }

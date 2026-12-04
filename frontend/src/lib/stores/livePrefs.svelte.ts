@@ -47,7 +47,12 @@ class LivePrefsStore {
   current: LivePrefs = $state(load());
 
   set<K extends keyof LivePrefs>(key: K, value: LivePrefs[K]) {
-    this.current = { ...this.current, [key]: value };
+    this.merge({ [key]: value });
+  }
+
+  /** Sets several preferences at once. */
+  merge(patch: Partial<LivePrefs>) {
+    this.current = { ...this.current, ...patch };
     if (typeof localStorage !== "undefined") {
       localStorage.setItem(LIVE_PREFS_KEY, JSON.stringify(this.current));
     }

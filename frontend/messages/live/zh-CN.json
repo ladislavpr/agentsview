@@ -410,5 +410,43 @@
   ],
   "live_approval_failed": "无法发送回复：{detail}",
   "settings_live_ask_resume": "代理恢复会话前先询问",
-  "settings_live_ask_resume_hint": "Claude Code 会话可以通过本应用的 MCP 工具恢复过去的会话。开启时，应用会先在对话框中询问你；关闭时，它们无需询问即可恢复。"
+  "settings_live_ask_resume_hint": "Claude Code 会话可以通过本应用的 MCP 工具恢复过去的会话。开启时，应用会先在对话框中询问你；关闭时，它们无需询问即可恢复。",
+  "settings_live_import_title": "从早期应用导入",
+  "settings_live_import_description": "早期的 Agent Session Control 应用在这台机器上留下了设置。导入会将它们复制到这里，并保持其文件不变。本应用已有的设置保留原值。",
+  "settings_live_import_would": "导入将设置",
+  "settings_live_import_done": "已导入",
+  "settings_live_import_nothing": "没有可导入的内容：本应用已有这些设置。",
+  "settings_live_import_nothing_done": "未导入任何内容：本应用已有这些设置。",
+  "settings_live_import_skipped": "未导入",
+  "settings_live_import_finished": "导入完成。下方表单显示导入的设置。",
+  "settings_live_import": "导入",
+  "settings_live_importing": "正在导入…",
+  "settings_live_import_failed": "无法导入设置：{detail}",
+  "settings_live_import_titles": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 个会话的标题和描述",
+        "countPlural=other": "{countLabel} 个会话的标题和描述"
+      }
+    }
+  ],
+  "settings_live_import_reason_count": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{reason}（{countLabel} 个会话）",
+        "countPlural=other": "{reason}（{countLabel} 个会话）"
+      }
+    }
+  ],
+  "settings_live_import_reason_already_set": "本应用已有自己的值，予以保留",
+  "settings_live_import_reason_unsupported_terminal": "新会话无法在该终端应用中打开",
+  "settings_live_import_reason_invalid": "不是有效的值",
+  "settings_live_import_reason_default": "早期应用的默认值；本应用保留自己的值",
+  "settings_live_import_reason_not_carried_over": "本应用没有此设置",
+  "settings_live_import_reason_unreadable": "无法读取该文件",
+  "settings_live_import_reason_full": "没有空间容纳更多标题覆盖"
 }

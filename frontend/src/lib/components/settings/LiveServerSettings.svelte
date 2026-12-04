@@ -12,6 +12,7 @@
   import { m } from "../../i18n/index.js";
   import { XIcon } from "../../icons.js";
   import { terminalChoiceLabel } from "../live/liveView.js";
+  import LiveImportCard from "./LiveImportCard.svelte";
   import {
     LIVE_TERMINALS,
     liveServerSettings,
@@ -121,6 +122,9 @@
   {:else if !draft}
     <Spinner size={14} label={m.settings_live_loading()} />
   {:else}
+    <LiveImportCard
+      onimported={() => void liveServerSettings.load(true).then((s) => s && edit(s))}
+    />
     <fieldset class="live-server__field">
       <legend class="setting-label">{m.settings_live_repo_roots()}</legend>
       <p class="setting-hint">{m.settings_live_repo_roots_hint()}</p>

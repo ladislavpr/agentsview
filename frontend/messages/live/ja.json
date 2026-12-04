@@ -410,5 +410,43 @@
   ],
   "live_approval_failed": "回答を送信できませんでした: {detail}",
   "settings_live_ask_resume": "エージェントがセッションを再開する前に確認する",
-  "settings_live_ask_resume_hint": "Claude Code のセッションは、このアプリの MCP ツールで過去のセッションを再開できます。オンにするとアプリがまずダイアログで確認し、オフにすると確認せずに再開します。"
+  "settings_live_ask_resume_hint": "Claude Code のセッションは、このアプリの MCP ツールで過去のセッションを再開できます。オンにするとアプリがまずダイアログで確認し、オフにすると確認せずに再開します。",
+  "settings_live_import_title": "以前のアプリから取り込む",
+  "settings_live_import_description": "以前の Agent Session Control アプリの設定がこのマシンに残っています。取り込むとここにコピーされ、元のファイルはそのまま残ります。このアプリですでに設定済みの項目は値が保持されます。",
+  "settings_live_import_would": "取り込むと設定される項目",
+  "settings_live_import_done": "取り込んだ項目",
+  "settings_live_import_nothing": "取り込むものはありません。このアプリにはすでにこれらの設定があります。",
+  "settings_live_import_nothing_done": "何も取り込まれませんでした。このアプリにはすでにこれらの設定がありました。",
+  "settings_live_import_skipped": "取り込まなかった項目",
+  "settings_live_import_finished": "取り込みが完了しました。下のフォームに取り込んだ設定が表示されています。",
+  "settings_live_import": "取り込む",
+  "settings_live_importing": "取り込み中…",
+  "settings_live_import_failed": "設定を取り込めませんでした: {detail}",
+  "settings_live_import_titles": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 件のセッションのタイトルと説明",
+        "countPlural=other": "{countLabel} 件のセッションのタイトルと説明"
+      }
+    }
+  ],
+  "settings_live_import_reason_count": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{reason}（{countLabel} 件のセッション）",
+        "countPlural=other": "{reason}（{countLabel} 件のセッション）"
+      }
+    }
+  ],
+  "settings_live_import_reason_already_set": "このアプリ独自の値があるため、そのまま残ります",
+  "settings_live_import_reason_unsupported_terminal": "新しいセッションはそのターミナルアプリで開けません",
+  "settings_live_import_reason_invalid": "有効な値ではありません",
+  "settings_live_import_reason_default": "以前のアプリの既定値のため、このアプリの値を保持します",
+  "settings_live_import_reason_not_carried_over": "このアプリにはこの設定がありません",
+  "settings_live_import_reason_unreadable": "ファイルを読み取れません",
+  "settings_live_import_reason_full": "タイトルの上書きをこれ以上保存できません"
 }

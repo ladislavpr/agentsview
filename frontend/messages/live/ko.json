@@ -410,5 +410,43 @@
   ],
   "live_approval_failed": "응답을 보낼 수 없습니다: {detail}",
   "settings_live_ask_resume": "에이전트가 세션을 재개하기 전에 묻기",
-  "settings_live_ask_resume_hint": "Claude Code 세션은 이 앱의 MCP 도구로 지난 세션을 재개할 수 있습니다. 켜면 앱이 먼저 대화 상자로 묻고, 끄면 묻지 않고 재개합니다."
+  "settings_live_ask_resume_hint": "Claude Code 세션은 이 앱의 MCP 도구로 지난 세션을 재개할 수 있습니다. 켜면 앱이 먼저 대화 상자로 묻고, 끄면 묻지 않고 재개합니다.",
+  "settings_live_import_title": "이전 앱에서 가져오기",
+  "settings_live_import_description": "이전 Agent Session Control 앱이 이 컴퓨터에 설정을 남겨 두었습니다. 가져오면 설정을 이곳에 복사하고 원래 파일은 그대로 둡니다. 이 앱에 이미 있는 설정은 값을 유지합니다.",
+  "settings_live_import_would": "가져오면 설정되는 항목",
+  "settings_live_import_done": "가져온 항목",
+  "settings_live_import_nothing": "가져올 항목이 없습니다. 이 앱에 이미 이 설정이 있습니다.",
+  "settings_live_import_nothing_done": "가져온 항목이 없습니다. 이 앱에 이미 이 설정이 있었습니다.",
+  "settings_live_import_skipped": "제외된 항목",
+  "settings_live_import_finished": "가져오기를 마쳤습니다. 아래 양식에 가져온 설정이 표시됩니다.",
+  "settings_live_import": "가져오기",
+  "settings_live_importing": "가져오는 중…",
+  "settings_live_import_failed": "설정을 가져올 수 없습니다: {detail}",
+  "settings_live_import_titles": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "세션 {countLabel}개의 제목과 설명",
+        "countPlural=other": "세션 {countLabel}개의 제목과 설명"
+      }
+    }
+  ],
+  "settings_live_import_reason_count": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{reason} (세션 {countLabel}개)",
+        "countPlural=other": "{reason} (세션 {countLabel}개)"
+      }
+    }
+  ],
+  "settings_live_import_reason_already_set": "이 앱의 자체 값이 있어 그대로 유지됩니다",
+  "settings_live_import_reason_unsupported_terminal": "새 세션을 해당 터미널 앱에서 열 수 없습니다",
+  "settings_live_import_reason_invalid": "유효한 값이 아닙니다",
+  "settings_live_import_reason_default": "이전 앱의 기본값이므로 이 앱의 값을 유지합니다",
+  "settings_live_import_reason_not_carried_over": "이 앱에는 해당 설정이 없습니다",
+  "settings_live_import_reason_unreadable": "파일을 읽을 수 없습니다",
+  "settings_live_import_reason_full": "제목 재정의를 더 저장할 공간이 없습니다"
 }
