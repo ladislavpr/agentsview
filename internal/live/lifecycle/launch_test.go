@@ -228,8 +228,6 @@ func TestCreateValidatesRequestBeforeRunningAnything(t *testing.T) {
 		{"branch as option", CreateRequest{Terminal: TerminalApp, Branch: "--orphan"}, ErrInvalidBranch},
 		{"bad base", CreateRequest{Terminal: TerminalApp, Branch: "x", BaseBranch: "-c"}, ErrInvalidBranch},
 		{"base without branch", CreateRequest{Terminal: TerminalApp, BaseBranch: "main"}, ErrBaseWithoutBranch},
-		{"tmux name with a colon", CreateRequest{Terminal: TerminalApp, Tmux: true, TmuxSession: "a:b"}, ErrInvalidTmuxSession},
-		{"tmux name without tmux", CreateRequest{Terminal: TerminalApp, TmuxSession: "work"}, ErrInvalidTmuxSession},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := &recorder{}
@@ -250,13 +248,12 @@ func TestCreateInTmux(t *testing.T) {
 	for _, tt := range []struct {
 		name        string
 		repoName    string
-		tmuxSession string
 		running     bool
 		wantSession string
 	}{
-		{"new session named after the repository", "my.app", "", false, "my_app"},
-		{"new session with a chosen name", "app", "work", false, "work"},
-		{"window in a running session", "app", "work", true, "work"},
+		{"new session named after the repository", "my.app", false, "my_app"},
+		{"new session of a plain name", "app", false, "app"},
+		{"window in a running session", "app", true, "app"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			isolateGit(t)
@@ -274,15 +271,15 @@ func TestCreateInTmux(t *testing.T) {
 			launcher := &fakeLauncher{}
 			svc := newTestService(t, Config{Roots: []string{root}, Launcher: launcher}, rec)
 
-			created, err := svc.Create(t.Context(), CreateRequest{RepoPath: repo, Terminal: TerminalApp, Tmux: true, TmuxSession: tt.tmuxSession})
+			created, err := svc.Create(t.Context(), CreateRequest{RepoPath: repo, Terminal: TerminalApp, Tmux: true})
 			require.NoError(t, err)
 
 			assert.Equal(t, tt.wantSession, created.TmuxSession)
 			assert.Equal(t, tt.running, created.TmuxWindow)
 			if tt.running {
 				assert.Equal(t, []string{
-					"tmux has-session -t =work",
-					"tmux new-window -t =work: -c " + repo + " claude",
+					"tmux has-session -t =app",
+					"tmux new-window -t =app: -c " + repo + " claude",
 				}, rec.called("tmux"))
 				assert.Empty(t, launcher.plans)
 				return

@@ -507,7 +507,6 @@ var liveLifecycleStatuses = []struct {
 	status int
 }{
 	{lifecycle.ErrInvalidTerminal, http.StatusBadRequest},
-	{lifecycle.ErrInvalidTmuxSession, http.StatusBadRequest},
 	{lifecycle.ErrBaseWithoutBranch, http.StatusBadRequest},
 	{lifecycle.ErrInvalidBranch, http.StatusBadRequest},
 	{lifecycle.ErrInvalidSessionID, http.StatusBadRequest},

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -16,9 +15,6 @@ var (
 	// ErrInvalidTerminal reports a terminal choice other than builtin or
 	// app.
 	ErrInvalidTerminal = errors.New("terminal must be builtin or app")
-	// ErrInvalidTmuxSession reports a tmux session name outside
-	// [A-Za-z0-9_-]{1,64}.
-	ErrInvalidTmuxSession = errors.New("invalid tmux session name: use up to 64 letters, digits, '_' and '-'")
 	// ErrBaseWithoutBranch reports a base branch given without a branch.
 	ErrBaseWithoutBranch = errors.New("a base branch needs a branch")
 	// ErrNoLauncher reports a Service without a Launcher.
@@ -86,11 +82,8 @@ type CreateRequest struct {
 	// App names the terminal app when Terminal is TerminalApp; it is
 	// passed on to the launcher.
 	App string `json:"app,omitempty"`
-	// Tmux runs claude inside tmux.
+	// Tmux runs claude inside tmux, in the repository's tmux session.
 	Tmux bool `json:"tmux,omitempty"`
-	// TmuxSession names the tmux session; the repository's name when
-	// empty. A running session gets a new window.
-	TmuxSession string `json:"tmux_session,omitempty"`
 }
 
 // Created tells where a new session started.
@@ -108,8 +101,6 @@ type Created struct {
 	// TerminalID is the built-in terminal's ID, when one was opened.
 	TerminalID string `json:"terminal_id,omitempty"`
 }
-
-var tmuxSessionName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 // tmuxNameFor names a repository's tmux session after its folder; other
 // characters become '_' (tmux itself turns '.' and ':' into '_').
@@ -157,9 +148,6 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error
 			return Created{}, ErrInvalidBranch
 		}
 	}
-	if req.TmuxSession != "" && (!req.Tmux || !tmuxSessionName.MatchString(req.TmuxSession)) {
-		return Created{}, ErrInvalidTmuxSession
-	}
 	if s.launcher == nil {
 		return Created{}, ErrNoLauncher
 	}
@@ -199,10 +187,8 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error
 		Title:    filepath.Base(created.Path),
 	}
 	if req.Tmux {
-		name := req.TmuxSession
-		if name == "" {
-			name = tmuxNameFor(repo)
-		}
+		// The repository's tmux session: a running one gets a new window.
+		name := tmuxNameFor(repo)
 		created.TmuxSession = name
 		// "=" matches the session name exactly, not as a prefix.
 		if _, err := s.output(ctx, commandTimeout, s.tmuxBin, "has-session", "-t", "="+name); err == nil {
