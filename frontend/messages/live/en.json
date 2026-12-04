@@ -161,14 +161,20 @@
       "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "{countLabel} other uncommitted file this session did not edit",
-        "countPlural=other": "{countLabel} other uncommitted files this session did not edit"
+        "countPlural=one": "{countLabel} other uncommitted file not from this session's file edits",
+        "countPlural=other": "{countLabel} other uncommitted files not from this session's file edits"
       }
     }
   ],
   "live_work_changes_commit_click": "click to ask it to commit them",
+  "live_work_changes_commit_all_click": "click to review them and ask it to commit",
   "live_work_changes_commit_idle": "commit available when the session is idle",
   "live_work_commit_sent": "Commit request sent",
+  "live_commit_all_title": "Commit changes this session didn't edit?",
+  "live_commit_all_body": "Uncommitted files in {repo}: {countLabel}. The session didn't change them with its file edits: it may have used shell commands or git, or they may be another session's or your own work.",
+  "live_commit_all_question": "Ask the session to commit all of them?",
+  "live_commit_all_confirm": "Ask it to commit",
+  "live_commit_all_more": "and {countLabel} more",
   "live_pr_merged": "Merged",
   "live_pr_closed": "Closed",
   "live_pr_draft": "Draft",

@@ -258,7 +258,13 @@ describe("LiveSessionMenu", () => {
         root: "/work/shop-feat-cart",
         main_worktree: "/work/shop",
         changes: [
-          { path: "/work/shop-feat-cart", name: "shop", own_files: ["a.ts"], other_files: 1 },
+          {
+            path: "/work/shop-feat-cart",
+            name: "shop",
+            own_files: ["a.ts"],
+            other_files: 1,
+            other_paths: [],
+          },
         ],
         unpushed: [{ path: "/work/shop-feat-cart", name: "shop", branch: "feat/cart" }],
       }),
@@ -364,7 +370,15 @@ describe("LiveSessionMenu", () => {
         root: "/work/shop-feat-cart",
         main_worktree: "/work/shop",
         branch: "feat/cart",
-        changes: [{ path: "/work/shop-feat-cart", name: "shop", own_files: [], other_files: 1 }],
+        changes: [
+          {
+            path: "/work/shop-feat-cart",
+            name: "shop",
+            own_files: [],
+            other_files: 1,
+            other_paths: [],
+          },
+        ],
       }),
     });
     render(s);
@@ -433,7 +447,15 @@ describe("LiveSessionMenu", () => {
       work: work({
         root: "/work/shop-feat-cart",
         main_worktree: "/work/shop",
-        changes: [{ path: "/work/shop-feat-cart", name: "shop", own_files: [], other_files: 1 }],
+        changes: [
+          {
+            path: "/work/shop-feat-cart",
+            name: "shop",
+            own_files: [],
+            other_files: 1,
+            other_paths: [],
+          },
+        ],
       }),
     });
     render(s);

@@ -51,6 +51,13 @@ func TestCommitPromptNamesRepoBranchAndFiles(t *testing.T) {
 	assert.True(t, strings.HasSuffix(commitPrompt(repoChanges(files, 0)), "f38.ts, f39.ts."))
 }
 
+func TestCommitAllPromptNamesTheFilesOnlyWhenAllAreKnown(t *testing.T) {
+	c := RepoChanges{Path: "/repos/a", OwnFiles: []string{}, OtherFiles: 30, OtherPaths: []string{"a.ts"}}
+	assert.Equal(t,
+		"Commit all uncommitted changes in /repos/a: everything git status lists there. I checked them: commit them even where you did not make the change yourself.",
+		commitAllPrompt(c))
+}
+
 func TestPRFixItemsSkipsHealthyMergedClosedQueuedAndStalePRs(t *testing.T) {
 	staleAt := time.Unix(1, 0)
 	for name, s := range map[string]PRStatus{
@@ -178,7 +185,7 @@ func sampleWork() SessionWork {
 	return SessionWork{
 		Changes: []RepoChanges{
 			repoChanges([]string{"x.ts"}, 0),
-			{Path: "/repos/others-only", Name: "others-only", OwnFiles: []string{}, OtherFiles: 3},
+			{Path: "/repos/others-only", Name: "others-only", OwnFiles: []string{}, OtherFiles: 3, OtherPaths: []string{"a.ts", "b.ts", "c.ts"}},
 		},
 		Unpushed: []RepoRef{{Path: "/repos/a", Name: "a", Branch: "feature"}},
 		PRs: []SessionPR{
@@ -198,6 +205,7 @@ func TestPromptBuildsEachActionFromTheSessionsOwnWork(t *testing.T) {
 		want   string
 	}{
 		{ActionCommit, "/repos/a", "", "Commit your uncommitted changes in /repos/a (branch feature): x.ts."},
+		{ActionCommitAll, "/repos/others-only", "", "Commit all uncommitted changes in /repos/others-only: a.ts, b.ts, c.ts. I checked them: commit them even where you did not make the change yourself."},
 		{ActionOpenPR, "/repos/a", "", "Branch feature in /repos/a has commits that no open pull request contains: push them, and open a pull request for the branch if it has no open one."},
 		{ActionOpenPR, "/repos/a", "  /create-pr\n  please ", "/create-pr please for branch feature in /repos/a"},
 		{ActionFixPR, "https://github.com/acme/b/pull/2", "", "Please work on this pull request. https://github.com/acme/b/pull/2: fix the failing checks. Push when done."},
@@ -221,6 +229,9 @@ func TestPromptRefusesTargetsTheWorkDoesNotOffer(t *testing.T) {
 	}{
 		{"a repo with only other sessions' changes", ActionCommit, "/repos/others-only"},
 		{"a repo the session did not work in", ActionCommit, "/etc"},
+		// There the chip commits the session's own files and leaves the rest.
+		{"commit all in a repo with the session's own files", ActionCommitAll, "/repos/a"},
+		{"commit all in a repo the session did not work in", ActionCommitAll, "/etc"},
 		{"a branch with nothing to submit", ActionOpenPR, "/repos/others-only"},
 		{"a PR with nothing to fix", ActionFixPR, "https://github.com/acme/a/pull/1"},
 		{"a PR not ready to merge", ActionMergePR, "https://github.com/acme/b/pull/2"},

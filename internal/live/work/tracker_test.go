@@ -166,7 +166,7 @@ func TestTrackerWorkPutsTheSessionsWorkTogether(t *testing.T) {
 		Root:    f.repo,
 		Branch:  "feature",
 		Repos:   []RepoRef{},
-		Changes: []RepoChanges{{Path: f.repo, Name: "repo", Branch: "feature", OwnFiles: []string{"x.ts"}, OtherFiles: 0}},
+		Changes: []RepoChanges{{Path: f.repo, Name: "repo", Branch: "feature", OwnFiles: []string{"x.ts"}, OtherFiles: 0, OtherPaths: []string{}}},
 		PRs: []SessionPR{
 			{URL: "https://github.com/acme/repo/pull/4", Label: "repo#4", Status: &pr4, ReadyToMerge: true, Fixes: []FixItem{}},
 			{URL: "https://github.com/acme/repo/pull/5", Label: "repo#5", Status: &pr5, Fixes: []FixItem{{Kind: FixBehind}}},

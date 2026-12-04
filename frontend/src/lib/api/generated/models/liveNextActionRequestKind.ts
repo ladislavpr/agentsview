@@ -3,13 +3,14 @@
  */
 
 /**
- * commit the session's own changes in a repo, open_pr for a branch with unpushed commits, fix_pr or merge_pr for a pull request
+ * commit the session's own changes in a repo, commit_all every change in a repo where it has none of its own (after the user confirmed them), open_pr for a branch with unpushed commits, fix_pr or merge_pr for a pull request
  */
 export type LiveNextActionRequestKind =
   (typeof LiveNextActionRequestKind)[keyof typeof LiveNextActionRequestKind];
 
 export const LiveNextActionRequestKind = {
   commit: "commit",
+  commit_all: "commit_all",
   open_pr: "open_pr",
   fix_pr: "fix_pr",
   merge_pr: "merge_pr",

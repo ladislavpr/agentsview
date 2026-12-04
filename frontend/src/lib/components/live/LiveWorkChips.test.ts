@@ -74,7 +74,13 @@ describe("LiveWorkChips", () => {
           root: "/work/shop-feat-cart",
           main_worktree: "/work/shop",
           changes: [
-            { path: "/work/shop-feat-cart", name: "shop", own_files: ["a.ts"], other_files: 2 },
+            {
+              path: "/work/shop-feat-cart",
+              name: "shop",
+              own_files: ["a.ts"],
+              other_files: 2,
+              other_paths: [],
+            },
           ],
         }),
       }),
@@ -89,7 +95,15 @@ describe("LiveWorkChips", () => {
   it("asks an idle session to commit the files it edited in that repo", async () => {
     const s = freshSession({
       work: work({
-        changes: [{ path: "/work/shop", name: "shop", own_files: ["a.ts"], other_files: 0 }],
+        changes: [
+          {
+            path: "/work/shop",
+            name: "shop",
+            own_files: ["a.ts"],
+            other_files: 0,
+            other_paths: [],
+          },
+        ],
       }),
     });
     renderChips(s);
@@ -101,12 +115,79 @@ describe("LiveWorkChips", () => {
     expect(document.querySelector("button.live-changes")!.textContent).toContain("Sent");
   });
 
+  it("lists changes the session did not edit and asks before it commits them all", async () => {
+    const s = freshSession({
+      work: work({
+        changes: [
+          {
+            path: "/work/shop",
+            name: "shop",
+            own_files: [],
+            other_files: 3,
+            other_paths: ["test", "build/"],
+          },
+        ],
+      }),
+    });
+    renderChips(s);
+    const chip = document.querySelector<HTMLButtonElement>("button.live-changes")!;
+    expect(chip.getAttribute("aria-label")).toContain("click to review them and ask it to commit");
+    chip.click();
+    flushSync();
+    expect(nextAction).not.toHaveBeenCalled();
+    const dialog = document.querySelector<HTMLElement>(".live-commit-all")!;
+    expect([...dialog.querySelectorAll("li")].map((li) => li.textContent!.trim())).toEqual([
+      "test",
+      "build/",
+      "and 1 more",
+    ]);
+    expect(dialog.textContent).toContain("Uncommitted files in /work/shop: 3.");
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent!.trim() === "Ask it to commit",
+    )!;
+    confirm.click();
+    await settle();
+    expect(nextAction).toHaveBeenCalledWith(
+      { id: s.id },
+      { kind: "commit_all", target: "/work/shop" },
+    );
+    expect(document.querySelector(".live-commit-all")).toBeNull();
+  });
+
+  it("sends nothing when the review of changes it did not edit is cancelled", () => {
+    renderChips(
+      freshSession({
+        work: work({
+          changes: [
+            { path: "/work/shop", name: "shop", own_files: [], other_files: 1, other_paths: ["x"] },
+          ],
+        }),
+      }),
+    );
+    document.querySelector<HTMLButtonElement>("button.live-changes")!.click();
+    flushSync();
+    [...document.querySelectorAll<HTMLButtonElement>("button")]
+      .find((b) => b.textContent!.trim() === "Cancel")!
+      .click();
+    flushSync();
+    expect(document.querySelector(".live-commit-all")).toBeNull();
+    expect(nextAction).not.toHaveBeenCalled();
+  });
+
   it("only shows the changes in the session header, where a failed commit could not show", async () => {
     const { default: LiveSessionWork } = await import("./LiveSessionWork.svelte");
     const { liveSessions } = await import("../../stores/live.svelte.js");
     const s = freshSession({
       work: work({
-        changes: [{ path: "/work/shop", name: "shop", own_files: ["a.ts"], other_files: 0 }],
+        changes: [
+          {
+            path: "/work/shop",
+            name: "shop",
+            own_files: ["a.ts"],
+            other_files: 0,
+            other_paths: [],
+          },
+        ],
       }),
     });
     liveSessions.sessions = [s];
@@ -131,7 +212,15 @@ describe("LiveWorkChips", () => {
       freshSession({
         status: "working",
         work: work({
-          changes: [{ path: "/work/shop", name: "shop", own_files: ["a.ts"], other_files: 0 }],
+          changes: [
+            {
+              path: "/work/shop",
+              name: "shop",
+              own_files: ["a.ts"],
+              other_files: 0,
+              other_paths: [],
+            },
+          ],
         }),
       }),
     );

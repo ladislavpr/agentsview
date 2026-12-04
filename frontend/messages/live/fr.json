@@ -161,14 +161,20 @@
       "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "{countLabel} autre fichier non validé que cette session n'a pas modifié",
-        "countPlural=other": "{countLabel} autres fichiers non validés que cette session n'a pas modifiés"
+        "countPlural=one": "{countLabel} autre fichier non validé qui ne vient pas des éditions de fichiers de cette session",
+        "countPlural=other": "{countLabel} autres fichiers non validés qui ne viennent pas des éditions de fichiers de cette session"
       }
     }
   ],
   "live_work_changes_commit_click": "cliquez pour lui demander de les valider",
+  "live_work_changes_commit_all_click": "cliquez pour les vérifier et lui demander de les valider",
   "live_work_changes_commit_idle": "validation possible quand la session est inactive",
   "live_work_commit_sent": "Demande de validation envoyée",
+  "live_commit_all_title": "Valider des modifications que cette session n'a pas éditées ?",
+  "live_commit_all_body": "Fichiers non validés dans {repo} : {countLabel}. La session ne les a pas modifiés avec ses éditions de fichiers : elle a pu utiliser des commandes shell ou git, ou ce sont les travaux d'une autre session ou les vôtres.",
+  "live_commit_all_question": "Demander à la session de tous les valider ?",
+  "live_commit_all_confirm": "Lui demander de valider",
+  "live_commit_all_more": "et {countLabel} de plus",
   "live_pr_merged": "Fusionnée",
   "live_pr_closed": "Fermée",
   "live_pr_draft": "Brouillon",

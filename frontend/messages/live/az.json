@@ -161,14 +161,20 @@
       "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "Bu sessiyanın redaktə etmədiyi başqa {countLabel} commit edilməmiş fayl",
-        "countPlural=other": "Bu sessiyanın redaktə etmədiyi başqa {countLabel} commit edilməmiş fayl"
+        "countPlural=one": "Bu sessiyanın fayl redaktələrindən olmayan başqa {countLabel} commit edilməmiş fayl",
+        "countPlural=other": "Bu sessiyanın fayl redaktələrindən olmayan başqa {countLabel} commit edilməmiş fayl"
       }
     }
   ],
   "live_work_changes_commit_click": "commit etməsini istəmək üçün klikləyin",
+  "live_work_changes_commit_all_click": "yoxlamaq və commit etməsini istəmək üçün klikləyin",
   "live_work_changes_commit_idle": "sessiya boş olanda commit etmək olar",
   "live_work_commit_sent": "Commit sorğusu göndərildi",
+  "live_commit_all_title": "Bu sessiyanın redaktə etmədiyi dəyişikliklər commit edilsin?",
+  "live_commit_all_body": "{repo} daxilində commit edilməmiş fayllar: {countLabel}. Sessiya onları fayl redaktələri ilə dəyişməyib: shell əmrləri və ya git işlədə bilərdi, ya da bunlar başqa sessiyanın və ya sizin işinizdir.",
+  "live_commit_all_question": "Sessiyadan hamısını commit etməsini istəyək?",
+  "live_commit_all_confirm": "Commit etməsini istə",
+  "live_commit_all_more": "və daha {countLabel}",
   "live_pr_merged": "Birləşdirilib",
   "live_pr_closed": "Bağlanıb",
   "live_pr_draft": "Qaralama",

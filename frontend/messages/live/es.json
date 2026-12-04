@@ -161,14 +161,20 @@
       "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "{countLabel} archivo más sin confirmar que esta sesión no editó",
-        "countPlural=other": "{countLabel} archivos más sin confirmar que esta sesión no editó"
+        "countPlural=one": "{countLabel} archivo más sin confirmar que no viene de las ediciones de archivos de esta sesión",
+        "countPlural=other": "{countLabel} archivos más sin confirmar que no vienen de las ediciones de archivos de esta sesión"
       }
     }
   ],
   "live_work_changes_commit_click": "haz clic para pedirle que los confirme",
+  "live_work_changes_commit_all_click": "haz clic para revisarlos y pedirle que los confirme",
   "live_work_changes_commit_idle": "se puede confirmar cuando la sesión esté inactiva",
   "live_work_commit_sent": "Solicitud de confirmación enviada",
+  "live_commit_all_title": "¿Confirmar cambios que esta sesión no editó?",
+  "live_commit_all_body": "Archivos sin confirmar en {repo}: {countLabel}. La sesión no los cambió con sus ediciones de archivos: pudo usar comandos de shell o git, o son trabajo de otra sesión o tuyo.",
+  "live_commit_all_question": "¿Pedir a la sesión que los confirme todos?",
+  "live_commit_all_confirm": "Pedirle que confirme",
+  "live_commit_all_more": "y {countLabel} más",
   "live_pr_merged": "Fusionada",
   "live_pr_closed": "Cerrada",
   "live_pr_draft": "Borrador",

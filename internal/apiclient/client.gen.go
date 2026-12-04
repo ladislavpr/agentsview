@@ -32833,6 +32833,9 @@ type LiveworkRepoChanges struct {
 	// OtherFiles How many other files have uncommitted changes
 	OtherFiles int64 `json:"other_files"`
 
+	// OtherPaths Up to 20 of the other changed files, relative to the repo root (an untracked directory ends in a slash)
+	OtherPaths []string `json:"other_paths" validate:"required"`
+
 	// OwnFiles Changed files the session edited itself, relative to the repo root
 	OwnFiles []string `json:"own_files" validate:"required"`
 

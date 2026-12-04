@@ -6120,15 +6120,16 @@ components:
       additionalProperties: false
       properties:
         kind:
-          description: commit the session's own changes in a repo, open_pr for a branch with unpushed commits, fix_pr or merge_pr for a pull request
+          description: commit the session's own changes in a repo, commit_all every change in a repo where it has none of its own (after the user confirmed them), open_pr for a branch with unpushed commits, fix_pr or merge_pr for a pull request
           enum:
             - commit
+            - commit_all
             - open_pr
             - fix_pr
             - merge_pr
           type: string
         target:
-          description: "From the session's own work: a repo path from work.changes (commit) or work.unpushed (open_pr), or a pull request URL from work.prs (fix_pr, merge_pr)"
+          description: "From the session's own work: a repo path from work.changes (commit, commit_all) or work.unpushed (open_pr), or a pull request URL from work.prs (fix_pr, merge_pr)"
           minLength: 1
           type: string
       required:
@@ -6780,6 +6781,11 @@ components:
           description: How many other files have uncommitted changes
           format: int64
           type: integer
+        other_paths:
+          description: Up to 20 of the other changed files, relative to the repo root (an untracked directory ends in a slash)
+          items:
+            type: string
+          type: array
         own_files:
           description: Changed files the session edited itself, relative to the repo root
           items:
@@ -6793,6 +6799,7 @@ components:
         - name
         - own_files
         - other_files
+        - other_paths
       type: object
     LiveworkRepoRef:
       additionalProperties: false

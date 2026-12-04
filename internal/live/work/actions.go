@@ -14,6 +14,10 @@ type ActionKind string
 const (
 	// ActionCommit asks the session to commit the files it edited in a repo.
 	ActionCommit ActionKind = "commit"
+	// ActionCommitAll asks it to commit every uncommitted change in a repo
+	// where it edited none itself, once the user confirmed them: work it
+	// did with shell commands or git is not counted as its own.
+	ActionCommitAll ActionKind = "commit_all"
 	// ActionOpenPR asks it to put a branch's commits into a pull request.
 	ActionOpenPR ActionKind = "open_pr"
 	// ActionFixPR asks it to fix what an open pull request needs.
@@ -191,6 +195,23 @@ func commitPrompt(c RepoChanges) string {
 	return prompt
 }
 
+// commitAllPrompt asks the session to commit every uncommitted change in a
+// repo, which the user confirmed though the session edited none of them
+// with its edit tools. It names the files when all of them are known, and
+// otherwise tells the session to take what git status lists.
+func commitAllPrompt(c RepoChanges) string {
+	where := c.Path
+	if c.Branch != "" {
+		where = fmt.Sprintf("%s (branch %s)", c.Path, c.Branch)
+	}
+	files := "everything git status lists there"
+	if len(c.OtherPaths) == c.OtherFiles {
+		files = strings.Join(c.OtherPaths, ", ")
+	}
+	return fmt.Sprintf("Commit all uncommitted changes in %s: %s."+
+		" I checked them: commit them even where you did not make the change yourself.", where, files)
+}
+
 // openPRPrompt asks the session to get a branch's commits into a pull
 // request: pushed to its open one, or in a new one.
 func openPRPrompt(r RepoRef) string {
@@ -240,7 +261,7 @@ func mergePRPrompt(s PRStatus) string {
 }
 
 // Prompt builds the one-line prompt of a next action from the session's
-// own work: target is a repo path from w.Changes (commit) or w.Unpushed
+// own work: target is a repo path from w.Changes (commit, commit_all) or w.Unpushed
 // (open_pr), or a pull request URL from w.PRs (fix_pr, merge_pr).
 // createPR, when set, replaces the built-in open_pr prompt (such as a
 // slash command), collapsed to one line and followed by the branch and
@@ -253,6 +274,15 @@ func Prompt(w SessionWork, kind ActionKind, target, createPR string) (string, er
 		for _, c := range w.Changes {
 			if c.Path == target && len(c.OwnFiles) > 0 {
 				prompt = commitPrompt(c)
+				break
+			}
+		}
+	case ActionCommitAll:
+		// Only where the session has no files of its own: there the chip
+		// commits those, and leaves the rest alone.
+		for _, c := range w.Changes {
+			if c.Path == target && len(c.OwnFiles) == 0 && c.OtherFiles > 0 {
+				prompt = commitAllPrompt(c)
 				break
 			}
 		}

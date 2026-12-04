@@ -7,6 +7,8 @@ export interface LiveworkRepoChanges {
   name: string;
   /** How many other files have uncommitted changes */
   other_files: number;
+  /** Up to 20 of the other changed files, relative to the repo root (an untracked directory ends in a slash) */
+  other_paths: string[];
   /** Changed files the session edited itself, relative to the repo root */
   own_files: string[];
   /** Root directory of the repo or worktree */

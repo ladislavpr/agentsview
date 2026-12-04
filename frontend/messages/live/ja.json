@@ -161,14 +161,20 @@
       "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "このセッションが編集していない未コミットのファイル {countLabel} 件",
-        "countPlural=other": "このセッションが編集していない未コミットのファイル {countLabel} 件"
+        "countPlural=one": "このセッションのファイル編集によらない未コミットのファイル {countLabel} 件",
+        "countPlural=other": "このセッションのファイル編集によらない未コミットのファイル {countLabel} 件"
       }
     }
   ],
   "live_work_changes_commit_click": "クリックするとコミットを依頼します",
+  "live_work_changes_commit_all_click": "クリックして確認し、コミットを依頼",
   "live_work_changes_commit_idle": "セッションが待機中のときにコミットできます",
   "live_work_commit_sent": "コミットの依頼を送信しました",
+  "live_commit_all_title": "このセッションが編集していない変更をコミットしますか？",
+  "live_commit_all_body": "{repo} の未コミットのファイル: {countLabel} 件。セッションはファイル編集でこれらを変更していません。シェルコマンドや git を使ったか、別のセッションかあなた自身の作業かもしれません。",
+  "live_commit_all_question": "セッションにすべてのコミットを依頼しますか？",
+  "live_commit_all_confirm": "コミットを依頼",
+  "live_commit_all_more": "ほか {countLabel} 件",
   "live_pr_merged": "マージ済み",
   "live_pr_closed": "クローズ",
   "live_pr_draft": "ドラフト",

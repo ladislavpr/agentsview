@@ -62,6 +62,9 @@ type RepoChanges struct {
 	Branch     string   `json:"branch,omitempty"`
 	OwnFiles   []string `json:"own_files" doc:"Changed files the session edited itself, relative to the repo root"`
 	OtherFiles int      `json:"other_files" doc:"How many other files have uncommitted changes"`
+	// OtherPaths names the other files for the user to confirm a
+	// commit_all; names unsafe to show or type are left out.
+	OtherPaths []string `json:"other_paths" doc:"Up to 20 of the other changed files, relative to the repo root (an untracked directory ends in a slash)"`
 }
 
 // SessionPR is a pull request of a session's work.

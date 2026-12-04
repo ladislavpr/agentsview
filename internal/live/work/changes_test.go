@@ -4,6 +4,7 @@ package work
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -63,8 +64,14 @@ func (f *changesFixture) uncommitted(t *testing.T, repos []RepoRef, files []edit
 	return got
 }
 
-func (f *changesFixture) changes(own []string, others int) RepoChanges {
-	return RepoChanges{Path: f.root, Name: "repo", Branch: "feature", OwnFiles: own, OtherFiles: others}
+func (f *changesFixture) changes(own []string, others int, otherPaths ...string) RepoChanges {
+	if otherPaths == nil {
+		otherPaths = []string{}
+	}
+	return RepoChanges{
+		Path: f.root, Name: "repo", Branch: "feature",
+		OwnFiles: own, OtherFiles: others, OtherPaths: otherPaths,
+	}
 }
 
 func TestUncommittedSplitsOwnFilesFromTheRest(t *testing.T) {
@@ -76,7 +83,7 @@ func TestUncommittedSplitsOwnFilesFromTheRest(t *testing.T) {
 
 	got := f.uncommitted(t, []RepoRef{f.repo}, edited(own, created, "/elsewhere/z.ts"))
 
-	assert.Equal(t, []RepoChanges{f.changes([]string{"src/x.ts", "new/y.ts"}, 1)}, got)
+	assert.Equal(t, []RepoChanges{f.changes([]string{"src/x.ts", "new/y.ts"}, 1, "other.ts")}, got)
 }
 
 func TestUncommittedDoesNotClaimAFileChangedAfterTheSessionsEdit(t *testing.T) {
@@ -87,7 +94,7 @@ func TestUncommittedDoesNotClaimAFileChangedAfterTheSessionsEdit(t *testing.T) {
 
 	got := f.uncommitted(t, []RepoRef{f.repo}, edited(own, changedSince))
 
-	assert.Equal(t, []RepoChanges{f.changes([]string{"x.ts"}, 1)}, got)
+	assert.Equal(t, []RepoChanges{f.changes([]string{"x.ts"}, 1, "y.ts")}, got)
 }
 
 func TestUncommittedMatchesAFileEditedThroughASymlinkedDirectory(t *testing.T) {
@@ -109,6 +116,23 @@ func TestUncommittedNeverOffersAFileNameWithAControlCharacter(t *testing.T) {
 	got := f.uncommitted(t, []RepoRef{f.repo}, edited(hostile))
 
 	assert.Equal(t, []RepoChanges{f.changes([]string{}, 1)}, got)
+}
+
+func TestUncommittedNamesUpToTwentyOtherFiles(t *testing.T) {
+	f := newChangesFixture(t)
+	status := []string{"?? build/"}
+	want := []string{"build" + string(filepath.Separator)}
+	for i := range 25 {
+		status = append(status, fmt.Sprintf(" M f%02d.ts", i))
+		if len(want) < maxOtherPaths {
+			want = append(want, fmt.Sprintf("f%02d.ts", i))
+		}
+	}
+	f.git.status[f.root] = status
+
+	got := f.uncommitted(t, []RepoRef{f.repo}, nil)
+
+	assert.Equal(t, []RepoChanges{f.changes([]string{}, 26, want...)}, got)
 }
 
 func TestUncommittedLeavesOutCleanReposAndReposGitCannotRead(t *testing.T) {

@@ -161,14 +161,20 @@
       "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "另有 {countLabel} 個未提交檔案不是此工作階段編輯的",
-        "countPlural=other": "另有 {countLabel} 個未提交檔案不是此工作階段編輯的"
+        "countPlural=one": "另有 {countLabel} 個未提交檔案不是來自此工作階段的檔案編輯",
+        "countPlural=other": "另有 {countLabel} 個未提交檔案不是來自此工作階段的檔案編輯"
       }
     }
   ],
   "live_work_changes_commit_click": "點擊讓它提交這些檔案",
+  "live_work_changes_commit_all_click": "點擊檢視並請它提交",
   "live_work_changes_commit_idle": "工作階段閒置時可提交",
   "live_work_commit_sent": "已傳送提交請求",
+  "live_commit_all_title": "提交此工作階段未編輯的變更？",
+  "live_commit_all_body": "{repo} 中未提交的檔案：{countLabel} 個。工作階段沒有透過檔案編輯改動它們：它可能用了 shell 指令或 git，也可能是另一個工作階段或你自己的工作。",
+  "live_commit_all_question": "請工作階段全部提交嗎？",
+  "live_commit_all_confirm": "請它提交",
+  "live_commit_all_more": "另外 {countLabel} 個",
   "live_pr_merged": "已合併",
   "live_pr_closed": "已關閉",
   "live_pr_draft": "草稿",

@@ -15,6 +15,10 @@ import (
 // later was changed by someone else since (another session, the user).
 const editSlack = 2 * time.Second
 
+// maxOtherPaths caps the other changed files named per repo: enough to
+// confirm a commit of them, short enough for a dialog and a typed prompt.
+const maxOtherPaths = 20
+
 // unsafeText reports text that is not valid UTF-8 or has a control,
 // format (such as a bidirectional override), or line or paragraph
 // separator character: in a terminal or the UI those could act or hide
@@ -103,12 +107,26 @@ func (t *Tracker) uncommitted(ctx context.Context, repos []RepoRef, edited []edi
 			}
 		}
 		others := 0
+		otherPaths := []string{}
 		for _, f := range changed.files {
-			if !claimed[f] {
-				others++
+			if claimed[f] {
+				continue
+			}
+			others++
+			if len(otherPaths) == maxOtherPaths || unsafeText(f) {
+				continue
+			}
+			if rel, err := filepath.Rel(repo.Path, f); err == nil {
+				if strings.HasSuffix(f, string(filepath.Separator)) {
+					rel += string(filepath.Separator)
+				}
+				otherPaths = append(otherPaths, rel)
 			}
 		}
-		out = append(out, RepoChanges{Path: repo.Path, Name: repo.Name, Branch: repo.Branch, OwnFiles: own, OtherFiles: others})
+		out = append(out, RepoChanges{
+			Path: repo.Path, Name: repo.Name, Branch: repo.Branch,
+			OwnFiles: own, OtherFiles: others, OtherPaths: otherPaths,
+		})
 	}
 	return out, nil
 }

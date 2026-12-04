@@ -12,8 +12,8 @@ import (
 )
 
 type liveNextActionRequest struct {
-	Kind   string `json:"kind" enum:"commit,open_pr,fix_pr,merge_pr" doc:"commit the session's own changes in a repo, open_pr for a branch with unpushed commits, fix_pr or merge_pr for a pull request"`
-	Target string `json:"target" minLength:"1" doc:"From the session's own work: a repo path from work.changes (commit) or work.unpushed (open_pr), or a pull request URL from work.prs (fix_pr, merge_pr)"`
+	Kind   string `json:"kind" enum:"commit,commit_all,open_pr,fix_pr,merge_pr" doc:"commit the session's own changes in a repo, commit_all every change in a repo where it has none of its own (after the user confirmed them), open_pr for a branch with unpushed commits, fix_pr or merge_pr for a pull request"`
+	Target string `json:"target" minLength:"1" doc:"From the session's own work: a repo path from work.changes (commit, commit_all) or work.unpushed (open_pr), or a pull request URL from work.prs (fix_pr, merge_pr)"`
 }
 
 type liveNextActionInput struct {

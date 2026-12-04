@@ -52,9 +52,27 @@ describe("workPlace", () => {
 
 describe("looseChanges", () => {
   it("keeps only changes in repos the card shows no chip for", () => {
-    const own = { path: "/work/shop", name: "shop", own_files: ["a.ts"], other_files: 0 };
-    const other = { path: "/work/lib", name: "lib", own_files: ["b.ts"], other_files: 0 };
-    const loose = { path: "/work/docs", name: "docs", own_files: ["c.md"], other_files: 0 };
+    const own = {
+      path: "/work/shop",
+      name: "shop",
+      own_files: ["a.ts"],
+      other_files: 0,
+      other_paths: [],
+    };
+    const other = {
+      path: "/work/lib",
+      name: "lib",
+      own_files: ["b.ts"],
+      other_files: 0,
+      other_paths: [],
+    };
+    const loose = {
+      path: "/work/docs",
+      name: "docs",
+      own_files: ["c.md"],
+      other_files: 0,
+      other_paths: [],
+    };
     const s = liveSession({
       work: work({ changes: [own, other, loose], repos: [{ path: "/work/lib", name: "lib" }] }),
     });
@@ -75,9 +93,10 @@ describe("cleanupRisk", () => {
             name: "shop",
             own_files: ["a.ts", "b.ts"],
             other_files: 1,
+            other_paths: [],
           },
           // Another repo's changes survive the clean-up.
-          { path: "/work/api", name: "api", own_files: ["c.go"], other_files: 0 },
+          { path: "/work/api", name: "api", own_files: ["c.go"], other_files: 0, other_paths: [] },
         ],
         unpushed: [
           { path: "/work/shop-feat-cart", name: "shop", branch: "feat/cart" },
@@ -105,31 +124,50 @@ describe("changesTip", () => {
   const files = ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts", "g.ts"];
 
   it("names the session's first five files, counts the rest, and says a click commits", () => {
-    const tip = changesTip({ path: "/w", name: "w", own_files: files, other_files: 3 }, "click");
+    const tip = changesTip(
+      { path: "/w", name: "w", own_files: files, other_files: 3, other_paths: [] },
+      "click",
+    );
     expect(tip).toBe(
       "7 uncommitted files this session edited: a.ts, b.ts, c.ts, d.ts, e.ts and 2 more" +
         " · click to ask it to commit them" +
-        " · 3 other uncommitted files this session did not edit",
+        " · 3 other uncommitted files not from this session's file edits",
     );
   });
 
   it("says the commit waits for idle, and uses the singular for one file", () => {
-    const tip = changesTip({ path: "/w", name: "w", own_files: ["a.ts"], other_files: 1 }, "idle");
+    const tip = changesTip(
+      { path: "/w", name: "w", own_files: ["a.ts"], other_files: 1, other_paths: [] },
+      "idle",
+    );
     expect(tip).toBe(
       "1 uncommitted file this session edited: a.ts" +
         " · commit available when the session is idle" +
-        " · 1 other uncommitted file this session did not edit",
+        " · 1 other uncommitted file not from this session's file edits",
     );
   });
 
   it("says nothing about committing on a chip that only shows the changes", () => {
-    const tip = changesTip({ path: "/w", name: "w", own_files: ["a.ts"], other_files: 0 }, "none");
+    const tip = changesTip(
+      { path: "/w", name: "w", own_files: ["a.ts"], other_files: 0, other_paths: [] },
+      "none",
+    );
     expect(tip).toBe("1 uncommitted file this session edited: a.ts");
   });
 
-  it("offers no commit for changes the session did not make", () => {
-    const tip = changesTip({ path: "/w", name: "w", own_files: [], other_files: 2 }, "click");
-    expect(tip).toBe("2 other uncommitted files this session did not edit");
+  it("offers to review and commit changes the session did not edit itself", () => {
+    const changes = { path: "/w", name: "w", own_files: [], other_files: 2, other_paths: [] };
+    expect(changesTip(changes, "click")).toBe(
+      "2 other uncommitted files not from this session's file edits" +
+        " · click to review them and ask it to commit",
+    );
+    expect(changesTip(changes, "idle")).toBe(
+      "2 other uncommitted files not from this session's file edits" +
+        " · commit available when the session is idle",
+    );
+    expect(changesTip(changes, "none")).toBe(
+      "2 other uncommitted files not from this session's file edits",
+    );
   });
 });
 

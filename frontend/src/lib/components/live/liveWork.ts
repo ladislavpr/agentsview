@@ -141,6 +141,9 @@ export function changesTip(changes: LiveworkRepoChanges, commit: CommitHint): st
         countLabel: formatCount(changes.other_files),
       }),
     );
+    // With no files of its own, the click commits these after a review.
+    if (own === 0 && commit === "click") parts.push(m.live_work_changes_commit_all_click());
+    if (own === 0 && commit === "idle") parts.push(m.live_work_changes_commit_idle());
   }
   return parts.join(" · ");
 }

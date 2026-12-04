@@ -27,7 +27,7 @@ func liveWorkSession() live.Session {
 		Repos:  []work.RepoRef{},
 		Changes: []work.RepoChanges{
 			{Path: "/work/alpha", Name: "alpha", Branch: "dark-mode", OwnFiles: []string{"theme.go", "theme_test.go"}},
-			{Path: "/work/beta", Name: "beta", OwnFiles: []string{}, OtherFiles: 3},
+			{Path: "/work/beta", Name: "beta", OwnFiles: []string{}, OtherFiles: 3, OtherPaths: []string{"a.go", "b.go", "c.go"}},
 		},
 		Unpushed: []work.RepoRef{{Path: "/work/alpha", Name: "alpha", Branch: "dark-mode"}},
 		PRs: []work.SessionPR{{
@@ -56,6 +56,11 @@ func TestLiveNextActionTypesThePromptBuiltFromTheWork(t *testing.T) {
 			name:  "commit the session's own files",
 			body:  map[string]string{"kind": "commit", "target": "/work/alpha"},
 			typed: "Commit your uncommitted changes in /work/alpha (branch dark-mode): theme.go, theme_test.go.",
+		},
+		{
+			name:  "commit every change where the session has none of its own",
+			body:  map[string]string{"kind": "commit_all", "target": "/work/beta"},
+			typed: "Commit all uncommitted changes in /work/beta: a.go, b.go, c.go. I checked them: commit them even where you did not make the change yourself.",
 		},
 		{
 			name: "open a pull request",
@@ -118,6 +123,7 @@ func TestLiveNextActionRefuses(t *testing.T) {
 		{name: "no target", id: id, body: map[string]string{"kind": "commit", "target": ""}, want: http.StatusBadRequest},
 		{name: "repo outside the session's work", id: id, body: map[string]string{"kind": "commit", "target": "/etc"}, want: http.StatusBadRequest},
 		{name: "repo with only other sessions' changes", id: id, body: map[string]string{"kind": "commit", "target": "/work/beta"}, want: http.StatusBadRequest},
+		{name: "commit all where the session has its own files", id: id, body: map[string]string{"kind": "commit_all", "target": "/work/alpha"}, want: http.StatusBadRequest},
 		{name: "pull request outside the session's work", id: id, body: map[string]string{"kind": "fix_pr", "target": "https://github.com/acme/app/pull/8"}, want: http.StatusBadRequest},
 		{name: "merge a pull request that is not ready", id: id, body: map[string]string{"kind": "merge_pr", "target": testPRURL}, want: http.StatusBadRequest},
 		{name: "work not read yet", id: "no-work", body: map[string]string{"kind": "commit", "target": "/work/alpha"}, want: http.StatusBadRequest},
@@ -199,7 +205,7 @@ func TestLiveSessionsCarryTheirWork(t *testing.T) {
 	assert.Equal(t, "dark-mode", got["branch"])
 	assert.Equal(t, []any{map[string]any{
 		"path": "/work/alpha", "name": "alpha", "branch": "dark-mode",
-		"own_files": []any{"theme.go", "theme_test.go"}, "other_files": float64(0),
+		"own_files": []any{"theme.go", "theme_test.go"}, "other_files": float64(0), "other_paths": []any{},
 	}}, got["changes"].([]any)[:1])
 	pr := got["prs"].([]any)[0].(map[string]any)
 	assert.Equal(t, false, pr["ready_to_merge"])

@@ -161,14 +161,20 @@
       "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "另有 {countLabel} 个未提交文件不是此会话编辑的",
-        "countPlural=other": "另有 {countLabel} 个未提交文件不是此会话编辑的"
+        "countPlural=one": "另有 {countLabel} 个未提交文件不是来自此会话的文件编辑",
+        "countPlural=other": "另有 {countLabel} 个未提交文件不是来自此会话的文件编辑"
       }
     }
   ],
   "live_work_changes_commit_click": "点击让它提交这些文件",
+  "live_work_changes_commit_all_click": "点击查看并让它提交",
   "live_work_changes_commit_idle": "会话空闲时可提交",
   "live_work_commit_sent": "已发送提交请求",
+  "live_commit_all_title": "提交此会话未编辑的更改？",
+  "live_commit_all_body": "{repo} 中未提交的文件：{countLabel} 个。会话没有通过文件编辑改动它们：它可能用了 shell 命令或 git，也可能是另一个会话或你自己的工作。",
+  "live_commit_all_question": "让会话全部提交吗？",
+  "live_commit_all_confirm": "让它提交",
+  "live_commit_all_more": "另外 {countLabel} 个",
   "live_pr_merged": "已合并",
   "live_pr_closed": "已关闭",
   "live_pr_draft": "草稿",
