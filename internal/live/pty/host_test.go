@@ -455,3 +455,167 @@ func TestASlowClientIsDropped(t *testing.T) {
 		a.Detach()
 	})
 }
+
+func TestOpenDoesNotHoldTheHostWhileTheShellStarts(t *testing.T) {
+	f := newFakeHost(t, Config{})
+	running := f.open(t)
+	starting := make(chan struct{})
+	release := make(chan struct{})
+	f.start = func(context.Context, []string, string, []string, int, int) (process, error) {
+		close(starting)
+		<-release
+		return newFakeProcess(9), nil
+	}
+	opened := make(chan error, 1)
+	go func() {
+		_, err := f.Open(context.WithoutCancel(t.Context()), OpenRequest{Command: "claude", Cwd: t.TempDir()})
+		opened <- err
+	}()
+	<-starting
+
+	listed := make(chan []Info, 1)
+	go func() { listed <- f.List() }()
+	select {
+	case infos := <-listed:
+		require.Len(t, infos, 1)
+		assert.Equal(t, running.ID, infos[0].ID)
+	case <-time.After(10 * time.Second): //nolint:kennlint // deadlinetest: the select shows List does not wait for the start
+		require.FailNow(t, "List waited for a shell to start")
+	}
+	close(release)
+	require.NoError(t, <-opened)
+	assert.Len(t, f.List(), 2)
+}
+
+func TestShutdownWhileAShellStartsEndsIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakeHost(t, Config{})
+		p := newFakeProcess(0)
+		starting := make(chan struct{})
+		release := make(chan struct{})
+		f.start = func(context.Context, []string, string, []string, int, int) (process, error) {
+			close(starting)
+			<-release
+			return p, nil
+		}
+		opened := make(chan error, 1)
+		go func() {
+			_, err := f.Open(t.Context(), OpenRequest{Command: "claude", Cwd: t.TempDir()})
+			opened <- err
+		}()
+		<-starting
+		shut := make(chan error, 1)
+		go func() { shut <- f.Shutdown(t.Context()) }()
+		synctest.Wait()
+		select {
+		case <-shut:
+			require.FailNow(t, "Shutdown returned while a shell was starting")
+		default:
+		}
+
+		close(release)
+		require.ErrorIs(t, <-opened, ErrShuttingDown)
+		require.NoError(t, <-shut)
+		hungUp, _ := p.signals()
+		assert.True(t, hungUp, "the shell that started too late is ended")
+		assert.Empty(t, f.List())
+	})
+}
+
+func TestACloseReachesAClientThatIsBehind(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakeHost(t, Config{})
+		info := f.open(t)
+		p := f.proc(0)
+		a, err := f.Attach(info.ID, 0)
+		require.NoError(t, err)
+		defer a.Detach()
+		for range subscriberBuffer {
+			p.emit("x")
+			time.Sleep(DefaultFlushInterval)
+			synctest.Wait()
+		}
+
+		require.True(t, f.Close(info.ID))
+		events := received(a.Events)
+		assert.Len(t, events, subscriberBuffer, "no room for EventClosed")
+		select {
+		case <-a.Closed:
+		default:
+			assert.Fail(t, "Closed tells the close from falling behind")
+		}
+	})
+}
+
+func TestAClientThatFellBehindIsNotTold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakeHost(t, Config{})
+		info := f.open(t)
+		p := f.proc(0)
+		a, err := f.Attach(info.ID, 0)
+		require.NoError(t, err)
+		defer a.Detach()
+		for range subscriberBuffer + 1 {
+			p.emit("x")
+			time.Sleep(DefaultFlushInterval)
+			synctest.Wait()
+		}
+		assert.Len(t, received(a.Events), subscriberBuffer)
+		select {
+		case <-a.Closed:
+			assert.Fail(t, "the terminal still runs")
+		default:
+		}
+	})
+}
+
+func TestShutdownKillsNoTerminalWhoseShellWasReaped(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakeHost(t, Config{})
+		reaped, stuck := newFakeProcess(0), newFakeProcess(1)
+		procs := []process{stubbornProcess{reaped}, stubbornProcess{stuck}}
+		f.start = func(context.Context, []string, string, []string, int, int) (process, error) {
+			p := procs[0]
+			procs = procs[1:]
+			return p, nil
+		}
+		f.open(t)
+		f.open(t)
+		reaped.exit <- 0
+		synctest.Wait()
+
+		ctx, cancel := context.WithTimeout(t.Context(), drainGrace/2)
+		defer cancel()
+		require.ErrorIs(t, f.Shutdown(ctx), context.DeadlineExceeded)
+		_, killed := reaped.signals()
+		assert.False(t, killed, "its process group ID may be another's by now")
+		_, killed = stuck.signals()
+		assert.True(t, killed)
+		// Let the reaped one's output drain, so its goroutines end.
+		time.Sleep(drainGrace)
+		synctest.Wait()
+	})
+}
+
+func TestEndedReportsTerminalsThatEndBeforeShutdown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
+		var ended []string
+		f := newFakeHost(t, Config{Ended: func(id string) {
+			mu.Lock()
+			defer mu.Unlock()
+			ended = append(ended, id)
+		}})
+		exits, closed, atShutdown := f.open(t), f.open(t), f.open(t)
+		f.proc(0).exitWith(0)
+		synctest.Wait()
+		require.True(t, f.Close(closed.ID))
+		synctest.Wait()
+		require.NoError(t, f.Shutdown(t.Context()))
+		synctest.Wait()
+
+		mu.Lock()
+		defer mu.Unlock()
+		assert.Equal(t, []string{exits.ID, closed.ID}, ended, "not %s: it is to be resumed", atShutdown.ID)
+	})
+}

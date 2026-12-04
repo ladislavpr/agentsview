@@ -167,7 +167,16 @@ func (h *liveTerminalSocket) stream(ctx context.Context, conn *websocket.Conn, a
 			return
 		case ev, ok := <-att.Events:
 			if !ok {
-				_ = conn.Close(liveSocketStatusBehind, "fell behind; attach again from the offset reached")
+				select {
+				case <-att.Closed:
+					// Closed while the client was behind: EventClosed did
+					// not fit, the close still counts.
+					if writeSocketJSON(ctx, conn, liveSocketEvent{Type: "closed"}) {
+						_ = conn.Close(websocket.StatusNormalClosure, "terminal closed")
+					}
+				default:
+					_ = conn.Close(liveSocketStatusBehind, "fell behind; attach again from the offset reached")
+				}
 				return
 			}
 			switch ev.Kind {
@@ -210,7 +219,11 @@ func (h *liveTerminalSocket) readInput(ctx context.Context, done context.CancelF
 		case "input":
 			_ = h.terminals.Write(ctx, id, []byte(msg.Data))
 		case "resize":
-			_ = h.terminals.Resize(id, msg.Cols, msg.Rows)
+			// A size without both dimensions is malformed, not a request
+			// for the smallest terminal.
+			if msg.Cols > 0 && msg.Rows > 0 {
+				_ = h.terminals.Resize(id, msg.Cols, msg.Rows)
+			}
 		}
 	}
 }

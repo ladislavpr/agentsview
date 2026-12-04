@@ -238,3 +238,77 @@ func TestLiveSocketOriginAllowed(t *testing.T) {
 		})
 	}
 }
+
+func TestLiveTerminalSocketIgnoresAMalformedResize(t *testing.T) {
+	host, base := newSocketFixture(t, nil)
+	info := openSocketTerminal(t, host, `printf 'ready\n'; read a; stty size; read b; stty size; printf 'done\n'; read c`)
+	ctx, cancel := context.WithTimeout(t.Context(), socketHangGuard)
+	defer cancel()
+	conn := dialSocket(t, ctx, base+info.ID+"/socket")
+	r := &socketReader{t: t, ctx: ctx, conn: conn}
+	var hello liveSocketHello
+	r.next(&hello)
+	r.waitOutput("ready")
+
+	sendSocketJSON(t, ctx, conn, liveSocketClientMessage{Type: "resize", Cols: 90, Rows: 30})
+	sendSocketJSON(t, ctx, conn, liveSocketClientMessage{Type: "input", Data: "\r"})
+	r.waitOutput("30 90")
+	sendSocketJSON(t, ctx, conn, liveSocketClientMessage{Type: "resize", Cols: 100})
+	require.NoError(t, conn.Write(ctx, websocket.MessageText, []byte(`{"type":"resize"}`)))
+	sendSocketJSON(t, ctx, conn, liveSocketClientMessage{Type: "input", Data: "\r"})
+	r.waitOutput("done")
+	assert.Equal(t, 2, strings.Count(r.output.String(), "30 90"), "the size stays: %q", r.output.String())
+}
+
+// TestLiveTerminalSocketTellsACloseFromFallingBehind: an attachment whose
+// events ended reports the close when the terminal was closed, even when
+// EventClosed did not fit, and asks for a new attach otherwise.
+func TestLiveTerminalSocketTellsACloseFromFallingBehind(t *testing.T) {
+	tests := []struct {
+		name       string
+		closed     bool
+		wantStatus websocket.StatusCode
+	}{
+		{name: "closed while behind", closed: true, wantStatus: websocket.StatusNormalClosure},
+		{name: "fell behind", closed: false, wantStatus: liveSocketStatusBehind},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			events := make(chan pty.Event)
+			close(events)
+			closed := make(chan struct{})
+			if tt.closed {
+				close(closed)
+			}
+			att := &pty.Attachment{Info: pty.Info{ID: "t1"}, Events: events, Closed: closed}
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				conn, err := websocket.Accept(w, r, nil)
+				if err != nil {
+					return
+				}
+				defer func() { _ = conn.CloseNow() }()
+				(&liveTerminalSocket{}).stream(r.Context(), conn, att)
+			}))
+			t.Cleanup(srv.Close)
+			ctx, cancel := context.WithTimeout(t.Context(), socketHangGuard)
+			defer cancel()
+			conn, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+			require.NoError(t, err)
+			if resp.Body != nil {
+				_ = resp.Body.Close()
+			}
+			t.Cleanup(func() { _ = conn.CloseNow() })
+			r := &socketReader{t: t, ctx: ctx, conn: conn}
+			var hello liveSocketHello
+			r.next(&hello)
+			assert.Equal(t, "t1", hello.Terminal.ID)
+			if tt.closed {
+				var ev liveSocketEvent
+				r.next(&ev)
+				assert.Equal(t, "closed", ev.Type)
+			}
+			_, _, err = conn.Read(ctx)
+			assert.Equal(t, tt.wantStatus, websocket.CloseStatus(err))
+		})
+	}
+}

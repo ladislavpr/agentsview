@@ -43,8 +43,10 @@ const (
 	// terminal ends anyway.
 	drainGrace = 500 * time.Millisecond
 	// killAfter is how long a closed terminal's processes have to exit
-	// after the hangup before they are killed.
-	killAfter = 5 * time.Second
+	// after the hangup before they are killed. It is shorter than the time
+	// the server gives its terminals at shutdown, so a process that ignores
+	// the hangup is killed then too.
+	killAfter = time.Second
 	// writeTimeout bounds a write to a terminal whose program reads no
 	// input.
 	writeTimeout = 5 * time.Second
@@ -91,6 +93,11 @@ type Config struct {
 	// (server.IdleTracker.BeginWork). A false ok refuses the terminal: the
 	// server is shutting down.
 	BeginWork func() (end func(), ok bool)
+	// Ended, when set, is called with a terminal's ID once its command has
+	// exited, on its own or because the terminal was closed, but not at
+	// Shutdown: what ran then is to be resumed. It runs without the host's
+	// lock, at most once per terminal.
+	Ended func(id string)
 }
 
 // Info describes a terminal.
@@ -152,10 +159,14 @@ type Attachment struct {
 	// oldest kept byte when older output is gone.
 	Start int64
 	// Events delivers the output after Info.End, the exit and the close,
-	// in order. It closes after EventClosed, on Detach, or without
-	// EventClosed when the client fell too far behind: it may attach again
-	// from the offset it reached.
+	// in order. It closes after EventClosed, on Detach, when the terminal
+	// is closed or forgotten (Closed is closed then, EventClosed may be
+	// missing when the client was behind), or when the client fell too far
+	// behind: it may attach again from the offset it reached.
 	Events <-chan Event
+	// Closed is closed once the terminal is closed or forgotten, so a
+	// client whose Events closed tells that from falling behind.
+	Closed <-chan struct{}
 
 	detach func()
 }
@@ -190,7 +201,11 @@ type Host struct {
 	mu       sync.Mutex
 	terms    map[string]*terminal
 	shutdown bool
-	wg       sync.WaitGroup
+	// opening counts the terminals whose shell is starting.
+	opening int
+	// wg counts the terminals' goroutines, the starts in progress and the
+	// hangups waiting to kill.
+	wg sync.WaitGroup
 }
 
 type terminal struct {
@@ -209,8 +224,13 @@ type terminal struct {
 
 	writeMu  sync.Mutex
 	readDone chan struct{}
+	// reaped closes once the shell has exited and was reaped: its process
+	// group ID may be reused, so it is signalled no more.
+	reaped chan struct{}
 	// done closes once the shell has exited and its output is in.
 	done chan struct{}
+	// closed closes once the terminal is removed from the host.
+	closed chan struct{}
 }
 
 type subscriber struct {
@@ -266,24 +286,35 @@ func (h *Host) Open(ctx context.Context, req OpenRequest) (Info, error) {
 		return Info{}, err
 	}
 
+	// Reserve the terminal under the lock, start the shell without it, so
+	// a slow start holds up no other terminal, and Shutdown waits for it.
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	if h.shutdown {
+		h.mu.Unlock()
 		return Info{}, ErrShuttingDown
 	}
 	endWork := func() {}
 	if h.cfg.BeginWork != nil {
 		end, ok := h.cfg.BeginWork()
 		if !ok {
+			h.mu.Unlock()
 			return Info{}, ErrShuttingDown
 		}
 		endWork = end
 	}
+	h.opening++
+	h.wg.Add(1)
+	h.mu.Unlock()
+	defer h.wg.Done()
+
 	argv := []string{h.cfg.Shell, "-l", "-i", "-c", req.Command}
 	// The terminal outlives the request that opens it: Close and Shutdown
 	// end it, not the request's cancellation.
 	proc, err := h.start(context.WithoutCancel(ctx), argv, req.Cwd, terminalEnv(h.cfg.Env), defaultCols, defaultRows)
 	if err != nil {
+		h.mu.Lock()
+		h.opening--
+		h.mu.Unlock()
 		endWork()
 		return Info{}, err
 	}
@@ -301,12 +332,28 @@ func (h *Host) Open(ctx context.Context, req OpenRequest) (Info, error) {
 		subs:     map[*subscriber]struct{}{},
 		readDone: make(chan struct{}),
 		done:     make(chan struct{}),
+		reaped:   make(chan struct{}),
+		closed:   make(chan struct{}),
 	}
+
+	h.mu.Lock()
+	h.opening--
 	h.terms[t.info.ID] = t
 	h.wg.Add(2)
 	go h.read(t)
 	go h.wait(t, endWork)
-	return h.infoLocked(t), nil
+	if h.shutdown {
+		// Shutdown came while the shell started: end it as Shutdown ended
+		// the others.
+		h.removeLocked(t)
+		h.wg.Add(1)
+		h.mu.Unlock()
+		h.hangup(t)
+		return Info{}, ErrShuttingDown
+	}
+	info := h.infoLocked(t)
+	h.mu.Unlock()
+	return info, nil
 }
 
 // read passes the terminal's output on until the pty closes.
@@ -331,6 +378,7 @@ func (h *Host) read(t *terminal) {
 func (h *Host) wait(t *terminal, endWork func()) {
 	defer h.wg.Done()
 	code := t.proc.Wait()
+	close(t.reaped)
 	select {
 	case <-t.readDone:
 	case <-time.After(drainGrace):
@@ -346,9 +394,13 @@ func (h *Host) wait(t *terminal, endWork func()) {
 		h.publishLocked(t, Event{Kind: EventExit, ExitCode: code})
 		t.forget = time.AfterFunc(h.cfg.EndedTTL, func() { h.forgetTerminal(t) })
 	}
+	notify := h.cfg.Ended != nil && !h.shutdown
 	h.mu.Unlock()
 	close(t.done)
 	endWork()
+	if notify {
+		h.cfg.Ended(t.info.ID)
+	}
 }
 
 func (h *Host) outputLocked(t *terminal, p []byte) {
@@ -399,10 +451,12 @@ func (h *Host) publishLocked(t *terminal, ev Event) {
 	}
 }
 
-// removeLocked takes a terminal off the host and tells its clients.
+// removeLocked takes a terminal off the host and tells its clients: Closed
+// closes, so a client that misses EventClosed still learns of the close.
 func (h *Host) removeLocked(t *terminal) {
 	delete(h.terms, t.info.ID)
 	t.gone = true
+	close(t.closed)
 	if t.flushTimer != nil {
 		t.flushTimer.Stop()
 		t.flushTimer = nil
@@ -500,6 +554,7 @@ func (h *Host) Attach(id string, from int64) (*Attachment, error) {
 		Replay: replay,
 		Start:  start,
 		Events: sub.ch,
+		Closed: t.closed,
 		detach: func() {
 			h.mu.Lock()
 			defer h.mu.Unlock()
@@ -539,7 +594,7 @@ func (h *Host) hangup(t *terminal) {
 	go func() {
 		defer h.wg.Done()
 		select {
-		case <-t.done:
+		case <-t.reaped:
 		case <-time.After(killAfter):
 			t.proc.Kill()
 		}
@@ -560,8 +615,9 @@ func (h *Host) Shutdown(ctx context.Context) error {
 			h.wg.Add(1)
 		}
 	}
+	opening := h.opening
 	h.mu.Unlock()
-	if len(running) == 0 {
+	if len(running) == 0 && opening == 0 {
 		return nil
 	}
 	for _, t := range running {
@@ -577,7 +633,12 @@ func (h *Host) Shutdown(ctx context.Context) error {
 		return nil
 	case <-ctx.Done():
 		for _, t := range running {
-			t.proc.Kill()
+			// A reaped shell's process group ID may be another's by now.
+			select {
+			case <-t.reaped:
+			default:
+				t.proc.Kill()
+			}
 		}
 		return ctx.Err()
 	}
