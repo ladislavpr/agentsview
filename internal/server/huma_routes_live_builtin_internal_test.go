@@ -346,3 +346,28 @@ func TestIsLiveTerminalSocketPath(t *testing.T) {
 		})
 	}
 }
+
+func TestLiveNextActionTypesIntoABuiltinTerminal(t *testing.T) {
+	f := newBuiltinFixture(t)
+	info := f.open(t, map[string]string{"command": "claude", "cwd": t.TempDir()})
+	waitTerminalOutput(t, f.srv.builtin.host, info.ID, "ran: claude")
+
+	session := liveWorkSession()
+	session.Terminal = live.Terminal{App: live.TerminalAppBuiltin, TTY: info.TTY, ID: info.ID}
+	f.src.set(session)
+	f.srv.liveTerminal = terminal.New(terminal.Config{
+		Sessions: f.srv.live,
+		Builtin:  f.srv.builtin.host,
+		Run: func(_ context.Context, name string, _ ...string) ([]byte, error) {
+			if filepath.Base(name) != "ps" {
+				return nil, nil
+			}
+			return []byte(strings.TrimPrefix(info.TTY, "/dev/") + " claude\n"), nil
+		},
+	})
+
+	status, data := f.do(t, http.MethodPost, nextActionPath(session.ID), map[string]string{"kind": "commit", "target": "/work/alpha"})
+	require.Equal(t, http.StatusNoContent, status, string(data))
+	waitTerminalOutput(t, f.srv.builtin.host, info.ID,
+		"got: Commit your uncommitted changes in /work/alpha (branch dark-mode): theme.go, theme_test.go.")
+}

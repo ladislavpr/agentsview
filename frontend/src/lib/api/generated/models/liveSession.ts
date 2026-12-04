@@ -4,6 +4,7 @@
 import type { LivePreview } from "./livePreview.ts";
 import type { LiveSessionStatus } from "./liveSessionStatus.ts";
 import type { LiveTerminal } from "./liveTerminal.ts";
+import type { LiveworkSessionWork } from "./liveworkSessionWork.ts";
 
 export interface LiveSession {
   /** Git branch recorded in the transcript */
@@ -35,4 +36,6 @@ export interface LiveSession {
   title?: string;
   /** Path of the session's JSONL transcript */
   transcript_path?: string;
+  /** What the session works on: repos, uncommitted changes, unpushed branches and pull requests. Absent until it was read, which happens only while someone watches the live sessions. */
+  work?: LiveworkSessionWork;
 }

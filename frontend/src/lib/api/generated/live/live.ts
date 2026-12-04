@@ -8,6 +8,7 @@ import type {
   LiveKeyRequest,
   LiveMetaRequest,
   LiveMetaResponse,
+  LiveNextActionRequest,
   LiveOpenTerminalRequest,
   LiveReattachRequest,
   LiveReposResponse,
@@ -28,6 +29,7 @@ import type {
   PostApiV1LiveSessionsByIdFocusPathParameters,
   PostApiV1LiveSessionsByIdKeyPathParameters,
   PostApiV1LiveSessionsByIdKillPathParameters,
+  PostApiV1LiveSessionsByIdNextActionPathParameters,
   PostApiV1LiveSessionsByIdRaisePathParameters,
   PostApiV1LiveSessionsByIdReattachPathParameters,
   PostApiV1LiveSessionsByIdTextPathParameters,
@@ -294,6 +296,47 @@ export const putApiV1LiveSessionsByIdMeta = async (
     method: "PUT",
     headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
     body: JSON.stringify(liveMetaRequest),
+  });
+};
+
+export const getPostApiV1LiveSessionsByIdNextActionUrl = ({
+  id,
+}: PostApiV1LiveSessionsByIdNextActionPathParameters) => {
+  return `/api/v1/live/sessions/${encodeURIComponent(String(id))}/next-action`;
+};
+
+/**
+ * @summary Ask an idle session to take a next step of its work
+ */
+export const postApiV1LiveSessionsByIdNextAction = async (
+  { id }: PostApiV1LiveSessionsByIdNextActionPathParameters,
+  liveNextActionRequest: LiveNextActionRequest,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return orvalFetch<void>(getPostApiV1LiveSessionsByIdNextActionUrl({ id }), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    body: JSON.stringify(liveNextActionRequest),
   });
 };
 

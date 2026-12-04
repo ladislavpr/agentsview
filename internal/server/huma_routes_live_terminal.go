@@ -21,6 +21,7 @@ func (s *Server) registerLiveTerminalRoutes(group *huma.Group) {
 	s.post(group, "/sessions/{id}/raise", "Raise a running session's terminal window", s.humaLiveRaise)
 	s.post(group, "/sessions/{id}/text", "Type a reply into a running session", s.humaLiveText)
 	s.post(group, "/sessions/{id}/key", "Press a key in a running session", s.humaLiveKey)
+	s.post(group, "/sessions/{id}/next-action", "Ask an idle session to take a next step of its work", s.humaLiveNextAction)
 }
 
 // serverLiveSessions reads the server's live monitor when asked, so the
@@ -102,7 +103,12 @@ func (s *Server) liveTerminalAction(ctx context.Context, name string, op func() 
 	if err := s.requireLiveSessions(ctx); err != nil {
 		return err
 	}
-	err := op()
+	return liveTerminalError(name, op())
+}
+
+// liveTerminalError maps a terminal operation's error to its status, as
+// liveTerminalAction describes.
+func liveTerminalError(name string, err error) error {
 	switch {
 	case err == nil:
 		return nil

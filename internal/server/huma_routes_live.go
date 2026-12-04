@@ -12,6 +12,7 @@ import (
 	"go.kenn.io/agentsview/internal/config"
 	"go.kenn.io/agentsview/internal/live"
 	"go.kenn.io/agentsview/internal/live/pty"
+	"go.kenn.io/agentsview/internal/live/work"
 	"go.kenn.io/agentsview/internal/parser"
 	"go.kenn.io/agentsview/internal/sessionwatch"
 )
@@ -30,7 +31,9 @@ func (s *Server) registerLiveRoutes() {
 		if lifetime == nil {
 			lifetime = context.Background()
 		}
-		s.live = live.NewMonitor(lifetime, s.builtin.source)
+		// The tracker runs git and gh only while someone watches the
+		// live sessions (see live.Monitor).
+		s.live = live.NewMonitor(lifetime, s.builtin.source, live.WithWork(work.NewTracker(work.Config{})))
 	}
 	group := huma.NewGroup(s.api, "/api/v1/live")
 	configureRouteGroup(group, "Live")

@@ -4,6 +4,8 @@
 import type { LivelivecfgSettingsDefaultTerminal } from "./livelivecfgSettingsDefaultTerminal.ts";
 
 export interface LivelivecfgSettings {
+  /** What the open_pr next action types into a session, such as a slash command (/create-pr); empty types the built-in request to push the branch and open a pull request. Line breaks become spaces. */
+  create_pr_prompt: string;
   /** Where new sessions open: the built-in terminal, iTerm2, Terminal, or a detached tmux session */
   default_terminal: LivelivecfgSettingsDefaultTerminal;
   /** Folders holding your git repositories ("~" is your home folder). New sessions start in repositories directly inside them or one level deeper; none configured means no repositories to pick from. */
