@@ -309,6 +309,8 @@ func TestLiveAgentRoutesRefuseCallersOffThisMachine(t *testing.T) {
 		{http.MethodGet, "/api/v1/live/approvals"},
 		{http.MethodPost, "/api/v1/live/approvals/some-id"},
 		{http.MethodPost, agentResumePath},
+		{http.MethodGet, "/api/v1/live/import-legacy"},
+		{http.MethodPost, "/api/v1/live/import-legacy"},
 	}
 	callers := []struct {
 		name string

@@ -10,6 +10,7 @@ import type {
   LiveCleanupRequest,
   LiveCreateSessionRequest,
   LiveFocusResponse,
+  LiveImportResponse,
   LiveKeyRequest,
   LiveMetaRequest,
   LiveMetaResponse,
@@ -153,6 +154,38 @@ export const getApiV1LiveEvents = async (
   return orvalRequest<Response>(getGetApiV1LiveEventsUrl(), {
     ...options,
     method: "GET",
+  });
+};
+
+export const getGetApiV1LiveImportLegacyUrl = () => {
+  return `/api/v1/live/import-legacy`;
+};
+
+/**
+ * @summary Tell what importing the earlier app's settings would do
+ */
+export const getApiV1LiveImportLegacy = async (
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LiveImportResponse> => {
+  return orvalFetch<LiveImportResponse>(getGetApiV1LiveImportLegacyUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getPostApiV1LiveImportLegacyUrl = () => {
+  return `/api/v1/live/import-legacy`;
+};
+
+/**
+ * @summary Import the earlier app's settings
+ */
+export const postApiV1LiveImportLegacy = async (
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LiveImportResponse> => {
+  return orvalFetch<LiveImportResponse>(getPostApiV1LiveImportLegacyUrl(), {
+    ...options,
+    method: "POST",
   });
 };
 

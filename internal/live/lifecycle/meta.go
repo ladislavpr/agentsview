@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -138,6 +139,67 @@ func (m *MetaStore) Set(ctx context.Context, id string, u MetaUpdate) (Meta, err
 		return Meta{}, err
 	}
 	return entry, nil
+}
+
+// MetaImport tells what an import of overrides did, or would do.
+type MetaImport struct {
+	// Added counts the sessions whose overrides were added.
+	Added int
+	// Existing counts sessions left out because they have overrides
+	// already: those win.
+	Existing int
+	// Invalid counts entries left out for an ID that is not a Claude Code
+	// session's, or a title or description Set would refuse.
+	Invalid int
+	// Full counts entries left out because the file holds the most
+	// sessions it can.
+	Full int
+}
+
+// Import adds overrides for the sessions that have none yet, in one
+// write; with write false it only counts what it would do. Values are
+// checked and trimmed as Set does; an entry left empty is skipped.
+func (m *MetaStore) Import(ctx context.Context, entries map[string]Meta, write bool) (MetaImport, error) {
+	if err := ctx.Err(); err != nil {
+		return MetaImport{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.load(); err != nil {
+		return MetaImport{}, err
+	}
+	next := maps.Clone(m.entries)
+	if next == nil {
+		next = map[string]Meta{}
+	}
+	var result MetaImport
+	// In ID order, so a full file keeps the same ones each time.
+	for _, id := range slices.Sorted(maps.Keys(entries)) {
+		e := entries[id]
+		title, okTitle := cleanMeta(&e.Title, maxTitleRunes)
+		description, okDescription := cleanMeta(&e.Description, maxDescriptionRunes)
+		if !sessionUUID.MatchString(id) || !okTitle || !okDescription {
+			result.Invalid++
+			continue
+		}
+		entry := Meta{Title: *title, Description: *description}
+		switch _, exists := next[id]; {
+		case entry == (Meta{}):
+		case exists:
+			result.Existing++
+		case len(next) >= maxMetaEntries:
+			result.Full++
+		default:
+			next[id] = entry
+			result.Added++
+		}
+	}
+	if write && result.Added > 0 {
+		if err := m.write(next); err != nil {
+			return MetaImport{}, err
+		}
+	}
+	return result, nil
 }
 
 // cleanMeta trims a field of an update and checks it; nil stays nil.

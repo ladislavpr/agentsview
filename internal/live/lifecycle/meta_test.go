@@ -135,6 +135,10 @@ func TestMetaStoreCapsEntries(t *testing.T) {
 	require.ErrorIs(t, err, ErrTooManyOverrides)
 	_, err = store.Set(t.Context(), strings.Replace(idA, "11111111", padHex(7), 1), MetaUpdate{Title: new("changed")})
 	require.NoError(t, err, "an existing entry can still change")
+
+	result, err := store.Import(t.Context(), map[string]Meta{idB: {Title: "imported"}}, true)
+	require.NoError(t, err)
+	assert.Equal(t, MetaImport{Full: 1}, result, "an import adds no more either")
 }
 
 func padHex(i int) string {
@@ -170,4 +174,50 @@ func TestMetaStoreHonoursCanceledContext(t *testing.T) {
 	cancel()
 	_, err := NewMetaStore(t.TempDir()).Set(ctx, idA, MetaUpdate{Title: new("x")})
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestMetaStoreImportKeepsExistingOverrides(t *testing.T) {
+	const idC = "cccccccc-0000-4000-8000-000000000003"
+	dir := t.TempDir()
+	store := NewMetaStore(dir)
+	_, err := store.Set(t.Context(), idA, MetaUpdate{Title: new("mine")})
+	require.NoError(t, err)
+	entries := map[string]Meta{
+		idA:                                    {Title: "theirs", Description: "theirs too"},
+		idB:                                    {Title: "  imported  ", Description: "why"},
+		idC:                                    {Title: " "},
+		"pid-12":                               {Title: "not a session ID"},
+		"dddddddd-0000-4000-8000-000000000004": {Title: "bell\a"},
+	}
+
+	planned, err := store.Import(t.Context(), entries, false)
+	require.NoError(t, err)
+	want := MetaImport{Added: 1, Existing: 1, Invalid: 2}
+	assert.Equal(t, want, planned)
+	all, err := NewMetaStore(dir).All(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, map[string]Meta{idA: {Title: "mine"}}, all, "counting writes nothing")
+
+	done, err := store.Import(t.Context(), entries, true)
+	require.NoError(t, err)
+	assert.Equal(t, want, done)
+	all, err = NewMetaStore(dir).All(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, map[string]Meta{idA: {Title: "mine"}, idB: {Title: "imported", Description: "why"}}, all)
+
+	again, err := store.Import(t.Context(), entries, true)
+	require.NoError(t, err)
+	assert.Equal(t, MetaImport{Existing: 2, Invalid: 2}, again, "a second import adds nothing")
+}
+
+func TestMetaStoreImportLeavesUnreadableFileAlone(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "live-meta.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"broken":`), 0o600))
+
+	_, err := NewMetaStore(dir).Import(t.Context(), map[string]Meta{idA: {Title: "x"}}, true)
+	require.ErrorIs(t, err, ErrMetaUnreadable)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, `{"broken":`, string(data))
 }

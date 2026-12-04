@@ -39,6 +39,9 @@ func (s *Server) registerLiveRoutes() {
 	if s.liveAgent == nil {
 		s.liveAgent = newLiveAgent()
 	}
+	if s.liveLegacyDir == "" {
+		s.liveLegacyDir = defaultLiveLegacyDir()
+	}
 	group := huma.NewGroup(s.api, "/api/v1/live")
 	configureRouteGroup(group, "Live")
 
@@ -48,6 +51,7 @@ func (s *Server) registerLiveRoutes() {
 	s.registerLiveBuiltinRoutes(group)
 	s.registerLiveLifecycleRoutes(group)
 	s.registerLiveAgentRoutes(group)
+	s.registerLiveImportRoutes(group)
 }
 
 // liveClaudeDir is Claude Code's configuration directory: the parent of the

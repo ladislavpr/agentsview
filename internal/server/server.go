@@ -147,6 +147,7 @@ type Server struct {
 	livePrint             *lifecycle.ExecPrintRunner
 	liveLifecycle         *liveLifecycle
 	liveAgent             *liveAgent
+	liveLegacyDir         string
 	syncInterval          *sync.IntervalOverride
 	mux                   *http.ServeMux
 	api                   huma.API
