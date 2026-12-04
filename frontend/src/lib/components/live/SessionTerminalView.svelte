@@ -20,13 +20,24 @@
   let { sessionId, agent, transcript }: Props = $props();
 
   const offers = $derived(sessionTerminal.offersTerminal(sessionId));
+  const view = $derived(offers ? sessionTerminal.view(sessionId) : "transcript");
+  /** The session whose terminal showed: its pane stays mounted, hidden,
+   * while the transcript shows, so switching back neither reattaches nor
+   * replays the output. Leaving the session drops it. */
+  let terminalShownFor: string | null = $state(null);
+  const terminalMounted = $derived(
+    offers && (view === "terminal" || terminalShownFor === sessionId),
+  );
+
+  $effect(() => {
+    if (view === "terminal") terminalShownFor = sessionId;
+  });
 
   // Leaving the session forgets the ended terminal kept readable on it.
   $effect(() => {
     const id = sessionId;
     return () => sessionTerminal.leave(id);
   });
-  const view = $derived(offers ? sessionTerminal.view(sessionId) : "transcript");
   // Remote sessions have host-prefixed IDs (host~rawID): they run elsewhere.
   const canResume = $derived(agent === "claude" && !sessionId.includes("~"));
 
@@ -46,13 +57,14 @@
     />
   </div>
 {/if}
-{#if view === "terminal"}
-  <div class="session-terminal">
+{#if terminalMounted}
+  <div class="session-terminal" hidden={view !== "terminal"}>
     {#key sessionId}
       <SessionTerminal {sessionId} {canResume} />
     {/key}
   </div>
-{:else}
+{/if}
+{#if view !== "terminal"}
   {@render transcript()}
 {/if}
 
@@ -70,5 +82,9 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
+  }
+
+  .session-terminal[hidden] {
+    display: none;
   }
 </style>

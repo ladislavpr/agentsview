@@ -146,6 +146,29 @@ describe("SessionTerminalView", () => {
     expect(sockets.map((s) => s.id)).toEqual(["t1"]);
   });
 
+  it("keeps the terminal attached, hidden, while the transcript shows", () => {
+    liveSessions.sessions = [
+      live({ app: "builtin", app_name: "Built-in terminal", id: "t31", tty: "/dev/ttys010" }),
+    ];
+    sessionTerminal.setView(sessionId, "terminal");
+    render();
+    expect(sockets.map((s) => s.id)).toEqual(["t31"]);
+
+    button("Transcript").click();
+    flushSync();
+    expect(q("[data-testid='transcript']")).not.toBeNull();
+    const pane = q("[role='region'][aria-label='Session terminal']");
+    expect(pane?.closest("[hidden]")).not.toBeNull();
+
+    button("Terminal").click();
+    flushSync();
+    expect(q("[data-testid='transcript']")).toBeNull();
+    // The same pane shows again: no second socket, no replay.
+    expect(q("[role='region'][aria-label='Session terminal']")).toBe(pane);
+    expect(pane?.closest("[hidden]")).toBeNull();
+    expect(sockets.map((s) => s.id)).toEqual(["t31"]);
+  });
+
   it("stays attached while the live index sends new snapshots of the session", () => {
     const snapshot = () => [
       live({ app: "builtin", app_name: "Built-in terminal", id: "t1", tty: "/dev/ttys010" }),
