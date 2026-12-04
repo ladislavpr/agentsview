@@ -112,6 +112,10 @@ client sees these tools:
 | `search_docs`                 | Search the AgentsView guides bundled with this version                                                    |
 | `get_friction_digest`         | Read a dated Friction Log digest as Markdown or the summary object                                        |
 | `list_friction_patterns`      | List recurring friction patterns ranked by occurrences                                                    |
+| `list_live_sessions`          | List the Claude Code sessions running on this machine now                                                 |
+| `is_live`                     | Tell whether one Claude Code session is running now, with its status                                      |
+| `focus_session`               | Bring a running session's terminal to the front                                                           |
+| `resume_session`              | Resume a past Claude Code session in a new terminal, once you allow it in the app                         |
 
 Every session tool accepts a plain UUID. Ambiguous IDs list up to five matches.
 A trashed exact ID is reported missing. Remote raw ID lookup requires server API
@@ -132,6 +136,21 @@ linked [Kata](/docs/kata/) issue as `issue`, or explains why automatic filing
 has not linked it in `filing`. Both tools report
 [Friction Log](/docs/configuration/#friction-log) heuristics rather than ground
 truth.
+
+When the server talks to the writable daemon on your machine, it also exposes
+the live session tools. They are not part of the memory profile, `--server`, or
+`--pg`:
+
+- `list_live_sessions` and `is_live` read the running sessions. `is_live` takes
+  a `session_id`.
+- `focus_session` brings a running session's terminal to the front. For a
+  session in the app's built-in terminal, it says so instead.
+- `resume_session` runs `claude --resume` in the folder the session ran in, in
+  the Live settings' default terminal. It refuses a running session. Unless
+  `ask_before_agent_resume` is off, the app asks you first and the call waits
+  up to 60 seconds for your answer. With no app window open, it refuses at
+  once. It allows one resume every 5 seconds, and none for 10 minutes for a
+  session you declined.
 
 With `list_sessions`, you can filter by `labels` (every listed label must match)
 and `pr` (`owner/repo`, `owner/repo#123`, or `github.com::owner/repo#123`). Each

@@ -90,6 +90,9 @@ filter:
       - post-api-v1-friction-run
       - post-api-v1-diagnostics
       - post-api-v1-raw-sync-manifests
+      - get-api-v1-live-sessions
+      - post-api-v1-live-sessions-id-focus
+      - post-api-v1-live-agent-resume
 overlay:
   sources:
     - internal/apiclient/models.overlay.yaml

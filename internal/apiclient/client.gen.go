@@ -1290,6 +1290,94 @@ func (o *PostAPIV1ImportPlatformSyncRequestOptions) GetHeader() (map[string]stri
 	return nil, nil
 }
 
+// PostAPIV1LiveAgentResumeRequestOptions is the options needed to make a request to PostAPIV1LiveAgentResume.
+type PostAPIV1LiveAgentResumeRequestOptions struct {
+	Body *PostAPIV1LiveAgentResumeBody
+}
+
+// Validate validates all the fields in the options.
+// Use it if fields validation was not run.
+func (o *PostAPIV1LiveAgentResumeRequestOptions) Validate() error {
+	var errors runtime.ValidationErrors
+
+	if o.Body != nil {
+		if v, ok := any(o.Body).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append("Body", err)
+			}
+		}
+	}
+	if len(errors) == 0 {
+		return nil
+	}
+
+	return errors
+}
+
+// GetPathParams returns the path params as a map.
+func (o *PostAPIV1LiveAgentResumeRequestOptions) GetPathParams() (map[string]any, error) {
+	return nil, nil
+}
+
+// GetQuery returns the query params as a map.
+func (o *PostAPIV1LiveAgentResumeRequestOptions) GetQuery() (map[string]any, error) {
+	return nil, nil
+}
+
+// GetBody returns the payload in any type that can be marshalled to JSON by the client.
+func (o *PostAPIV1LiveAgentResumeRequestOptions) GetBody() any {
+	return o.Body
+}
+
+// GetHeader returns the headers as a map.
+func (o *PostAPIV1LiveAgentResumeRequestOptions) GetHeader() (map[string]string, error) {
+	return nil, nil
+}
+
+// PostAPIV1LiveSessionsIDFocusRequestOptions is the options needed to make a request to PostAPIV1LiveSessionsIDFocus.
+type PostAPIV1LiveSessionsIDFocusRequestOptions struct {
+	PathParams *PostAPIV1LiveSessionsIDFocusPath
+}
+
+// Validate validates all the fields in the options.
+// Use it if fields validation was not run.
+func (o *PostAPIV1LiveSessionsIDFocusRequestOptions) Validate() error {
+	var errors runtime.ValidationErrors
+
+	if o.PathParams != nil {
+		if v, ok := any(o.PathParams).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append("PathParams", err)
+			}
+		}
+	}
+	if len(errors) == 0 {
+		return nil
+	}
+
+	return errors
+}
+
+// GetPathParams returns the path params as a map.
+func (o *PostAPIV1LiveSessionsIDFocusRequestOptions) GetPathParams() (map[string]any, error) {
+	return runtime.AsMap[any](o.PathParams)
+}
+
+// GetQuery returns the query params as a map.
+func (o *PostAPIV1LiveSessionsIDFocusRequestOptions) GetQuery() (map[string]any, error) {
+	return nil, nil
+}
+
+// GetBody returns the payload in any type that can be marshalled to JSON by the client.
+func (o *PostAPIV1LiveSessionsIDFocusRequestOptions) GetBody() any {
+	return nil
+}
+
+// GetHeader returns the headers as a map.
+func (o *PostAPIV1LiveSessionsIDFocusRequestOptions) GetHeader() (map[string]string, error) {
+	return nil, nil
+}
+
 // GetAPIV1MachinesRequestOptions is the options needed to make a request to GetAPIV1Machines.
 type GetAPIV1MachinesRequestOptions struct {
 	Query *GetAPIV1MachinesQuery
@@ -6325,6 +6413,9 @@ type ClientInterface interface {
 	PostAPIV1ImportPlatformSyncWithResponse(ctx context.Context, options *PostAPIV1ImportPlatformSyncRequestOptions, reqEditors ...runtime.RequestEditorFn) (*PostAPIV1ImportPlatformSyncResp, error)
 	PostAPIV1ImportPlatformSyncStreamWithResponse(ctx context.Context, options *PostAPIV1ImportPlatformSyncRequestOptions, reqEditors ...runtime.RequestEditorFn) (*PostAPIV1ImportPlatformSyncResp, error)
 	GetAPIV1KataStatusWithResponse(ctx context.Context, reqEditors ...runtime.RequestEditorFn) (*GetAPIV1KataStatusResp, error)
+	PostAPIV1LiveAgentResumeWithResponse(ctx context.Context, options *PostAPIV1LiveAgentResumeRequestOptions, reqEditors ...runtime.RequestEditorFn) (*PostAPIV1LiveAgentResumeResp, error)
+	GetAPIV1LiveSessionsWithResponse(ctx context.Context, reqEditors ...runtime.RequestEditorFn) (*GetAPIV1LiveSessionsResp, error)
+	PostAPIV1LiveSessionsIDFocusWithResponse(ctx context.Context, options *PostAPIV1LiveSessionsIDFocusRequestOptions, reqEditors ...runtime.RequestEditorFn) (*PostAPIV1LiveSessionsIDFocusResp, error)
 	GetAPIV1MachinesWithResponse(ctx context.Context, options *GetAPIV1MachinesRequestOptions, reqEditors ...runtime.RequestEditorFn) (*GetAPIV1MachinesResp, error)
 	GetAPIV1MemoryStatusWithResponse(ctx context.Context, reqEditors ...runtime.RequestEditorFn) (*GetAPIV1MemoryStatusResp, error)
 	GetAPIV1ProjectsWithResponse(ctx context.Context, options *GetAPIV1ProjectsRequestOptions, reqEditors ...runtime.RequestEditorFn) (*GetAPIV1ProjectsResp, error)
@@ -13023,6 +13114,675 @@ func (c *Client) GetAPIV1KataStatusWithResponse(ctx context.Context, reqEditors 
 					ContentType:   resp.Headers.Get("Content-Type"),
 					ContentLength: len(bodyBytes),
 					TargetType:    "GetAPIV1KataStatusErrorResponseJSON504",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	default:
+		return out, runtime.NewClientAPIError(fmt.Errorf("unexpected status code: %d", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	}
+}
+
+// PostAPIV1LiveAgentResume Resume a past session for an agent, once the user allows it
+func (c *Client) PostAPIV1LiveAgentResumeWithResponse(ctx context.Context, options *PostAPIV1LiveAgentResumeRequestOptions, reqEditors ...runtime.RequestEditorFn) (*PostAPIV1LiveAgentResumeResp, error) {
+	var err error
+	reqParams := runtime.RequestOptionsParameters{
+		RequestURL:  c.apiClient.GetBaseURL() + "/api/v1/live/agent/resume",
+		Method:      "POST",
+		Options:     options,
+		ContentType: "application/json",
+	}
+
+	req, err := c.apiClient.CreateRequest(ctx, reqParams, reqEditors...)
+	if err != nil {
+		return nil, fmt.Errorf("error creating request: %w", err)
+	}
+
+	resp, err := c.apiClient.ExecuteRequest(ctx, req, "/api/v1/live/agent/resume")
+	if err != nil {
+		return nil, fmt.Errorf("error executing request: %w", err)
+	}
+
+	out := &PostAPIV1LiveAgentResumeResp{
+		HTTPResponse: resp.Raw,
+		Body:         resp.Content,
+		StatusCode:   resp.StatusCode,
+	}
+
+	switch resp.StatusCode {
+	case 200:
+		out.JSON200 = new(PostAPIV1LiveAgentResumeResponse)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON200); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveAgentResumeResponse",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, nil
+	case 400:
+		out.JSON400 = new(PostAPIV1LiveAgentResumeErrorResponse)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON400); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveAgentResumeErrorResponse",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 401:
+		out.JSON401 = new(PostAPIV1LiveAgentResumeErrorResponseJSON)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON401); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveAgentResumeErrorResponseJSON",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 403:
+		out.JSON403 = new(PostAPIV1LiveAgentResumeErrorResponseJSON403)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON403); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveAgentResumeErrorResponseJSON403",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 404:
+		out.JSON404 = new(PostAPIV1LiveAgentResumeErrorResponseJSON404)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON404); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveAgentResumeErrorResponseJSON404",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 409:
+		out.JSON409 = new(PostAPIV1LiveAgentResumeErrorResponseJSON409)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON409); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveAgentResumeErrorResponseJSON409",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 422:
+		out.JSON422 = new(PostAPIV1LiveAgentResumeErrorResponseJSON422)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON422); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveAgentResumeErrorResponseJSON422",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 429:
+		out.JSON429 = new(PostAPIV1LiveAgentResumeErrorResponseJSON429)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON429); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveAgentResumeErrorResponseJSON429",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 500:
+		out.JSON500 = new(PostAPIV1LiveAgentResumeErrorResponseJSON500)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON500); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveAgentResumeErrorResponseJSON500",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 501:
+		out.JSON501 = new(PostAPIV1LiveAgentResumeErrorResponseJSON501)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON501); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveAgentResumeErrorResponseJSON501",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 502:
+		out.JSON502 = new(PostAPIV1LiveAgentResumeErrorResponseJSON502)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON502); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveAgentResumeErrorResponseJSON502",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 503:
+		out.JSON503 = new(PostAPIV1LiveAgentResumeErrorResponseJSON503)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON503); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveAgentResumeErrorResponseJSON503",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 504:
+		out.JSON504 = new(PostAPIV1LiveAgentResumeErrorResponseJSON504)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON504); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveAgentResumeErrorResponseJSON504",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	default:
+		return out, runtime.NewClientAPIError(fmt.Errorf("unexpected status code: %d", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	}
+}
+
+// GetAPIV1LiveSessions List running Claude Code sessions
+func (c *Client) GetAPIV1LiveSessionsWithResponse(ctx context.Context, reqEditors ...runtime.RequestEditorFn) (*GetAPIV1LiveSessionsResp, error) {
+	var err error
+	reqParams := runtime.RequestOptionsParameters{
+		RequestURL: c.apiClient.GetBaseURL() + "/api/v1/live/sessions",
+		Method:     "GET",
+	}
+
+	req, err := c.apiClient.CreateRequest(ctx, reqParams, reqEditors...)
+	if err != nil {
+		return nil, fmt.Errorf("error creating request: %w", err)
+	}
+
+	resp, err := c.apiClient.ExecuteRequest(ctx, req, "/api/v1/live/sessions")
+	if err != nil {
+		return nil, fmt.Errorf("error executing request: %w", err)
+	}
+
+	out := &GetAPIV1LiveSessionsResp{
+		HTTPResponse: resp.Raw,
+		Body:         resp.Content,
+		StatusCode:   resp.StatusCode,
+	}
+
+	switch resp.StatusCode {
+	case 200:
+		out.JSON200 = new(GetAPIV1LiveSessionsResponse)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON200); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "GetAPIV1LiveSessionsResponse",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, nil
+	case 400:
+		out.JSON400 = new(GetAPIV1LiveSessionsErrorResponse)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON400); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "GetAPIV1LiveSessionsErrorResponse",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 401:
+		out.JSON401 = new(GetAPIV1LiveSessionsErrorResponseJSON)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON401); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "GetAPIV1LiveSessionsErrorResponseJSON",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 403:
+		out.JSON403 = new(GetAPIV1LiveSessionsErrorResponseJSON403)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON403); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "GetAPIV1LiveSessionsErrorResponseJSON403",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 404:
+		out.JSON404 = new(GetAPIV1LiveSessionsErrorResponseJSON404)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON404); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "GetAPIV1LiveSessionsErrorResponseJSON404",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 409:
+		out.JSON409 = new(GetAPIV1LiveSessionsErrorResponseJSON409)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON409); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "GetAPIV1LiveSessionsErrorResponseJSON409",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 500:
+		out.JSON500 = new(GetAPIV1LiveSessionsErrorResponseJSON500)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON500); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "GetAPIV1LiveSessionsErrorResponseJSON500",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 501:
+		out.JSON501 = new(GetAPIV1LiveSessionsErrorResponseJSON501)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON501); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "GetAPIV1LiveSessionsErrorResponseJSON501",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 502:
+		out.JSON502 = new(GetAPIV1LiveSessionsErrorResponseJSON502)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON502); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "GetAPIV1LiveSessionsErrorResponseJSON502",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 503:
+		out.JSON503 = new(GetAPIV1LiveSessionsErrorResponseJSON503)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON503); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "GetAPIV1LiveSessionsErrorResponseJSON503",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 504:
+		out.JSON504 = new(GetAPIV1LiveSessionsErrorResponseJSON504)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON504); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "GetAPIV1LiveSessionsErrorResponseJSON504",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	default:
+		return out, runtime.NewClientAPIError(fmt.Errorf("unexpected status code: %d", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	}
+}
+
+// PostAPIV1LiveSessionsIDFocus Focus a running session's terminal
+func (c *Client) PostAPIV1LiveSessionsIDFocusWithResponse(ctx context.Context, options *PostAPIV1LiveSessionsIDFocusRequestOptions, reqEditors ...runtime.RequestEditorFn) (*PostAPIV1LiveSessionsIDFocusResp, error) {
+	var err error
+	reqParams := runtime.RequestOptionsParameters{
+		RequestURL: c.apiClient.GetBaseURL() + "/api/v1/live/sessions/{id}/focus",
+		Method:     "POST",
+		Options:    options,
+	}
+
+	req, err := c.apiClient.CreateRequest(ctx, reqParams, reqEditors...)
+	if err != nil {
+		return nil, fmt.Errorf("error creating request: %w", err)
+	}
+
+	resp, err := c.apiClient.ExecuteRequest(ctx, req, "/api/v1/live/sessions/{id}/focus")
+	if err != nil {
+		return nil, fmt.Errorf("error executing request: %w", err)
+	}
+
+	out := &PostAPIV1LiveSessionsIDFocusResp{
+		HTTPResponse: resp.Raw,
+		Body:         resp.Content,
+		StatusCode:   resp.StatusCode,
+	}
+
+	switch resp.StatusCode {
+	case 200:
+		out.JSON200 = new(PostAPIV1LiveSessionsIDFocusResponse)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON200); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveSessionsIDFocusResponse",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, nil
+	case 400:
+		out.JSON400 = new(PostAPIV1LiveSessionsIDFocusErrorResponse)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON400); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveSessionsIDFocusErrorResponse",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 401:
+		out.JSON401 = new(PostAPIV1LiveSessionsIDFocusErrorResponseJSON)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON401); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveSessionsIDFocusErrorResponseJSON",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 403:
+		out.JSON403 = new(PostAPIV1LiveSessionsIDFocusErrorResponseJSON403)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON403); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveSessionsIDFocusErrorResponseJSON403",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 404:
+		out.JSON404 = new(PostAPIV1LiveSessionsIDFocusErrorResponseJSON404)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON404); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveSessionsIDFocusErrorResponseJSON404",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 409:
+		out.JSON409 = new(PostAPIV1LiveSessionsIDFocusErrorResponseJSON409)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON409); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveSessionsIDFocusErrorResponseJSON409",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 422:
+		out.JSON422 = new(PostAPIV1LiveSessionsIDFocusErrorResponseJSON422)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON422); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveSessionsIDFocusErrorResponseJSON422",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 500:
+		out.JSON500 = new(PostAPIV1LiveSessionsIDFocusErrorResponseJSON500)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON500); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveSessionsIDFocusErrorResponseJSON500",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 501:
+		out.JSON501 = new(PostAPIV1LiveSessionsIDFocusErrorResponseJSON501)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON501); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveSessionsIDFocusErrorResponseJSON501",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 502:
+		out.JSON502 = new(PostAPIV1LiveSessionsIDFocusErrorResponseJSON502)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON502); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveSessionsIDFocusErrorResponseJSON502",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 503:
+		out.JSON503 = new(PostAPIV1LiveSessionsIDFocusErrorResponseJSON503)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON503); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveSessionsIDFocusErrorResponseJSON503",
+					Body:          bodyBytes,
+					Err:           err,
+				}
+			}
+		}
+		return out, runtime.NewClientAPIError(fmt.Errorf("API error (status %d)", resp.StatusCode), runtime.WithStatusCode(resp.StatusCode))
+	case 504:
+		out.JSON504 = new(PostAPIV1LiveSessionsIDFocusErrorResponseJSON504)
+		bodyBytes := resp.Content
+		if len(bodyBytes) > 0 {
+			if err := json.Unmarshal(bodyBytes, out.JSON504); err != nil {
+				return out, &runtime.ResponseDecodeError{
+					StatusCode:    resp.StatusCode,
+					ContentType:   resp.Headers.Get("Content-Type"),
+					ContentLength: len(bodyBytes),
+					TargetType:    "PostAPIV1LiveSessionsIDFocusErrorResponseJSON504",
 					Body:          bodyBytes,
 					Err:           err,
 				}
@@ -23259,6 +24019,140 @@ func (i IntegrationsdocbankMatchState) Validate() error {
 	}
 }
 
+// LiveAgentResumeResponseTerminal Where the session resumed: default_terminal of the Live settings
+type LiveAgentResumeResponseTerminal string
+
+const (
+	Builtin     LiveAgentResumeResponseTerminal = "builtin"
+	Iterm       LiveAgentResumeResponseTerminal = "iterm"
+	TerminalApp LiveAgentResumeResponseTerminal = "terminal-app"
+	Tmux        LiveAgentResumeResponseTerminal = "tmux"
+)
+
+// Validate checks if the LiveAgentResumeResponseTerminal value is valid
+func (l LiveAgentResumeResponseTerminal) Validate() error {
+	switch l {
+	case Builtin, Iterm, TerminalApp, Tmux:
+		return nil
+	default:
+		return runtime.NewValidationErrorsFromString("Enum", fmt.Sprintf("must be a valid LiveAgentResumeResponseTerminal value, got: %v", l))
+	}
+}
+
+type LiveSessionStatus string
+
+const (
+	Errored  LiveSessionStatus = "errored"
+	Finished LiveSessionStatus = "finished"
+	Idle     LiveSessionStatus = "idle"
+	Waiting  LiveSessionStatus = "waiting"
+	Working  LiveSessionStatus = "working"
+)
+
+// Validate checks if the LiveSessionStatus value is valid
+func (l LiveSessionStatus) Validate() error {
+	switch l {
+	case Errored, Finished, Idle, Waiting, Working:
+		return nil
+	default:
+		return runtime.NewValidationErrorsFromString("Enum", fmt.Sprintf("must be a valid LiveSessionStatus value, got: %v", l))
+	}
+}
+
+type LiveworkFixItemKind string
+
+const (
+	Behind            LiveworkFixItemKind = "behind"
+	ChangesRequested  LiveworkFixItemKind = "changes_requested"
+	Conflicts         LiveworkFixItemKind = "conflicts"
+	FailingChecks     LiveworkFixItemKind = "failing_checks"
+	UnresolvedThreads LiveworkFixItemKind = "unresolved_threads"
+)
+
+// Validate checks if the LiveworkFixItemKind value is valid
+func (l LiveworkFixItemKind) Validate() error {
+	switch l {
+	case Behind, ChangesRequested, Conflicts, FailingChecks, UnresolvedThreads:
+		return nil
+	default:
+		return runtime.NewValidationErrorsFromString("Enum", fmt.Sprintf("must be a valid LiveworkFixItemKind value, got: %v", l))
+	}
+}
+
+type LiveworkPRStatusChecks string
+
+const (
+	Failing LiveworkPRStatusChecks = "failing"
+	None    LiveworkPRStatusChecks = "none"
+	Passing LiveworkPRStatusChecks = "passing"
+	Pending LiveworkPRStatusChecks = "pending"
+)
+
+// Validate checks if the LiveworkPRStatusChecks value is valid
+func (l LiveworkPRStatusChecks) Validate() error {
+	switch l {
+	case Failing, None, Passing, Pending:
+		return nil
+	default:
+		return runtime.NewValidationErrorsFromString("Enum", fmt.Sprintf("must be a valid LiveworkPRStatusChecks value, got: %v", l))
+	}
+}
+
+type LiveworkPRStatusMergeable string
+
+const (
+	CONFLICTING LiveworkPRStatusMergeable = "CONFLICTING"
+	MERGEABLE   LiveworkPRStatusMergeable = "MERGEABLE"
+	UNKNOWN     LiveworkPRStatusMergeable = "UNKNOWN"
+)
+
+// Validate checks if the LiveworkPRStatusMergeable value is valid
+func (l LiveworkPRStatusMergeable) Validate() error {
+	switch l {
+	case CONFLICTING, MERGEABLE, UNKNOWN:
+		return nil
+	default:
+		return runtime.NewValidationErrorsFromString("Enum", fmt.Sprintf("must be a valid LiveworkPRStatusMergeable value, got: %v", l))
+	}
+}
+
+// LiveworkPRStatusReviewDecision Empty when the repo needs no review
+type LiveworkPRStatusReviewDecision string
+
+const (
+	APPROVED         LiveworkPRStatusReviewDecision = "APPROVED"
+	CHANGESREQUESTED LiveworkPRStatusReviewDecision = "CHANGES_REQUESTED"
+	REVIEWREQUIRED   LiveworkPRStatusReviewDecision = "REVIEW_REQUIRED"
+)
+
+// Validate checks if the LiveworkPRStatusReviewDecision value is valid
+func (l LiveworkPRStatusReviewDecision) Validate() error {
+	switch l {
+	case APPROVED, CHANGESREQUESTED, REVIEWREQUIRED:
+		return nil
+	default:
+		return runtime.NewValidationErrorsFromString("Enum", fmt.Sprintf("must be a valid LiveworkPRStatusReviewDecision value, got: %v", l))
+	}
+}
+
+type LiveworkPRStatusState string
+
+const (
+	CLOSED LiveworkPRStatusState = "CLOSED"
+	MERGED LiveworkPRStatusState = "MERGED"
+	OPEN   LiveworkPRStatusState = "OPEN"
+)
+
+// Validate checks if the LiveworkPRStatusState value is valid
+func (l LiveworkPRStatusState) Validate() error {
+	switch l {
+	case CLOSED, MERGED, OPEN:
+		return nil
+	default:
+		return runtime.NewValidationErrorsFromString("Enum", fmt.Sprintf("must be a valid LiveworkPRStatusState value, got: %v", l))
+	}
+}
+
 type ServiceFileReferenceOccurrenceState string
 
 const (
@@ -23379,14 +24273,14 @@ type SessionToolSequenceCallOutcome string
 const (
 	Content                               SessionToolSequenceCallOutcome = "content"
 	Empty                                 SessionToolSequenceCallOutcome = "empty"
-	Errored                               SessionToolSequenceCallOutcome = "errored"
+	SessionToolSequenceCallOutcomeErrored SessionToolSequenceCallOutcome = "errored"
 	SessionToolSequenceCallOutcomeUnknown SessionToolSequenceCallOutcome = "unknown"
 )
 
 // Validate checks if the SessionToolSequenceCallOutcome value is valid
 func (s SessionToolSequenceCallOutcome) Validate() error {
 	switch s {
-	case Content, Empty, Errored, SessionToolSequenceCallOutcomeUnknown:
+	case Content, Empty, SessionToolSequenceCallOutcomeErrored, SessionToolSequenceCallOutcomeUnknown:
 		return nil
 	default:
 		return runtime.NewValidationErrorsFromString("Enum", fmt.Sprintf("must be a valid SessionToolSequenceCallOutcome value, got: %v", s))
@@ -23396,15 +24290,15 @@ func (s SessionToolSequenceCallOutcome) Validate() error {
 type SessionToolSequenceCallRepeat string
 
 const (
-	Identical     SessionToolSequenceCallRepeat = "identical"
-	NearIdentical SessionToolSequenceCallRepeat = "near_identical"
-	None          SessionToolSequenceCallRepeat = "none"
+	Identical                         SessionToolSequenceCallRepeat = "identical"
+	NearIdentical                     SessionToolSequenceCallRepeat = "near_identical"
+	SessionToolSequenceCallRepeatNone SessionToolSequenceCallRepeat = "none"
 )
 
 // Validate checks if the SessionToolSequenceCallRepeat value is valid
 func (s SessionToolSequenceCallRepeat) Validate() error {
 	switch s {
-	case Identical, NearIdentical, None:
+	case Identical, NearIdentical, SessionToolSequenceCallRepeatNone:
 		return nil
 	default:
 		return runtime.NewValidationErrorsFromString("Enum", fmt.Sprintf("must be a valid SessionToolSequenceCallRepeat value, got: %v", s))
@@ -23824,6 +24718,15 @@ func (p PostAPIV1ImportPlatformSyncPath) Validate() error {
 	return runtime.ConvertValidatorError(typesValidator.Struct(p))
 }
 
+type PostAPIV1LiveSessionsIDFocusPath struct {
+	// ID Live session ID
+	ID string `json:"id" validate:"required"`
+}
+
+func (p PostAPIV1LiveSessionsIDFocusPath) Validate() error {
+	return runtime.ConvertValidatorError(typesValidator.Struct(p))
+}
+
 type HeadAPIV1RawSyncUploadsUploadIDPath struct {
 	UploadID string `json:"upload_id" validate:"required"`
 }
@@ -23968,6 +24871,8 @@ type PostAPIV1FrictionPatternsFingerprintIssueBody = FrictionFileInputBody
 type PutAPIV1FrictionPatternsFingerprintIssueBody = FrictionLinkInputBody
 
 type PostAPIV1FrictionRunBody = FrictionRunRequest
+
+type PostAPIV1LiveAgentResumeBody = LiveAgentResumeRequest
 
 type PostAPIV1PushClickhouseBody = DaemonPushRequest
 
@@ -26326,6 +27231,78 @@ type GetAPIV1KataStatusErrorResponseJSON503 = APIErrorResponse
 
 type GetAPIV1KataStatusErrorResponseJSON504 = APIErrorResponse
 
+type PostAPIV1LiveAgentResumeResponse = LiveAgentResumeResponse
+
+type PostAPIV1LiveAgentResumeErrorResponse = APIErrorResponse
+
+type PostAPIV1LiveAgentResumeErrorResponseJSON = APIErrorResponse
+
+type PostAPIV1LiveAgentResumeErrorResponseJSON403 = APIErrorResponse
+
+type PostAPIV1LiveAgentResumeErrorResponseJSON404 = APIErrorResponse
+
+type PostAPIV1LiveAgentResumeErrorResponseJSON409 = APIErrorResponse
+
+type PostAPIV1LiveAgentResumeErrorResponseJSON422 = APIErrorResponse
+
+type PostAPIV1LiveAgentResumeErrorResponseJSON429 = APIErrorResponse
+
+type PostAPIV1LiveAgentResumeErrorResponseJSON500 = APIErrorResponse
+
+type PostAPIV1LiveAgentResumeErrorResponseJSON501 = APIErrorResponse
+
+type PostAPIV1LiveAgentResumeErrorResponseJSON502 = APIErrorResponse
+
+type PostAPIV1LiveAgentResumeErrorResponseJSON503 = APIErrorResponse
+
+type PostAPIV1LiveAgentResumeErrorResponseJSON504 = APIErrorResponse
+
+type GetAPIV1LiveSessionsResponse = LiveSnapshot
+
+type GetAPIV1LiveSessionsErrorResponse = APIErrorResponse
+
+type GetAPIV1LiveSessionsErrorResponseJSON = APIErrorResponse
+
+type GetAPIV1LiveSessionsErrorResponseJSON403 = APIErrorResponse
+
+type GetAPIV1LiveSessionsErrorResponseJSON404 = APIErrorResponse
+
+type GetAPIV1LiveSessionsErrorResponseJSON409 = APIErrorResponse
+
+type GetAPIV1LiveSessionsErrorResponseJSON500 = APIErrorResponse
+
+type GetAPIV1LiveSessionsErrorResponseJSON501 = APIErrorResponse
+
+type GetAPIV1LiveSessionsErrorResponseJSON502 = APIErrorResponse
+
+type GetAPIV1LiveSessionsErrorResponseJSON503 = APIErrorResponse
+
+type GetAPIV1LiveSessionsErrorResponseJSON504 = APIErrorResponse
+
+type PostAPIV1LiveSessionsIDFocusResponse = LiveFocusResponse
+
+type PostAPIV1LiveSessionsIDFocusErrorResponse = APIErrorResponse
+
+type PostAPIV1LiveSessionsIDFocusErrorResponseJSON = APIErrorResponse
+
+type PostAPIV1LiveSessionsIDFocusErrorResponseJSON403 = APIErrorResponse
+
+type PostAPIV1LiveSessionsIDFocusErrorResponseJSON404 = APIErrorResponse
+
+type PostAPIV1LiveSessionsIDFocusErrorResponseJSON409 = APIErrorResponse
+
+type PostAPIV1LiveSessionsIDFocusErrorResponseJSON422 = APIErrorResponse
+
+type PostAPIV1LiveSessionsIDFocusErrorResponseJSON500 = APIErrorResponse
+
+type PostAPIV1LiveSessionsIDFocusErrorResponseJSON501 = APIErrorResponse
+
+type PostAPIV1LiveSessionsIDFocusErrorResponseJSON502 = APIErrorResponse
+
+type PostAPIV1LiveSessionsIDFocusErrorResponseJSON503 = APIErrorResponse
+
+type PostAPIV1LiveSessionsIDFocusErrorResponseJSON504 = APIErrorResponse
+
 type GetAPIV1MachinesResponse = MachinesResponse
 
 type GetAPIV1MachinesErrorResponse = APIErrorResponse
@@ -28028,6 +29005,60 @@ type GetAPIV1KataStatusResp struct {
 	JSON502      *GetAPIV1KataStatusErrorResponseJSON502
 	JSON503      *GetAPIV1KataStatusErrorResponseJSON503
 	JSON504      *GetAPIV1KataStatusErrorResponseJSON504
+}
+
+type PostAPIV1LiveAgentResumeResp struct {
+	HTTPResponse *http.Response
+	Body         []byte
+	StatusCode   int
+	JSON200      *PostAPIV1LiveAgentResumeResponse
+	JSON400      *PostAPIV1LiveAgentResumeErrorResponse
+	JSON401      *PostAPIV1LiveAgentResumeErrorResponseJSON
+	JSON403      *PostAPIV1LiveAgentResumeErrorResponseJSON403
+	JSON404      *PostAPIV1LiveAgentResumeErrorResponseJSON404
+	JSON409      *PostAPIV1LiveAgentResumeErrorResponseJSON409
+	JSON422      *PostAPIV1LiveAgentResumeErrorResponseJSON422
+	JSON429      *PostAPIV1LiveAgentResumeErrorResponseJSON429
+	JSON500      *PostAPIV1LiveAgentResumeErrorResponseJSON500
+	JSON501      *PostAPIV1LiveAgentResumeErrorResponseJSON501
+	JSON502      *PostAPIV1LiveAgentResumeErrorResponseJSON502
+	JSON503      *PostAPIV1LiveAgentResumeErrorResponseJSON503
+	JSON504      *PostAPIV1LiveAgentResumeErrorResponseJSON504
+}
+
+type GetAPIV1LiveSessionsResp struct {
+	HTTPResponse *http.Response
+	Body         []byte
+	StatusCode   int
+	JSON200      *GetAPIV1LiveSessionsResponse
+	JSON400      *GetAPIV1LiveSessionsErrorResponse
+	JSON401      *GetAPIV1LiveSessionsErrorResponseJSON
+	JSON403      *GetAPIV1LiveSessionsErrorResponseJSON403
+	JSON404      *GetAPIV1LiveSessionsErrorResponseJSON404
+	JSON409      *GetAPIV1LiveSessionsErrorResponseJSON409
+	JSON500      *GetAPIV1LiveSessionsErrorResponseJSON500
+	JSON501      *GetAPIV1LiveSessionsErrorResponseJSON501
+	JSON502      *GetAPIV1LiveSessionsErrorResponseJSON502
+	JSON503      *GetAPIV1LiveSessionsErrorResponseJSON503
+	JSON504      *GetAPIV1LiveSessionsErrorResponseJSON504
+}
+
+type PostAPIV1LiveSessionsIDFocusResp struct {
+	HTTPResponse *http.Response
+	Body         []byte
+	StatusCode   int
+	JSON200      *PostAPIV1LiveSessionsIDFocusResponse
+	JSON400      *PostAPIV1LiveSessionsIDFocusErrorResponse
+	JSON401      *PostAPIV1LiveSessionsIDFocusErrorResponseJSON
+	JSON403      *PostAPIV1LiveSessionsIDFocusErrorResponseJSON403
+	JSON404      *PostAPIV1LiveSessionsIDFocusErrorResponseJSON404
+	JSON409      *PostAPIV1LiveSessionsIDFocusErrorResponseJSON409
+	JSON422      *PostAPIV1LiveSessionsIDFocusErrorResponseJSON422
+	JSON500      *PostAPIV1LiveSessionsIDFocusErrorResponseJSON500
+	JSON501      *PostAPIV1LiveSessionsIDFocusErrorResponseJSON501
+	JSON502      *PostAPIV1LiveSessionsIDFocusErrorResponseJSON502
+	JSON503      *PostAPIV1LiveSessionsIDFocusErrorResponseJSON503
+	JSON504      *PostAPIV1LiveSessionsIDFocusErrorResponseJSON504
 }
 
 type GetAPIV1MachinesResp struct {
@@ -31451,6 +32482,498 @@ func (i IntegrationsdocbankMatch) Validate() error {
 }
 
 type KataStatus = kata.Status
+
+type LiveAgentResumeRequest struct {
+	// SessionID Claude Code session ID (a lowercase UUID) to resume
+	SessionID string `json:"session_id" validate:"required,min=1"`
+}
+
+func (l LiveAgentResumeRequest) Validate() error {
+	return runtime.ConvertValidatorError(typesValidator.Struct(l))
+}
+
+type LiveAgentResumeResponse struct {
+	// Cwd Folder the session resumed in: where its transcript says it ran
+	Cwd string `json:"cwd" validate:"required"`
+
+	// Terminal Where the session resumed: default_terminal of the Live settings
+	Terminal LiveAgentResumeResponseTerminal `json:"terminal" validate:"required"`
+
+	// TerminalID The built-in terminal's ID, when it resumed in one
+	TerminalID *string `json:"terminal_id,omitempty"`
+}
+
+func (l LiveAgentResumeResponse) Validate() error {
+	var errors runtime.ValidationErrors
+	if err := typesValidator.Var(l.Cwd, "required"); err != nil {
+		errors = errors.Append("Cwd", err)
+	}
+	if v, ok := any(l.Terminal).(runtime.Validator); ok {
+		if err := v.Validate(); err != nil {
+			errors = errors.Append("Terminal", err)
+		}
+	}
+	if len(errors) == 0 {
+		return nil
+	}
+	return errors
+}
+
+type LiveFocusResponse struct {
+	// BuiltinTerminal Built-in terminal ID when the session runs in one: the UI shows that terminal, as no window was raised
+	BuiltinTerminal *string `json:"builtin_terminal,omitempty"`
+}
+
+type LivePreview struct {
+	// AssistantIsNewer The assistant text came after the last user message
+	AssistantIsNewer  bool    `json:"assistant_is_newer"`
+	LastAssistantText *string `json:"last_assistant_text,omitempty"`
+
+	// LastTools Tool calls of the last assistant turn
+	LastTools       []LiveToolUse `json:"last_tools" validate:"required"`
+	LastUserMessage *string       `json:"last_user_message,omitempty"`
+
+	// MessageCount Messages in the transcript tail since the last /clear
+	MessageCount int64 `json:"message_count"`
+}
+
+func (l LivePreview) Validate() error {
+	var errors runtime.ValidationErrors
+	if err := typesValidator.Var(l.LastTools, "required"); err != nil {
+		errors = errors.Append("LastTools", err)
+	}
+	for i, item := range l.LastTools {
+		if v, ok := any(item).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append(fmt.Sprintf("LastTools[%d]", i), err)
+			}
+		}
+	}
+	if len(errors) == 0 {
+		return nil
+	}
+	return errors
+}
+
+type LiveSession struct {
+	// Branch Git branch recorded in the transcript
+	Branch *string `json:"branch,omitempty"`
+
+	// Cwd Working directory of the claude process
+	Cwd string `json:"cwd" validate:"required"`
+
+	// ID Claude Code session ID, or pid-<pid> when the session has none yet
+	ID string `json:"id" validate:"required"`
+
+	// LastActivity Transcript modification time (RFC 3339)
+	LastActivity *string `json:"last_activity,omitempty"`
+
+	// Orphaned No terminal shows the session: a detached tmux session or a closed terminal
+	Orphaned bool `json:"orphaned"`
+
+	// PendingToolUse The last assistant turn requested a tool whose result has not arrived
+	PendingToolUse bool `json:"pending_tool_use"`
+
+	// Pid Process ID of the claude process
+	Pid     int64       `json:"pid"`
+	Preview LivePreview `json:"preview"`
+
+	// Project Last path segment of the working directory
+	Project string `json:"project" validate:"required"`
+
+	// Stale The transcript has not changed for the stale threshold
+	Stale bool `json:"stale"`
+
+	// StartedAt First timestamp in the transcript
+	StartedAt *string           `json:"started_at,omitempty"`
+	Status    LiveSessionStatus `json:"status" validate:"required"`
+
+	// StatusFromRegistry True when Claude Code's session registry reported the status
+	StatusFromRegistry bool         `json:"status_from_registry"`
+	Terminal           LiveTerminal `json:"terminal"`
+
+	// Title The /rename title, else Claude Code's AI title, else the first prompt
+	Title *string `json:"title,omitempty"`
+
+	// TranscriptPath Path of the session's JSONL transcript
+	TranscriptPath *string              `json:"transcript_path,omitempty"`
+	Work           *LiveworkSessionWork `json:"work,omitempty"`
+}
+
+func (l LiveSession) Validate() error {
+	var errors runtime.ValidationErrors
+	if err := typesValidator.Var(l.Cwd, "required"); err != nil {
+		errors = errors.Append("Cwd", err)
+	}
+	if err := typesValidator.Var(l.ID, "required"); err != nil {
+		errors = errors.Append("ID", err)
+	}
+	if v, ok := any(l.Preview).(runtime.Validator); ok {
+		if err := v.Validate(); err != nil {
+			errors = errors.Append("Preview", err)
+		}
+	}
+	if err := typesValidator.Var(l.Project, "required"); err != nil {
+		errors = errors.Append("Project", err)
+	}
+	if v, ok := any(l.Status).(runtime.Validator); ok {
+		if err := v.Validate(); err != nil {
+			errors = errors.Append("Status", err)
+		}
+	}
+	if v, ok := any(l.Terminal).(runtime.Validator); ok {
+		if err := v.Validate(); err != nil {
+			errors = errors.Append("Terminal", err)
+		}
+	}
+	if l.Work != nil {
+		if v, ok := any(l.Work).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append("Work", err)
+			}
+		}
+	}
+	if len(errors) == 0 {
+		return nil
+	}
+	return errors
+}
+
+type LiveSnapshot struct {
+	ScannedAt time.Time     `json:"scanned_at" validate:"required"`
+	Sessions  []LiveSession `json:"sessions" validate:"required"`
+}
+
+func (l LiveSnapshot) Validate() error {
+	var errors runtime.ValidationErrors
+	if err := typesValidator.Var(l.ScannedAt, "required"); err != nil {
+		errors = errors.Append("ScannedAt", err)
+	}
+	if err := typesValidator.Var(l.Sessions, "required"); err != nil {
+		errors = errors.Append("Sessions", err)
+	}
+	for i, item := range l.Sessions {
+		if v, ok := any(item).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append(fmt.Sprintf("Sessions[%d]", i), err)
+			}
+		}
+	}
+	if len(errors) == 0 {
+		return nil
+	}
+	return errors
+}
+
+type LiveTerminal struct {
+	// App Terminal app ID: builtin, iterm, terminal-app, ghostty, kitty, wezterm, alacritty, warp, cmux or unknown
+	App string `json:"app" validate:"required"`
+
+	// AppName Display name of the terminal app
+	AppName string `json:"app_name" validate:"required"`
+
+	// HostApp App bundle a session outside any known terminal runs in, such as an editor
+	HostApp *string `json:"host_app,omitempty"`
+
+	// ID Built-in terminal ID, when app is builtin
+	ID   *string       `json:"id,omitempty"`
+	Tmux *LiveTmuxPane `json:"tmux,omitempty"`
+
+	// Tty TTY of the terminal tab (the tmux client's in tmux)
+	Tty *string `json:"tty,omitempty"`
+}
+
+func (l LiveTerminal) Validate() error {
+	var errors runtime.ValidationErrors
+	if err := typesValidator.Var(l.App, "required"); err != nil {
+		errors = errors.Append("App", err)
+	}
+	if err := typesValidator.Var(l.AppName, "required"); err != nil {
+		errors = errors.Append("AppName", err)
+	}
+	if l.Tmux != nil {
+		if v, ok := any(l.Tmux).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append("Tmux", err)
+			}
+		}
+	}
+	if len(errors) == 0 {
+		return nil
+	}
+	return errors
+}
+
+type LiveTmuxPane struct {
+	Pane    int64  `json:"pane"`
+	Session string `json:"session" validate:"required"`
+	Window  int64  `json:"window"`
+}
+
+func (l LiveTmuxPane) Validate() error {
+	return runtime.ConvertValidatorError(typesValidator.Struct(l))
+}
+
+type LiveToolUse struct {
+	Description *string `json:"description,omitempty"`
+
+	// Input Short summary of the tool input
+	Input *string `json:"input,omitempty"`
+	Name  string  `json:"name" validate:"required"`
+
+	// Warnings Risky patterns in a Bash command
+	Warnings []string `json:"warnings" validate:"required"`
+}
+
+func (l LiveToolUse) Validate() error {
+	return runtime.ConvertValidatorError(typesValidator.Struct(l))
+}
+
+type LiveworkChecksDetail struct {
+	Failing int64 `json:"failing"`
+	Passing int64 `json:"passing"`
+	Pending int64 `json:"pending"`
+	Total   int64 `json:"total"`
+}
+
+type LiveworkFixItem struct {
+	Blocking bool `json:"blocking"`
+
+	// Count Failing checks or unresolved threads, when known
+	Count *int64              `json:"count,omitempty"`
+	Kind  LiveworkFixItemKind `json:"kind" validate:"required"`
+}
+
+func (l LiveworkFixItem) Validate() error {
+	var errors runtime.ValidationErrors
+	if v, ok := any(l.Kind).(runtime.Validator); ok {
+		if err := v.Validate(); err != nil {
+			errors = errors.Append("Kind", err)
+		}
+	}
+	if len(errors) == 0 {
+		return nil
+	}
+	return errors
+}
+
+type LiveworkPRStatus struct {
+	// AutoMerge GitHub merges the pull request on its own once it can
+	AutoMerge    bool                   `json:"auto_merge"`
+	Checks       LiveworkPRStatusChecks `json:"checks" validate:"required"`
+	ChecksDetail *LiveworkChecksDetail  `json:"checks_detail,omitempty"`
+	CommentCount int64                  `json:"comment_count"`
+	Draft        bool                   `json:"draft"`
+
+	// HeadOid The commit the head pointed to when the status was read
+	HeadOid      *string `json:"head_oid,omitempty"`
+	InMergeQueue bool    `json:"in_merge_queue"`
+
+	// MergeStateStatus GitHub's merge state: BEHIND, BLOCKED, CLEAN, DIRTY, DRAFT, HAS_HOOKS, UNKNOWN or UNSTABLE
+	MergeStateStatus string                    `json:"merge_state_status" validate:"required"`
+	Mergeable        LiveworkPRStatusMergeable `json:"mergeable" validate:"required"`
+
+	// ReviewDecision Empty when the repo needs no review
+	ReviewDecision *LiveworkPRStatusReviewDecision `json:"review_decision,omitempty"`
+
+	// StaleFrom When the status was read, set when GitHub could not be read since it went out of date
+	StaleFrom         *time.Time            `json:"stale_from,omitempty"`
+	State             LiveworkPRStatusState `json:"state" validate:"required"`
+	UnresolvedThreads int64                 `json:"unresolved_threads"`
+	URL               string                `json:"url" validate:"required"`
+}
+
+func (l LiveworkPRStatus) Validate() error {
+	var errors runtime.ValidationErrors
+	if v, ok := any(l.Checks).(runtime.Validator); ok {
+		if err := v.Validate(); err != nil {
+			errors = errors.Append("Checks", err)
+		}
+	}
+	if l.ChecksDetail != nil {
+		if v, ok := any(l.ChecksDetail).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append("ChecksDetail", err)
+			}
+		}
+	}
+	if err := typesValidator.Var(l.MergeStateStatus, "required"); err != nil {
+		errors = errors.Append("MergeStateStatus", err)
+	}
+	if v, ok := any(l.Mergeable).(runtime.Validator); ok {
+		if err := v.Validate(); err != nil {
+			errors = errors.Append("Mergeable", err)
+		}
+	}
+	if l.ReviewDecision != nil {
+		if v, ok := any(l.ReviewDecision).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append("ReviewDecision", err)
+			}
+		}
+	}
+	if v, ok := any(l.State).(runtime.Validator); ok {
+		if err := v.Validate(); err != nil {
+			errors = errors.Append("State", err)
+		}
+	}
+	if err := typesValidator.Var(l.URL, "required"); err != nil {
+		errors = errors.Append("URL", err)
+	}
+	if len(errors) == 0 {
+		return nil
+	}
+	return errors
+}
+
+type LiveworkRepoChanges struct {
+	Branch *string `json:"branch,omitempty"`
+	Name   string  `json:"name" validate:"required"`
+
+	// OtherFiles How many other files have uncommitted changes
+	OtherFiles int64 `json:"other_files"`
+
+	// OwnFiles Changed files the session edited itself, relative to the repo root
+	OwnFiles []string `json:"own_files" validate:"required"`
+
+	// Path Root directory of the repo or worktree
+	Path string `json:"path" validate:"required"`
+}
+
+func (l LiveworkRepoChanges) Validate() error {
+	return runtime.ConvertValidatorError(typesValidator.Struct(l))
+}
+
+type LiveworkRepoRef struct {
+	// Branch Branch the session works on there
+	Branch *string `json:"branch,omitempty"`
+	Name   string  `json:"name" validate:"required"`
+
+	// Path Root directory of the repo or worktree
+	Path string `json:"path" validate:"required"`
+}
+
+func (l LiveworkRepoRef) Validate() error {
+	return runtime.ConvertValidatorError(typesValidator.Struct(l))
+}
+
+type LiveworkSessionPR struct {
+	// Fixes What the open pull request needs, in the order to do it
+	Fixes []LiveworkFixItem `json:"fixes" validate:"required"`
+
+	// Hidden A merged or closed pull request a card folds into its +n chip
+	Hidden bool `json:"hidden"`
+
+	// Label repo#number
+	Label string `json:"label" validate:"required"`
+
+	// ReadyToMerge Open with no merge blockers, failing or pending checks, or open review
+	ReadyToMerge bool              `json:"ready_to_merge"`
+	Status       *LiveworkPRStatus `json:"status,omitempty"`
+	URL          string            `json:"url" validate:"required"`
+}
+
+func (l LiveworkSessionPR) Validate() error {
+	var errors runtime.ValidationErrors
+	if err := typesValidator.Var(l.Fixes, "required"); err != nil {
+		errors = errors.Append("Fixes", err)
+	}
+	for i, item := range l.Fixes {
+		if v, ok := any(item).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append(fmt.Sprintf("Fixes[%d]", i), err)
+			}
+		}
+	}
+	if err := typesValidator.Var(l.Label, "required"); err != nil {
+		errors = errors.Append("Label", err)
+	}
+	if l.Status != nil {
+		if v, ok := any(l.Status).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append("Status", err)
+			}
+		}
+	}
+	if err := typesValidator.Var(l.URL, "required"); err != nil {
+		errors = errors.Append("URL", err)
+	}
+	if len(errors) == 0 {
+		return nil
+	}
+	return errors
+}
+
+type LiveworkSessionWork struct {
+	// Branch Branch checked out in the session's working directory
+	Branch *string `json:"branch,omitempty"`
+
+	// Changes Repos the session works in with uncommitted changes, its own directory's first
+	Changes []LiveworkRepoChanges `json:"changes" validate:"required"`
+
+	// MainWorktree Main checkout, when the working directory is in a linked worktree
+	MainWorktree *string `json:"main_worktree,omitempty"`
+
+	// Prs Pull requests of the session's work, most relevant first
+	Prs []LiveworkSessionPR `json:"prs" validate:"required"`
+
+	// Repos Other repos the session changed, most recent first
+	Repos []LiveworkRepoRef `json:"repos" validate:"required"`
+
+	// Root Root of the repo holding the session's working directory
+	Root *string `json:"root,omitempty"`
+
+	// Unpushed Branches with commits no open pull request contains
+	Unpushed []LiveworkRepoRef `json:"unpushed" validate:"required"`
+}
+
+func (l LiveworkSessionWork) Validate() error {
+	var errors runtime.ValidationErrors
+	if err := typesValidator.Var(l.Changes, "required"); err != nil {
+		errors = errors.Append("Changes", err)
+	}
+	for i, item := range l.Changes {
+		if v, ok := any(item).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append(fmt.Sprintf("Changes[%d]", i), err)
+			}
+		}
+	}
+	if err := typesValidator.Var(l.Prs, "required"); err != nil {
+		errors = errors.Append("Prs", err)
+	}
+	for i, item := range l.Prs {
+		if v, ok := any(item).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append(fmt.Sprintf("Prs[%d]", i), err)
+			}
+		}
+	}
+	if err := typesValidator.Var(l.Repos, "required"); err != nil {
+		errors = errors.Append("Repos", err)
+	}
+	for i, item := range l.Repos {
+		if v, ok := any(item).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append(fmt.Sprintf("Repos[%d]", i), err)
+			}
+		}
+	}
+	if err := typesValidator.Var(l.Unpushed, "required"); err != nil {
+		errors = errors.Append("Unpushed", err)
+	}
+	for i, item := range l.Unpushed {
+		if v, ok := any(item).(runtime.Validator); ok {
+			if err := v.Validate(); err != nil {
+				errors = errors.Append(fmt.Sprintf("Unpushed[%d]", i), err)
+			}
+		}
+	}
+	if len(errors) == 0 {
+		return nil
+	}
+	return errors
+}
 
 type MachinesResponse struct {
 	MachineAliases map[string]string `json:"machine_aliases"`

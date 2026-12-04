@@ -393,6 +393,10 @@ func newServer(opts ServeOptions) *mcp.Server {
 		}, t.listFrictionPatterns)
 	}
 
+	if !memoryOnly && service.SupportsLive(opts.Service) {
+		addLiveTools(s, t)
+	}
+
 	return s
 }
 
