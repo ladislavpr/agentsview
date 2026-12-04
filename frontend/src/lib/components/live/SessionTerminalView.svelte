@@ -20,6 +20,12 @@
   let { sessionId, agent, transcript }: Props = $props();
 
   const offers = $derived(sessionTerminal.offersTerminal(sessionId));
+
+  // Leaving the session forgets the ended terminal kept readable on it.
+  $effect(() => {
+    const id = sessionId;
+    return () => sessionTerminal.leave(id);
+  });
   const view = $derived(offers ? sessionTerminal.view(sessionId) : "transcript");
   // Remote sessions have host-prefixed IDs (host~rawID): they run elsewhere.
   const canResume = $derived(agent === "claude" && !sessionId.includes("~"));

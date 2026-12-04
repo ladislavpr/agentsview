@@ -9,8 +9,8 @@
 
   /**
    * The session page's Terminal view: the session's built-in terminal, or
-   * what keeps it from showing here. Mounted per session, so a terminal
-   * that ended while it showed stays readable until the page moves on;
+   * what keeps it from showing here. A terminal that ended while it showed
+   * stays readable until the user leaves the session (the store keeps it);
    * coming back later shows "The session ended" instead.
    */
   interface Props {
@@ -21,17 +21,13 @@
 
   let { sessionId, canResume }: Props = $props();
 
-  /** The terminal that ended while it showed here. */
-  let kept: string | undefined = $state();
-
-  const view = $derived(sessionTerminal.state(sessionId, kept));
+  const view = $derived(sessionTerminal.state(sessionId));
   const resuming = $derived(sessionTerminal.resuming(sessionId));
   const resumeError = $derived(sessionTerminal.error(sessionId));
   const focusState = $derived(liveControl.state(sessionId));
 
   function ended(id: string, whileShown: boolean) {
-    sessionTerminal.markEnded(id);
-    if (whileShown) kept = id;
+    sessionTerminal.markEnded(id, whileShown ? sessionId : undefined);
   }
 
   function resume() {

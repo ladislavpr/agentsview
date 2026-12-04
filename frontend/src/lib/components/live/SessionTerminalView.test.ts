@@ -200,6 +200,31 @@ describe("SessionTerminalView", () => {
     expect(button("Resume here")).toBeDefined();
   });
 
+  it("keeps a terminal of the live index that ended while it showed until the user leaves", () => {
+    // The store marks terminals ended by id across tests: one no other ends.
+    liveSessions.sessions = [
+      live({ app: "builtin", app_name: "Built-in terminal", id: "t21", tty: "/dev/ttys010" }),
+    ];
+    sessionTerminal.setView(sessionId, "terminal");
+    render();
+    sockets[0]!.onHello?.(info("t21"), true);
+    sockets[0]!.onExit(0);
+    // The session ended, so the live index drops it.
+    liveSessions.sessions = [];
+    flushSync();
+    expect(q("[role='region'][aria-label='Session terminal']")).not.toBeNull();
+    expect(q("[role='status']")?.textContent).toContain("The session ended");
+    expect(button("Transcript")).toBeDefined();
+
+    // Leaving the session and coming back shows the transcript alone.
+    unmount(component!);
+    component = undefined;
+    render();
+    expect(q("[data-testid='transcript']")).not.toBeNull();
+    expect(q("[role='region'][aria-label='Session terminal']")).toBeNull();
+    expect(() => button("Terminal")).toThrow();
+  });
+
   it("looks for the terminal when Resume here finds the session just resumed", async () => {
     sessionTerminal.show(sessionId, "t1");
     sessionTerminal.markEnded("t1");

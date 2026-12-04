@@ -38,7 +38,8 @@ export interface TerminalViewInput {
   opened: string | undefined;
   /** Whether a terminal is known to have ended or closed. */
   ended: (terminalId: string) => boolean;
-  /** The terminal that ended while it showed on this page. */
+  /** The terminal that ended while it showed on this page; it stays
+   * readable after the live index drops the session. */
   kept: string | undefined;
   /** The server said the session runs, and the page waits for it. */
   awaiting: boolean;
@@ -56,7 +57,7 @@ export function terminalViewState(input: TerminalViewInput): TerminalViewState {
   // A resume found the session running: its new terminal outranks the
   // ended one.
   if (input.awaiting) return { kind: "looking" };
-  if (input.kept && ids.includes(input.kept)) {
+  if (input.kept && (ids.length === 0 || ids.includes(input.kept))) {
     return { kind: "terminal", id: input.kept, ended: true };
   }
   if (ids.length > 0) return { kind: "ended" };
@@ -75,6 +76,8 @@ class SessionTerminalStore {
   #views: Record<string, SessionView> = $state({});
   #opened: Record<string, string> = $state({});
   #ended: Record<string, true> = $state({});
+  /** Per session, the terminal that ended while its page showed it. */
+  #kept: Record<string, string> = $state({});
   #awaiting: Record<string, true> = $state({});
   #errors: Record<string, string> = $state({});
   #awaitTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -90,21 +93,23 @@ class SessionTerminalStore {
   }
 
   /** Whether the session page offers the Terminal view: the session runs,
-   * or a terminal was opened for it here. */
+   * a terminal was opened for it here, or its terminal ended while the
+   * page showed it. */
   offersTerminal(sessionId: string): boolean {
     return (
       liveSessions.byId.has(sessionId) ||
       this.#opened[sessionId] !== undefined ||
-      this.#awaiting[sessionId] !== undefined
+      this.#awaiting[sessionId] !== undefined ||
+      this.#kept[sessionId] !== undefined
     );
   }
 
-  state(sessionId: string, kept?: string): TerminalViewState {
+  state(sessionId: string): TerminalViewState {
     return terminalViewState({
       live: liveSessions.byId.get(sessionId),
       opened: this.#opened[sessionId],
       ended: (id) => this.#ended[id] !== undefined,
-      kept,
+      kept: this.#kept[sessionId],
       awaiting: this.#awaiting[sessionId] !== undefined,
     });
   }
@@ -122,14 +127,24 @@ class SessionTerminalStore {
   /** Shows `terminalId` as the session's terminal, on the Terminal view. */
   show(sessionId: string, terminalId: string) {
     this.#opened[sessionId] = terminalId;
+    delete this.#kept[sessionId];
     this.#views[sessionId] = "terminal";
     this.#stopAwaiting(sessionId);
   }
 
   /** Records that a terminal ended or was closed: it is not shown as
-   * running again. */
-  markEnded(terminalId: string) {
+   * running again. `shownFor` names the session whose page showed it
+   * running: its last output stays readable there until the user leaves
+   * the session or resumes it. */
+  markEnded(terminalId: string, shownFor?: string) {
     this.#ended[terminalId] = true;
+    if (shownFor !== undefined) this.#kept[shownFor] = terminalId;
+  }
+
+  /** The user left the session's page: an ended terminal kept readable
+   * there is not shown again. */
+  leave(sessionId: string) {
+    delete this.#kept[sessionId];
   }
 
   /**

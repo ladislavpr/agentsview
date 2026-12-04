@@ -79,6 +79,16 @@ describe("terminalViewState", () => {
       { kind: "terminal", id: "t1", ended: true },
     ],
     [
+      "a terminal that ended while it showed, after the live index dropped the session",
+      input({ ended: endedT1, kept: "t1" }),
+      { kind: "terminal", id: "t1", ended: true },
+    ],
+    [
+      "a kept terminal while the live index names another one that ended",
+      input({ live: builtin("t3"), ended: () => true, kept: "t1" }),
+      { kind: "ended" },
+    ],
+    [
       "a new terminal while the live index still names the ended one",
       input({ live: builtin("t1"), opened: "t2", ended: endedT1 }),
       { kind: "terminal", id: "t2", ended: false },
