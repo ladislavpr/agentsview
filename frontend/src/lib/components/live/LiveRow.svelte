@@ -51,7 +51,7 @@
   const selected = $derived(liveControl.selectedId === session.id);
   const replyOpen = $derived((selected || waiting === "reply") && canReply(session));
   const actionError = $derived(liveControl.state(session.id).error);
-  const errorId = $derived(`live-row-error-${session.pid}`);
+  const errorId = $derived(`live-row-error-${session.id}`);
   const pendingTool = $derived(
     waiting === "approval" ? session.preview.last_tools[0] : undefined,
   );

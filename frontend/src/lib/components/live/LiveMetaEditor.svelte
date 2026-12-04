@@ -26,7 +26,7 @@
   let description = $state(saved?.description ?? "");
   let saving = $state(false);
   let error: string | null = $state(null);
-  const errorId = $derived(`live-meta-error-${session.pid}`);
+  const errorId = $derived(`live-meta-error-${session.id}`);
 
   async function save() {
     if (saving) return;

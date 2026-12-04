@@ -28,8 +28,8 @@
   const ready = $derived((work?.prs ?? []).filter((pr) => pr.ready_to_merge));
   const several = $derived(toFix.length + ready.length > 1);
   const any = $derived(unpushed.length + toFix.length + ready.length > 0);
-  const reasonId = $derived(`live-next-reason-${session.pid}`);
-  const errorId = $derived(`live-next-error-${session.pid}`);
+  const reasonId = $derived(`live-next-reason-${session.id}`);
+  const errorId = $derived(`live-next-error-${session.id}`);
 
   function send(kind: "open_pr" | "fix_pr", target: string) {
     void liveNextActions.send(session.id, kind, target);

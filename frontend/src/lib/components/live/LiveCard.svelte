@@ -51,7 +51,7 @@
     void now;
     return formatRelativeTime(session.last_activity);
   });
-  const titleId = $derived(`live-card-title-${session.pid}`);
+  const titleId = $derived(`live-card-title-${session.id}`);
 
   function open(event: MouseEvent) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)

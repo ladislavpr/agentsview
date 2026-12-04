@@ -167,4 +167,46 @@ describe("LiveCard", () => {
     expect(card.getAttribute("aria-current")).toBe("true");
     liveControl.select(null);
   });
+
+  it("names and describes each card from its own elements when two sessions share a process", () => {
+    // A cleared conversation goes on in the same process under a new id.
+    const work = {
+      root: "/work/shop",
+      branch: "feat/cart",
+      changes: [],
+      prs: [],
+      repos: [],
+      unpushed: [{ name: "shop", path: "/work/shop", branch: "feat/cart" }],
+    };
+    const first = session({ title: "Old conversation", work });
+    const second = session({
+      id: "0b6c3a52-1111-4222-8333-944455557777",
+      title: "New conversation",
+      work,
+    });
+    const others = [first, second].map((s) =>
+      mount(LiveCard, { target: document.body, props: { session: s, now: Date.now() } }),
+    );
+    flushSync();
+    try {
+      const cards = [...document.querySelectorAll<HTMLElement>(".live-card")];
+      expect(cards).toHaveLength(2);
+      for (const card of cards) {
+        const refs = [...card.querySelectorAll<HTMLElement>("[aria-describedby]")].flatMap((el) =>
+          el.getAttribute("aria-describedby")!.split(" "),
+        );
+        refs.push(card.getAttribute("aria-labelledby")!);
+        // The working sessions explain why Open PR waits.
+        expect(refs.length).toBeGreaterThan(1);
+        for (const id of refs) {
+          expect(card.contains(document.getElementById(id))).toBe(true);
+        }
+      }
+      const label = (card: HTMLElement) =>
+        document.getElementById(card.getAttribute("aria-labelledby")!)!.textContent;
+      expect(cards.map(label)).toEqual(["Old conversation", "New conversation"]);
+    } finally {
+      for (const c of others) unmount(c);
+    }
+  });
 });

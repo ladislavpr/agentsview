@@ -25,7 +25,7 @@
 
   const actionState = $derived(liveControl.state(session.id));
   const approvable = $derived(canApprove(session));
-  const errorId = $derived(`live-action-error-${session.pid}`);
+  const errorId = $derived(`live-action-error-${session.id}`);
 
   function label(action: LiveAction, idle: string): string {
     return actionState.done === action ? m.live_action_sent() : idle;
