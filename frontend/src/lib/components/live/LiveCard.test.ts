@@ -99,6 +99,27 @@ describe("LiveCard", () => {
     expect(card.classList).toContain("live-card--waiting");
   });
 
+  it("shows a question asked with a tool, without Approve and Reject", () => {
+    const card = render(
+      session({
+        status: "waiting",
+        pending_tool_use: true,
+        preview: {
+          ...session().preview,
+          last_tools: [{ name: "AskUserQuestion", input: "Which branch?", warnings: [] }],
+        },
+      }),
+    );
+    const waiting = card.querySelector<HTMLElement>(".live-card__waiting")!;
+    expect(waiting.dataset.waiting).toBe("question");
+    expect(waiting.textContent).toContain("Asks you a question");
+    expect(waiting.querySelector(".live-tool__input")!.textContent).toBe("Which branch?");
+    const buttons = [...card.querySelectorAll("button")].map((b) => b.textContent!.trim());
+    expect(buttons).not.toContain("Approve");
+    expect(buttons).not.toContain("Reject");
+    expect(buttons).toContain("Focus terminal");
+  });
+
   it("asks for a reply, without tool calls, when waiting on a question", () => {
     const card = render(
       session({

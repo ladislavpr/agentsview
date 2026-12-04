@@ -446,6 +446,8 @@ func summarizeToolInput(name string, input jsontext.Value) string {
 	case "Skill":
 		s, _ := inputString(input, "skill")
 		return s
+	case "AskUserQuestion":
+		return firstQuestion(input)
 	case "Agent":
 		if s, ok := inputString(input, "description"); ok {
 			return s
@@ -455,6 +457,20 @@ func summarizeToolInput(name string, input jsontext.Value) string {
 	default:
 		return firstShortString(input)
 	}
+}
+
+// firstQuestion is the text of the first question an AskUserQuestion call
+// asks, so a card can show what the session wants to know.
+func firstQuestion(input jsontext.Value) string {
+	var call struct {
+		Questions []struct {
+			Question string `json:"question"`
+		} `json:"questions"`
+	}
+	if json.Unmarshal(input, &call, lenient) != nil || len(call.Questions) == 0 {
+		return ""
+	}
+	return truncate(call.Questions[0].Question, previewTextMaxRunes)
 }
 
 func isClear(text string) bool {

@@ -15,6 +15,7 @@
   import LiveStatusBadge from "./LiveStatusBadge.svelte";
   import LiveToolChip from "./LiveToolChip.svelte";
   import {
+    awaitingLabel,
     branchLabel,
     hasTranscript,
     previewLine,
@@ -42,10 +43,12 @@
   const branch = $derived(branchLabel(session.branch));
   const line = $derived(previewLine(session.preview));
   const waiting = $derived(waitingFor(session));
+  // A pending tool call the user must answer: allow it, or answer its question.
+  const asking = $derived(waiting === "approval" || waiting === "question");
   const tools = $derived(session.preview.last_tools);
   // Older tool calls say nothing about what an idle session does now.
   const showTools = $derived(
-    tools.length > 0 && (session.status === "working" || waiting === "approval"),
+    tools.length > 0 && (session.status === "working" || asking),
   );
   const activity = $derived.by(() => {
     void now;
@@ -124,9 +127,9 @@
   {#if waiting}
     <div class="live-card__waiting" data-waiting={waiting}>
       <strong>
-        {waiting === "approval" ? m.live_awaiting_approval() : m.live_awaiting_reply()}
+        {awaitingLabel(waiting)}
       </strong>
-      {#if waiting === "approval"}
+      {#if asking}
         {#each tools as tool, i (i)}
           <LiveToolChip {tool} />
         {/each}
@@ -147,7 +150,7 @@
 
   <LiveSummary {session} {now} />
 
-  {#if showTools && waiting !== "approval"}
+  {#if showTools && !asking}
     <div class="live-card__tools">
       {#each tools as tool, i (i)}
         <LiveToolChip {tool} />

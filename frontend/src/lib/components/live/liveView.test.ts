@@ -154,6 +154,23 @@ describe("waitingFor", () => {
       null,
     );
   });
+
+  it("tells a question asked with a tool from a tool to allow", () => {
+    const pending = (...names: string[]) =>
+      session("1", "/w", {
+        status: "waiting",
+        pending_tool_use: true,
+        preview: {
+          assistant_is_newer: true,
+          last_tools: names.map((name) => ({ name, warnings: [] })),
+          message_count: 1,
+        },
+      });
+    expect(waitingFor(pending("AskUserQuestion"))).toBe("question");
+    expect(waitingFor(pending("ExitPlanMode"))).toBe("question");
+    expect(waitingFor(pending("Bash"))).toBe("approval");
+    expect(waitingFor(pending("Read", "AskUserQuestion"))).toBe("question");
+  });
 });
 
 describe("terminalLabel", () => {

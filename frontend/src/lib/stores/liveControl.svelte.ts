@@ -1,6 +1,7 @@
 import { LiveService, type LiveFocusResponse, type LiveSession } from "../api/generated/index";
 import { ApiError } from "../api/runtime.js";
 import { m } from "../i18n/index.js";
+import { waitingFor } from "../components/live/liveView.js";
 import { failureMessage } from "../utils/failure.js";
 import { showBuiltinTerminal } from "./sessionTerminal.svelte.js";
 
@@ -24,16 +25,20 @@ export interface LiveActionState {
 
 const IDLE: LiveActionState = { busy: null, done: null, error: null };
 
-/** A session takes Approve (Return) and Reject (Escape) while a prompt
- * blocks on the user. A pending tool on a working session is just running,
- * so a key pressed then would land in whatever comes next. */
+/** A session takes Approve (Return) and Reject (Escape) while a tool
+ * permission prompt blocks on the user. A pending tool on a working session
+ * is just running, so a key pressed then would land in whatever comes next;
+ * a question has options of its own, which those keys would not answer. */
 export function canApprove(session: LiveSession): boolean {
-  return session.status === "waiting";
+  return waitingFor(session) === "approval";
 }
 
-/** A session takes typed text at its prompt: between turns or at a prompt. */
+/** A session takes typed text between turns or at a prompt, but not while
+ * it shows a question: typed digits would pick its options. */
 export function canReply(session: LiveSession): boolean {
-  return session.status === "idle" || session.status === "waiting";
+  if (session.status === "idle") return true;
+  const waiting = waitingFor(session);
+  return waiting === "approval" || waiting === "reply";
 }
 
 /** The message shown when `action` failed with `err`. The server's own

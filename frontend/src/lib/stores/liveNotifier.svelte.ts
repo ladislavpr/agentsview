@@ -37,6 +37,9 @@ export function liveNotice(session: LiveSession, alert: LiveAlert): LiveNotice {
     case "approval":
       body = m.live_notify_approval({ title });
       break;
+    case "question":
+      body = m.live_notify_question({ title });
+      break;
     case "reply":
       body = m.live_notify_reply({ title });
       break;

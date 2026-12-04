@@ -16,6 +16,7 @@
   import LiveStatusBadge from "./LiveStatusBadge.svelte";
   import LiveToolChip from "./LiveToolChip.svelte";
   import {
+    awaitingLabel,
     branchLabel,
     hasTranscript,
     terminalAppName,
@@ -53,7 +54,7 @@
   const actionError = $derived(liveControl.state(session.id).error);
   const errorId = $derived(`live-row-error-${session.id}`);
   const pendingTool = $derived(
-    waiting === "approval" ? session.preview.last_tools[0] : undefined,
+    waiting === "approval" || waiting === "question" ? session.preview.last_tools[0] : undefined,
   );
   const activity = $derived.by(() => {
     void now;
@@ -92,7 +93,7 @@
   {/if}
   {#if waiting}
     <span class="live-row__waiting" data-waiting={waiting}>
-      {waiting === "approval" ? m.live_awaiting_approval() : m.live_awaiting_reply()}
+      {awaitingLabel(waiting)}
       {#if pendingTool}
         <LiveToolChip tool={pendingTool} />
       {/if}

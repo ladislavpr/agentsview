@@ -1,7 +1,8 @@
 import type { LiveSession, LiveSessionStatus } from "../../api/generated/index";
+import { waitingFor } from "./liveView.js";
 
 /** A status change worth telling the user about. */
-export type LiveAlert = "approval" | "reply" | "finished-turn" | "errored";
+export type LiveAlert = "approval" | "question" | "reply" | "finished-turn" | "errored";
 
 /** working → idle notifies only after the session stays idle this long:
  * Claude Code goes idle for a moment between the turns of one task. */
@@ -85,7 +86,7 @@ export class LiveTransitions {
 function alertFor(prev: LiveSessionStatus, session: LiveSession): LiveAlert | null {
   switch (session.status) {
     case "waiting":
-      return session.pending_tool_use ? "approval" : "reply";
+      return waitingFor(session);
     case "errored":
       return "errored";
     case "idle":

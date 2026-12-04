@@ -49,6 +49,21 @@ describe("LiveTransitions", () => {
     expect(alerts).toEqual(["a approval", "b reply"]);
   });
 
+  it("alerts a question asked with a tool as a question, not an approval", () => {
+    transitions.update([s("a", "working")]);
+    transitions.update([
+      s("a", "waiting", {
+        pending_tool_use: true,
+        preview: {
+          assistant_is_newer: true,
+          last_tools: [{ name: "AskUserQuestion", warnings: [] }],
+          message_count: 1,
+        },
+      }),
+    ]);
+    expect(alerts).toEqual(["a question"]);
+  });
+
   it("alerts at once when a session hits an error", () => {
     transitions.update([s("a", "idle")]);
     transitions.update([s("a", "errored")]);

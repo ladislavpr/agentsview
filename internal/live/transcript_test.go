@@ -255,6 +255,14 @@ func TestToolSummaries(t *testing.T) {
 		{"agent description", toolUse("Agent", obj{"description": "Find callers", "prompt": "long"}), "Find callers", "Find callers", []string{}},
 		{"agent prompt", toolUse("Agent", obj{"prompt": "Find callers of X"}), "Find callers of X", "", []string{}},
 		{
+			"question", toolUse("AskUserQuestion", obj{"questions": []obj{
+				{"question": "Which branch?", "header": "Branch", "options": []obj{{"label": "main"}, {"label": "dev"}}},
+				{"question": "Push now?", "header": "Push"},
+			}}),
+			"Which branch?", "", []string{},
+		},
+		{"question without questions", toolUse("AskUserQuestion", obj{"questions": "oops"}), "", "", []string{}},
+		{
 			"other tool takes its first short string", toolUse("WebFetch", obj{"count": 3, "url": "https://example.com", "prompt": "summary"}),
 			"summary", "",
 			[]string{},

@@ -105,10 +105,34 @@ export function previewLine(preview: LivePreview): PreviewLine | null {
   return null;
 }
 
-/** What the session waits for, if anything: a tool approval or a reply. */
-export function waitingFor(session: LiveSession): "approval" | "reply" | null {
+/** Tools whose prompt asks the user to pick an answer rather than allow a
+ * call: Return would pick whichever option is highlighted and Escape would
+ * dismiss the question, so Approve and Reject do not fit them. */
+const QUESTION_TOOLS = new Set(["AskUserQuestion", "ExitPlanMode"]);
+
+/** What a waiting session waits for: a tool approval, an answer to a
+ * question it asked with a tool, or a reply at its prompt. */
+export type LiveWaiting = "approval" | "question" | "reply";
+
+export function waitingFor(
+  session: Pick<LiveSession, "status" | "pending_tool_use" | "preview">,
+): LiveWaiting | null {
   if (session.status !== "waiting") return null;
-  return session.pending_tool_use ? "approval" : "reply";
+  if (!session.pending_tool_use) return "reply";
+  return session.preview.last_tools.some((tool) => QUESTION_TOOLS.has(tool.name))
+    ? "question"
+    : "approval";
+}
+
+export function awaitingLabel(waiting: LiveWaiting): string {
+  switch (waiting) {
+    case "approval":
+      return m.live_awaiting_approval();
+    case "question":
+      return m.live_awaiting_question();
+    case "reply":
+      return m.live_awaiting_reply();
+  }
 }
 
 /** Sessions without a Claude session id yet are listed as `pid-<pid>`;
@@ -139,7 +163,14 @@ export function liveDotLabel(session: LiveSession): string {
     case "working":
       return m.live_dot_working();
     case "waiting":
-      return session.pending_tool_use ? m.live_dot_approval() : m.live_dot_reply();
+      switch (waitingFor(session)) {
+        case "approval":
+          return m.live_dot_approval();
+        case "question":
+          return m.live_dot_question();
+        default:
+          return m.live_dot_reply();
+      }
     case "idle":
       return m.live_dot_idle();
     case "errored":
