@@ -29,6 +29,11 @@ const (
 	// cached: sessions are polled every few seconds, and these rarely change
 	// faster.
 	shortTTL = 5 * time.Second
+	// rootTTL is how long a directory's repo root and a repo's main
+	// checkout stay cached: they rarely change, but a folder can become a
+	// repo (git init) or a worktree be moved, and the caches must not grow
+	// with every folder sessions ever touched.
+	rootTTL = 5 * time.Minute
 	// branchPRTTL and noBranchPRTTL are how long a branch's pull request,
 	// or the lack of one, stays cached.
 	branchPRTTL   = 60 * time.Second
@@ -176,9 +181,9 @@ type gitInfo struct {
 
 	mu sync.Mutex
 	// roots maps an existing directory to its repo root, "" when it is in
-	// no repo. A directory does not move between repos.
-	roots         map[string]string
-	mainWorktrees map[string]string
+	// no repo.
+	roots         map[string]cached[string]
+	mainWorktrees map[string]cached[string]
 	branches      map[string]cached[string]
 	commits       map[string]cached[*int]
 	statuses      map[string]cached[changedFiles]
@@ -196,8 +201,8 @@ func newGitInfo(git, gh Runner, now func() time.Time) *gitInfo {
 		gh:            gh,
 		now:           now,
 		pause:         &ghPause{},
-		roots:         map[string]string{},
-		mainWorktrees: map[string]string{},
+		roots:         map[string]cached[string]{},
+		mainWorktrees: map[string]cached[string]{},
 		branches:      map[string]cached[string]{},
 		commits:       map[string]cached[*int]{},
 		statuses:      map[string]cached[changedFiles]{},
@@ -231,15 +236,17 @@ func (g *gitInfo) repoRoot(ctx context.Context, dir string) string {
 		}
 		existing = parent
 	}
+	now := g.now()
 	g.mu.Lock()
-	root, ok := g.roots[existing]
+	c, ok := g.roots[existing]
 	g.mu.Unlock()
-	if ok {
-		return root
+	if ok && c.fresh(now) {
+		return c.val
 	}
 	callCtx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
 	out, err := g.git(callCtx, existing, "rev-parse", "--show-toplevel")
+	root := ""
 	switch {
 	case err == nil:
 		root = filepath.FromSlash(strings.TrimSpace(string(out)))
@@ -250,7 +257,7 @@ func (g *gitInfo) repoRoot(ctx context.Context, dir string) string {
 		return ""
 	}
 	g.mu.Lock()
-	g.roots[existing] = root
+	g.roots[existing] = cached[string]{val: root, at: now, ttl: rootTTL}
 	g.mu.Unlock()
 	return root
 }
@@ -285,14 +292,16 @@ func (g *gitInfo) countCommitsNotIn(ctx context.Context, dir, branch, ref string
 }
 
 // mainWorktree returns the main checkout of the repo whose root is root,
-// or "". Cached once known: a worktree does not change its main checkout.
+// or "". Cached for rootTTL once known.
 func (g *gitInfo) mainWorktree(ctx context.Context, root string) string {
+	now := g.now()
 	g.mu.Lock()
-	main, ok := g.mainWorktrees[root]
+	c, ok := g.mainWorktrees[root]
 	g.mu.Unlock()
-	if ok {
-		return main
+	if ok && c.fresh(now) {
+		return c.val
 	}
+	main := ""
 	out := g.output(ctx, root, "worktree", "list", "--porcelain")
 	// The first "worktree" line is always the main worktree.
 	for l := range strings.SplitSeq(out, "\n") {
@@ -305,7 +314,7 @@ func (g *gitInfo) mainWorktree(ctx context.Context, root string) string {
 		return ""
 	}
 	g.mu.Lock()
-	g.mainWorktrees[root] = main
+	g.mainWorktrees[root] = cached[string]{val: main, at: now, ttl: rootTTL}
 	g.mu.Unlock()
 	return main
 }
@@ -468,6 +477,8 @@ func (g *gitInfo) dropExpired() {
 	now := g.now()
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	dropStale(g.roots, now)
+	dropStale(g.mainWorktrees, now)
 	dropStale(g.branches, now)
 	dropStale(g.commits, now)
 	dropStale(g.statuses, now)

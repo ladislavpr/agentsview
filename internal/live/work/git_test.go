@@ -145,6 +145,30 @@ func TestReadChangedFilesNeverRunsAPlantedFSMonitor(t *testing.T) {
 	assert.NoFileExists(t, marker, "git status ran the repo's fsmonitor hook")
 }
 
+func TestRepoRootAndMainWorktreeAreAskedAgainAfterFiveMinutes(t *testing.T) {
+	git := newRealGit(t)
+	dir := tempBase(t)
+	clock := &fakeClock{now: cacheStart}
+	g := newGitInfo(git.runner, nil, clock.Now)
+	require.Empty(t, g.repoRoot(t.Context(), dir))
+	require.Empty(t, g.mainWorktree(t.Context(), dir))
+
+	gitIn(t, dir, "init", "-q", "-b", "main")
+	clock.Advance(rootTTL - time.Second)
+	assert.Empty(t, g.repoRoot(t.Context(), dir), "still cached")
+
+	clock.Advance(time.Second)
+	assert.Equal(t, dir, g.repoRoot(t.Context(), dir))
+	assert.Equal(t, dir, g.mainWorktree(t.Context(), dir))
+
+	clock.Advance(rootTTL)
+	g.dropExpired()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	assert.Empty(t, g.roots, "folders no session asked about lately are forgotten")
+	assert.Empty(t, g.mainWorktrees)
+}
+
 func TestRepoRootAsksTheNearestExistingDirectoryAndRemembersNoRepo(t *testing.T) {
 	git := newRealGit(t)
 	repo := newRepo(t)
