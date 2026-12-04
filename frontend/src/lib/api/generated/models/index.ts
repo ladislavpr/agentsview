@@ -376,6 +376,7 @@ export * from "./insightsResponse.ts";
 export * from "./integrationsdocbankMatch.ts";
 export * from "./integrationsdocbankMatchState.ts";
 export * from "./kataStatus.ts";
+export * from "./liveCleanupRequest.ts";
 export * from "./liveCreateSessionRequest.ts";
 export * from "./liveCreateSessionRequestTerminal.ts";
 export * from "./liveFocusResponse.ts";

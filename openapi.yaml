@@ -5948,6 +5948,16 @@ components:
         - state
         - project
       type: object
+    LiveCleanupRequest:
+      additionalProperties: false
+      properties:
+        expected_path:
+          description: "The worktree folder the user confirmed removing; 409 path_changed, with the folder the server would remove, when the session's worktree is another one. Send it: without it the check is skipped."
+          type: string
+        force:
+          description: Remove the worktree (and delete the branch) even when uncommitted changes or unpushed commits would be lost; without it that is 409 would_lose_work with their counts
+          type: boolean
+      type: object
     LiveCreateSessionRequest:
       additionalProperties: false
       properties:
@@ -18490,6 +18500,11 @@ paths:
           schema:
             description: Live session ID
             type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveCleanupRequest"
       responses:
         "200":
           content:
