@@ -50,20 +50,33 @@ async function flushBatch() {
 }
 
 describe("liveSummaries", () => {
-  it("asks for the sessions that become due together in one request", async () => {
-    store.watch([{ id: A, last_activity: "t1" }]);
-    await vi.advanceTimersByTimeAsync(500);
+  it("asks for each due session on its own, three at a time, and shows each as it lands", async () => {
+    const C = "0b6c3a52-1111-4222-8333-944455556603";
+    const D = "0b6c3a52-1111-4222-8333-944455556604";
+    const answers = new Map<string, (value: unknown) => void>();
+    summarize.mockImplementation(
+      ({ ids }: { ids: string[] }) => new Promise((resolve) => answers.set(ids[0]!, resolve)),
+    );
     store.watch([
       { id: A, last_activity: "t1" },
       { id: B, last_activity: "t1" },
       // A session without a transcript yet has nothing to summarize.
       { id: "pid-77", last_activity: "t1" },
+      { id: C, last_activity: "t1" },
+      { id: D, last_activity: "t1" },
     ]);
     expect(summarize).not.toHaveBeenCalled();
     await flushBatch();
-    expect(summarize).toHaveBeenCalledTimes(1);
-    expect(summarize).toHaveBeenCalledWith({ ids: [A, B] });
-    expect(store.summaries[A]?.text).toBe("Cart page done");
+    expect(summarize.mock.calls).toEqual([[{ ids: [A] }], [{ ids: [B] }], [{ ids: [C] }]]);
+    expect(store.pending).toEqual({ [A]: true, [B]: true, [C]: true });
+
+    answers.get(B)!({ summaries: { [B]: { summary: summary("2026-05-01T10:00:00Z") } } });
+    await vi.advanceTimersByTimeAsync(0);
+    // B's card shows its summary while A and C are still on their way, and
+    // D takes B's place.
+    expect(Object.keys(store.summaries)).toEqual([B]);
+    expect(store.pending).toEqual({ [A]: true, [C]: true, [D]: true });
+    expect(summarize).toHaveBeenLastCalledWith({ ids: [D] });
   });
 
   it("asks again only after the transcript changed and a minute passed", async () => {
@@ -92,6 +105,44 @@ describe("liveSummaries", () => {
     expect(summarize).toHaveBeenLastCalledWith({ ids: [B] });
   });
 
+  it("asks for a session that changed too soon once its minute is up, without another snapshot", async () => {
+    store.watch([{ id: A, last_activity: "t1" }]);
+    await flushBatch(); // asked at 10:00:02
+    await vi.advanceTimersByTimeAsync(10_000);
+    // The transcript changed once and the session went quiet: no snapshot
+    // follows this one.
+    store.watch([{ id: A, last_activity: "t2" }]);
+    await vi.advanceTimersByTimeAsync(45_000); // 10:00:57
+    expect(summarize).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5000 + mod.SUMMARY_BATCH_MS); // past 10:01:02 + batch
+    expect(summarize).toHaveBeenCalledTimes(2);
+    expect(summarize).toHaveBeenLastCalledWith({ ids: [A] });
+  });
+
+  it("asks for a failed summary again after the retry wait", async () => {
+    summarize.mockRejectedValueOnce(new Error("network down"));
+    summarize.mockResolvedValueOnce({ summaries: { [A]: { error: "model timed out" } } });
+    store.watch([{ id: A, last_activity: "t1" }]);
+    await flushBatch();
+    expect(summarize).toHaveBeenCalledTimes(1);
+    expect(store.summaries).toEqual({});
+
+    // The transcript is unchanged, yet the failure is asked for again.
+    await vi.advanceTimersByTimeAsync(mod.SUMMARY_RETRY_MS - 1000);
+    expect(summarize).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000 + mod.SUMMARY_BATCH_MS);
+    expect(summarize).toHaveBeenCalledTimes(2);
+
+    // A per-session error in the answer counts as a failure too.
+    await vi.advanceTimersByTimeAsync(mod.SUMMARY_RETRY_MS + mod.SUMMARY_BATCH_MS);
+    expect(summarize).toHaveBeenCalledTimes(3);
+    expect(store.summaries[A]?.text).toBe("Cart page done");
+
+    // Succeeded with the transcript unchanged: never again.
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(summarize).toHaveBeenCalledTimes(3);
+  });
+
   it("keeps failures quiet and reads the settings again when summaries went off", async () => {
     summarize.mockRejectedValueOnce(new ApiError(409, "summaries are off", "summaries_off"));
     settings.mockResolvedValue({
@@ -113,6 +164,24 @@ describe("liveSummaries", () => {
     store.stop();
     await flushBatch();
     expect(summarize).not.toHaveBeenCalled();
+  });
+
+  it("asks for nothing it was waiting on once stopped", async () => {
+    summarize.mockRejectedValueOnce(new Error("network down"));
+    store.watch([
+      { id: A, last_activity: "t1" },
+      { id: B, last_activity: "t1" },
+    ]);
+    await flushBatch();
+    await vi.advanceTimersByTimeAsync(10_000);
+    // A failed and waits for its retry; B changed and waits for its minute.
+    store.watch([
+      { id: A, last_activity: "t1" },
+      { id: B, last_activity: "t2" },
+    ]);
+    store.stop();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(summarize).toHaveBeenCalledTimes(2);
   });
 
   it("marks a summary older than the transcript's last change", () => {
