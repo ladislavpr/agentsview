@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
+	"go.kenn.io/agentsview/internal/live"
 	"go.kenn.io/agentsview/internal/live/terminal"
 	"go.kenn.io/agentsview/internal/live/work"
 )
@@ -22,46 +24,44 @@ type liveNextActionInput struct {
 // humaLiveNextAction types the prompt of a next action into an idle
 // session, through the same path as a typed reply. The server builds the
 // prompt from the session's work in the live snapshot; the client names
-// only the action and its target. Answers 404 for an unknown session, 409
-// not_idle unless the session is idle at its prompt, 400 when its work
+// only the action and its target. The session is judged by a scan made
+// for the request, and gets one prompt at a time (live.Monitor.Prompt).
+// Answers 404 for an unknown session, 409 not_idle unless the session is
+// idle at its prompt and done with the last prompt sent, 409 stale_work
+// for a pull request action on work read too long ago, 400 when its work
 // offers no such action for the target.
 func (s *Server) humaLiveNextAction(ctx context.Context, in *liveNextActionInput) (*noContentOutput, error) {
 	if err := s.requireLiveSessions(ctx); err != nil {
 		return nil, err
 	}
-	snap, err := s.live.Snapshot(ctx)
-	if err != nil {
-		return nil, internalError("live sessions scan", err)
-	}
-	idx := -1
-	for i, sess := range snap.Sessions {
-		if sess.ID == in.ID {
-			idx = i
-			break
-		}
-	}
-	if idx < 0 {
-		return nil, apiError(http.StatusNotFound, terminal.ErrNotFound.Error())
-	}
-	sess := snap.Sessions[idx]
-	if !work.CanTakePrompt(sess.PID, string(sess.Status)) {
-		return nil, apiErrorWithCode(http.StatusConflict, "not_idle",
-			"the session is not idle at its prompt, so a typed prompt could answer something else")
-	}
-	var sessionWork work.SessionWork
-	if sess.Work != nil {
-		sessionWork = *sess.Work
-	}
+	kind := work.ActionKind(in.Body.Kind)
 	_, settings := s.liveLifecycle.current()
-	prompt, err := work.Prompt(sessionWork, work.ActionKind(in.Body.Kind), in.Body.Target, settings.CreatePRPrompt)
-	if errors.Is(err, work.ErrNoAction) || errors.Is(err, work.ErrUnsafePrompt) {
+	var sendErr error
+	err := s.live.Prompt(ctx, in.ID, func(sess live.Session) (string, error) {
+		if sess.Work == nil {
+			return "", work.ErrNoAction
+		}
+		if err := work.CheckWorkAge(kind, time.Since(sess.WorkReadAt)); err != nil {
+			return "", err
+		}
+		return work.Prompt(*sess.Work, kind, in.Body.Target, settings.CreatePRPrompt)
+	}, func(ctx context.Context, prompt string) error {
+		sendErr = s.liveTerminal.SendText(ctx, in.ID, prompt)
+		return sendErr
+	})
+	switch {
+	case err == nil:
+		return &noContentOutput{Status: http.StatusNoContent}, nil
+	case sendErr != nil:
+		return nil, liveTerminalError("next action", sendErr)
+	case errors.Is(err, live.ErrSessionNotFound):
+		return nil, apiError(http.StatusNotFound, terminal.ErrNotFound.Error())
+	case errors.Is(err, live.ErrNotIdle):
+		return nil, apiErrorWithCode(http.StatusConflict, "not_idle", err.Error())
+	case errors.Is(err, work.ErrStaleWork):
+		return nil, apiErrorWithCode(http.StatusConflict, "stale_work", err.Error())
+	case errors.Is(err, work.ErrNoAction) || errors.Is(err, work.ErrUnsafePrompt):
 		return nil, apiError(http.StatusBadRequest, err.Error())
 	}
-	if err != nil {
-		return nil, internalError("live next action", err)
-	}
-	if err := s.liveTerminal.SendText(ctx, in.ID, prompt); err != nil {
-		return nil, liveTerminalError("next action", err)
-	}
-	return &noContentOutput{Status: http.StatusNoContent}, nil
+	return nil, internalError("live next action", err)
 }

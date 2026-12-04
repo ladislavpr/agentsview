@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,6 +37,7 @@ func liveWorkSession() live.Session {
 			Fixes:  []work.FixItem{{Kind: work.FixFailingChecks, Count: 2, Blocking: true}},
 		}},
 	}
+	s.WorkReadAt = time.Now()
 	return s
 }
 
@@ -132,6 +134,39 @@ func TestLiveNextActionRefuses(t *testing.T) {
 			assert.Empty(t, runner.sent(), "nothing is typed")
 		})
 	}
+}
+
+func TestLiveNextActionTypesOnePromptUntilTheSessionTookIt(t *testing.T) {
+	f, runner := newLiveTerminalFixture(t, liveWorkSession())
+	path := nextActionPath(liveWorkSession().ID)
+
+	w := serveJSON(t, f.handler, http.MethodPost, path, map[string]string{"kind": "commit", "target": "/work/alpha"})
+	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
+	// The session still shows idle: it may not have started on the commit,
+	// and could be about to ask for a permission the next prompt answers.
+	w = serveJSON(t, f.handler, http.MethodPost, path, map[string]string{"kind": "open_pr", "target": "/work/alpha"})
+
+	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), `"code":"not_idle"`)
+	assert.Equal(t, []string{
+		"tmux send-keys -t %5 -l -- Commit your uncommitted changes in /work/alpha (branch dark-mode): theme.go, theme_test.go.",
+		"tmux send-keys -t %5 Enter",
+	}, runner.sent())
+}
+
+func TestLiveNextActionRefusesPullRequestActionsOnOldWork(t *testing.T) {
+	old := liveWorkSession()
+	old.WorkReadAt = time.Now().Add(-time.Minute)
+	f, runner := newLiveTerminalFixture(t, old)
+	path := nextActionPath(old.ID)
+
+	w := serveJSON(t, f.handler, http.MethodPost, path, map[string]string{"kind": "fix_pr", "target": testPRURL})
+	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), `"code":"stale_work"`)
+	assert.Empty(t, runner.sent())
+
+	w = serveJSON(t, f.handler, http.MethodPost, path, map[string]string{"kind": "commit", "target": "/work/alpha"})
+	assert.Equal(t, http.StatusNoContent, w.Code, "a commit reads the files, not a status: "+w.Body.String())
 }
 
 func TestLiveNextActionUnavailableOutsideLocalDaemon(t *testing.T) {
