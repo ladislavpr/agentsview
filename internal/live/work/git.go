@@ -69,10 +69,15 @@ func execRunner(bin string, env ...string) Runner {
 	}
 }
 
+// exitCoder is an error that carries an exit status.
+type exitCoder interface {
+	error
+	ExitCode() int
+}
+
 // exitCode returns the exit status an error carries, or -1.
 func exitCode(err error) int {
-	var coded interface{ ExitCode() int }
-	if errors.As(err, &coded) {
+	if coded, ok := errors.AsType[exitCoder](err); ok {
 		return coded.ExitCode()
 	}
 	return -1
@@ -322,14 +327,15 @@ func (g *gitInfo) readChangedFiles(ctx context.Context, root string) changedFile
 // per repo at a time, shared by the sessions working in it, and cached
 // briefly.
 func (g *gitInfo) changedFiles(ctx context.Context, root string) (changedFiles, error) {
-	now := g.now()
-	g.mu.Lock()
-	c, ok := g.statuses[root]
-	g.mu.Unlock()
-	if ok && c.fresh(now) {
-		return c.val, nil
+	if c, ok := g.cachedStatus(root); ok {
+		return c, nil
 	}
 	return g.statusFlight.do(ctx, root, func(ctx context.Context) changedFiles {
+		// A call that finished just before this one started left its
+		// answer.
+		if c, ok := g.cachedStatus(root); ok {
+			return c
+		}
 		files := g.readChangedFiles(ctx, root)
 		g.mu.Lock()
 		g.statuses[root] = cached[changedFiles]{val: files, at: g.now(), ttl: shortTTL}
@@ -338,19 +344,32 @@ func (g *gitInfo) changedFiles(ctx context.Context, root string) (changedFiles, 
 	})
 }
 
+func (g *gitInfo) cachedStatus(root string) (changedFiles, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	c, ok := g.statuses[root]
+	return c.val, ok && c.fresh(g.now())
+}
+
+func (g *gitInfo) cachedBranchPR(key string) (*branchPR, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	c, ok := g.branchPRs[key]
+	return c.val, ok && c.fresh(g.now())
+}
+
 // branchPR returns the latest pull request whose head is branch, or nil.
 // Overlapping polls, and sessions in the same repo, share one `gh` call per
 // branch.
 func (g *gitInfo) branchPR(ctx context.Context, dir, branch string) (*branchPR, error) {
 	key := dir + "\x00" + branch
-	now := g.now()
-	g.mu.Lock()
-	c, ok := g.branchPRs[key]
-	g.mu.Unlock()
-	if ok && c.fresh(now) {
-		return c.val, nil
+	if pr, ok := g.cachedBranchPR(key); ok {
+		return pr, nil
 	}
 	return g.branchPRFlight.do(ctx, key, func(ctx context.Context) *branchPR {
+		if pr, ok := g.cachedBranchPR(key); ok {
+			return pr
+		}
 		pr := g.lookUpBranchPR(ctx, dir, branch)
 		ttl := noBranchPRTTL
 		if pr != nil {

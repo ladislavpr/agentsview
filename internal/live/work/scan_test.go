@@ -5,6 +5,7 @@ package work
 import (
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,33 +17,31 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const (
-	testCwd  = "/work/started-here"
-	testHome = "/home/tester"
-)
+const testCwd = "/work/started-here"
 
 // tline is a transcript line; cwd is the Bash tool's directory Claude Code
 // records on each line.
 func tline(t *testing.T, typ string, block map[string]any, extra map[string]any) string {
 	t.Helper()
 	l := map[string]any{"type": typ, "message": map[string]any{"content": []any{block}}}
-	for k, v := range extra {
-		l[k] = v
-	}
+	maps.Copy(l, extra)
 	out, err := json.Marshal(l)
 	require.NoError(t, err)
 	return string(out)
 }
 
 func toolUse(t *testing.T, id, name string, input map[string]any, extra map[string]any) string {
+	t.Helper()
 	return tline(t, "assistant", map[string]any{"type": "tool_use", "id": id, "name": name, "input": input}, extra)
 }
 
 func toolResult(t *testing.T, id string, content any, extra map[string]any) string {
+	t.Helper()
 	return tline(t, "user", map[string]any{"type": "tool_result", "tool_use_id": id, "content": content}, extra)
 }
 
 func bash(t *testing.T, id, command string, extra map[string]any) string {
+	t.Helper()
 	return toolUse(t, id, "Bash", map[string]any{"command": command}, extra)
 }
 
@@ -56,12 +55,8 @@ func atTime(second int) time.Time {
 
 func with(extra map[string]any, more map[string]any) map[string]any {
 	out := map[string]any{}
-	for k, v := range extra {
-		out[k] = v
-	}
-	for k, v := range more {
-		out[k] = v
-	}
+	maps.Copy(out, extra)
+	maps.Copy(out, more)
 	return out
 }
 
@@ -336,18 +331,4 @@ func keysOf[V any](m map[string]V) []string {
 		out = append(out, k)
 	}
 	return out
-}
-
-func writeFile(t *testing.T, path, content string) {
-	t.Helper()
-	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
-}
-
-func appendFile(t *testing.T, path string, content []byte) {
-	t.Helper()
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
-	require.NoError(t, err)
-	_, err = f.Write(content)
-	require.NoError(t, err)
-	require.NoError(t, f.Close())
 }

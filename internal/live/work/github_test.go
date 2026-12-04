@@ -16,11 +16,11 @@ import (
 
 const prA = "https://github.com/acme/a/pull/7"
 
-// exitErr is a failed command's error with its exit status.
-type exitErr struct{ code int }
+// exitCodeError is a failed command's error with its exit status.
+type exitCodeError struct{ code int }
 
-func (e exitErr) Error() string { return fmt.Sprintf("exit status %d", e.code) }
-func (e exitErr) ExitCode() int { return e.code }
+func (e exitCodeError) Error() string { return fmt.Sprintf("exit status %d", e.code) }
+func (e exitCodeError) ExitCode() int { return e.code }
 
 func TestParsePRURLAcceptsOnlyAWholePRURL(t *testing.T) {
 	ref, ok := parsePRURL(prA)
@@ -47,12 +47,10 @@ func TestPRQueryArgsPassValuesAsVariables(t *testing.T) {
 	assert.Equal(t, []string{"-f", "o0=acme", "-f", "r0=a", "-F", "n0=7", "-f", "o1=other", "-f", "r1=b", "-F", "n1=8"}, args[4:])
 }
 
-func ptr[T any](v T) *T { return &v }
-
 func basePR() gqlPR {
 	var pr gqlPR
 	pr.State, pr.Mergeable, pr.MergeStateStatus = "OPEN", "MERGEABLE", "CLEAN"
-	pr.ReviewDecision, pr.HeadRefOID = ptr("APPROVED"), "abc"
+	pr.ReviewDecision, pr.HeadRefOID = new("APPROVED"), "abc"
 	pr.Comments.TotalCount = 3
 	pr.AutoMergeRequest = []byte("null")
 	return pr
@@ -82,9 +80,9 @@ func withChecks(pr gqlPR, total int, checks ...gqlCheck) gqlPR {
 
 func TestToPRStatusCountsChecks(t *testing.T) {
 	s := toPRStatus(prA, withChecks(basePR(), 6,
-		gqlCheck{Status: "COMPLETED", Conclusion: ptr("SUCCESS")},
-		gqlCheck{Status: "COMPLETED", Conclusion: ptr("SKIPPED")},
-		gqlCheck{Status: "COMPLETED", Conclusion: ptr("NEUTRAL")},
+		gqlCheck{Status: "COMPLETED", Conclusion: new("SUCCESS")},
+		gqlCheck{Status: "COMPLETED", Conclusion: new("SKIPPED")},
+		gqlCheck{Status: "COMPLETED", Conclusion: new("NEUTRAL")},
 		gqlCheck{State: "SUCCESS"},
 		gqlCheck{Status: "IN_PROGRESS"},
 		gqlCheck{State: "PENDING"},
@@ -94,8 +92,8 @@ func TestToPRStatusCountsChecks(t *testing.T) {
 }
 
 func TestToPRStatusFailsOnAnyFailingCheckOrStatus(t *testing.T) {
-	for _, failed := range []gqlCheck{{Conclusion: ptr("TIMED_OUT")}, {Conclusion: ptr("STARTUP_FAILURE")}, {State: "ERROR"}} {
-		s := toPRStatus(prA, withChecks(basePR(), 2, gqlCheck{Conclusion: ptr("SUCCESS")}, failed))
+	for _, failed := range []gqlCheck{{Conclusion: new("TIMED_OUT")}, {Conclusion: new("STARTUP_FAILURE")}, {State: "ERROR"}} {
+		s := toPRStatus(prA, withChecks(basePR(), 2, gqlCheck{Conclusion: new("SUCCESS")}, failed))
 		assert.Equal(t, "failing", s.Checks)
 	}
 }
@@ -107,7 +105,7 @@ func TestToPRStatusWithoutARollupHasNoChecks(t *testing.T) {
 }
 
 func TestToPRStatusCountsUnreadChecksAndThreadsPessimistically(t *testing.T) {
-	pr := withChecks(basePR(), 120, gqlCheck{Conclusion: ptr("SUCCESS")})
+	pr := withChecks(basePR(), 120, gqlCheck{Conclusion: new("SUCCESS")})
 	pr.ReviewThreads.TotalCount = 103
 	pr.ReviewThreads.Nodes = []struct {
 		IsResolved bool `json:"isResolved"`
@@ -168,7 +166,7 @@ const openPRJSON = `{"pullRequest":{"state":"OPEN","isDraft":false,"mergeable":"
 func TestReadPRStatusesKeepsThePRsGitHubReturned(t *testing.T) {
 	gh := &fakeGH{respond: func([]string) ([]byte, error) {
 		// One PR failed: gh exits non-zero but prints the others.
-		return prResponse(4000, map[int]string{0: openPRJSON, 1: "null"}), exitErr{code: 1}
+		return prResponse(4000, map[int]string{0: openPRJSON, 1: "null"}), exitCodeError{code: 1}
 	}}
 	urls := []string{prA, "https://github.com/acme/gone/pull/1"}
 
@@ -211,7 +209,7 @@ func TestReadPRStatusesWithoutUsableGHIsUnavailable(t *testing.T) {
 		err  error
 	}{
 		{"gh not installed", &exec.Error{Name: "gh", Err: exec.ErrNotFound}},
-		{"gh logged out", exitErr{code: ghAuthRequired}},
+		{"gh logged out", exitCodeError{code: ghAuthRequired}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -222,7 +220,7 @@ func TestReadPRStatusesWithoutUsableGHIsUnavailable(t *testing.T) {
 		})
 	}
 
-	gh := &fakeGH{respond: func([]string) ([]byte, error) { return []byte("not json"), exitErr{code: 1} }}
+	gh := &fakeGH{respond: func([]string) ([]byte, error) { return []byte("not json"), exitCodeError{code: 1} }}
 	read := readPRStatuses(t.Context(), gh.run, []string{prA})
 	assert.False(t, read.unavailable, "a failing GitHub is not a missing gh")
 	assert.Empty(t, read.statuses)

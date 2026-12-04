@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -319,9 +320,7 @@ func readPRStatuses(ctx context.Context, gh Runner, urls []string) prRead {
 	wg.Wait()
 	out := prRead{statuses: map[string]PRStatus{}}
 	for _, r := range reads {
-		for url, s := range r.statuses {
-			out.statuses[url] = s
-		}
+		maps.Copy(out.statuses, r.statuses)
 		if r.rateLimit != nil && (out.rateLimit == nil || r.rateLimit.remaining < out.rateLimit.remaining) {
 			out.rateLimit = r.rateLimit
 		}

@@ -1,0 +1,193 @@
+package work
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"go.kenn.io/agentsview/internal/testutil"
+)
+
+// realGit runs the real git and counts its calls.
+type realGit struct {
+	mu    sync.Mutex
+	calls int
+	run   Runner
+}
+
+func newRealGit(t *testing.T) *realGit {
+	t.Helper()
+	testutil.IsolateGit(t)
+	return &realGit{run: execRunner(findBinary("git"))}
+}
+
+func (r *realGit) runner(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	r.mu.Lock()
+	r.calls++
+	r.mu.Unlock()
+	return r.run(ctx, dir, args...)
+}
+
+func (r *realGit) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.calls
+}
+
+func gitIn(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "git %s: %s", strings.Join(args, " "), out)
+}
+
+func commitFile(t *testing.T, repo, name string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(repo, name), []byte(name), 0o600))
+	gitIn(t, repo, "add", name)
+	gitIn(t, repo, "commit", "-qm", name)
+}
+
+// newRepo creates a repo with a commit on main and two more on feature.
+func newRepo(t *testing.T) string {
+	t.Helper()
+	repo := filepath.Join(tempBase(t), "repo")
+	require.NoError(t, os.Mkdir(repo, 0o755))
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	commitFile(t, repo, "base")
+	gitIn(t, repo, "checkout", "-qb", "feature")
+	commitFile(t, repo, "one")
+	commitFile(t, repo, "two")
+	return repo
+}
+
+func TestCountCommitsNotIn(t *testing.T) {
+	git := newRealGit(t)
+	repo := newRepo(t)
+	g := newGitInfo(git.runner, nil, time.Now)
+
+	assert.Equal(t, new(2), g.countCommitsNotIn(t.Context(), repo, "feature", "main"))
+	assert.Equal(t, new(0), g.countCommitsNotIn(t.Context(), repo, "feature", "feature"))
+	// A ref git does not have here: it cannot tell.
+	assert.Nil(t, g.countCommitsNotIn(t.Context(), repo, "feature", "origin/HEAD"))
+	assert.Nil(t, g.countCommitsNotIn(t.Context(), repo, "gone", "main"))
+}
+
+func TestReadChangedFilesListsEveryKindOfChange(t *testing.T) {
+	git := newRealGit(t)
+	repo := filepath.Join(tempBase(t), "repo")
+	require.NoError(t, os.Mkdir(repo, 0o755))
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	for _, name := range []string{"kept.ts", "edited.ts", "staged.ts", "old name.ts"} {
+		require.NoError(t, os.WriteFile(filepath.Join(repo, name), []byte(name), 0o600))
+	}
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "-qm", "base")
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "edited.ts"), []byte("changed"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "staged.ts"), []byte("changed"), 0o600))
+	gitIn(t, repo, "add", "staged.ts")
+	gitIn(t, repo, "mv", "old name.ts", "new name.ts")
+	require.NoError(t, os.Mkdir(filepath.Join(repo, "new-dir"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "new-dir", "untracked.ts"), []byte("new"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "untracked.ts"), []byte("new"), 0o600))
+	g := newGitInfo(git.runner, nil, time.Now)
+
+	got := g.readChangedFiles(t.Context(), repo)
+
+	require.True(t, got.ok)
+	sep := string(filepath.Separator)
+	assert.ElementsMatch(t, []string{
+		filepath.Join(repo, "edited.ts"),
+		filepath.Join(repo, "new name.ts"),
+		filepath.Join(repo, "new-dir") + sep,
+		filepath.Join(repo, "staged.ts"),
+		filepath.Join(repo, "untracked.ts"),
+	}, got.files)
+
+	assert.False(t, g.readChangedFiles(t.Context(), tempBase(t)).ok, "outside a repo")
+}
+
+func TestRepoRootAsksTheNearestExistingDirectoryAndRemembersNoRepo(t *testing.T) {
+	git := newRealGit(t)
+	repo := newRepo(t)
+	outside := tempBase(t)
+	g := newGitInfo(git.runner, nil, time.Now)
+
+	// A directory the session deleted: its nearest existing parent counts.
+	assert.Equal(t, repo, g.repoRoot(t.Context(), filepath.Join(repo, "gone", "deeper")))
+	assert.Empty(t, g.repoRoot(t.Context(), outside))
+	calls := git.count()
+
+	assert.Equal(t, repo, g.repoRoot(t.Context(), repo))
+	assert.Empty(t, g.repoRoot(t.Context(), outside))
+	assert.Equal(t, calls, git.count(), "both answers are cached")
+}
+
+func TestRepoRootAsksAgainAfterAFailureThatIsNotNoRepo(t *testing.T) {
+	calls := 0
+	failing := func(context.Context, string, ...string) ([]byte, error) {
+		calls++
+		return nil, context.DeadlineExceeded
+	}
+	g := newGitInfo(failing, nil, time.Now)
+	dir := tempBase(t)
+
+	assert.Empty(t, g.repoRoot(t.Context(), dir))
+	assert.Empty(t, g.repoRoot(t.Context(), dir))
+	assert.Equal(t, 2, calls)
+}
+
+func TestMainWorktreeOfALinkedWorktree(t *testing.T) {
+	git := newRealGit(t)
+	repo := newRepo(t)
+	linked := filepath.Join(filepath.Dir(repo), "repo-topic")
+	gitIn(t, repo, "worktree", "add", "-q", "-b", "topic", linked)
+	g := newGitInfo(git.runner, nil, time.Now)
+
+	assert.Equal(t, repo, g.mainWorktree(t.Context(), linked))
+	assert.Equal(t, repo, g.mainWorktree(t.Context(), repo))
+	assert.Equal(t, linked, g.repoRoot(t.Context(), linked))
+	assert.Equal(t, "topic", g.branch(t.Context(), linked))
+}
+
+func TestBranchPRIsCachedLongerWhenFound(t *testing.T) {
+	clock := &fakeClock{now: cacheStart}
+	gh := &fakeBranchPRs{pr: func(_, branch string) *branchPR {
+		if branch == "with-pr" {
+			return &branchPR{url: "https://github.com/acme/a/pull/1", state: "OPEN", headOID: "abc"}
+		}
+		return nil
+	}}
+	g := newGitInfo(nil, gh.run, clock.Now)
+	lookUp := func(branch string) *branchPR {
+		pr, err := g.branchPR(t.Context(), "/repo", branch)
+		require.NoError(t, err)
+		return pr
+	}
+
+	assert.Equal(t, &branchPR{url: "https://github.com/acme/a/pull/1", state: "OPEN", headOID: "abc"}, lookUp("with-pr"))
+	assert.Nil(t, lookUp("without"))
+	clock.Advance(noBranchPRTTL)
+	lookUp("with-pr")
+	lookUp("without")
+	clock.Advance(branchPRTTL - noBranchPRTTL)
+	lookUp("with-pr")
+
+	assert.Equal(t, []string{"/repo with-pr", "/repo without", "/repo without", "/repo with-pr"}, gh.callList())
+}
+
+func TestBranchPRWithoutUsableGHIsNone(t *testing.T) {
+	g := newGitInfo(nil, execRunner(""), time.Now)
+	pr, err := g.branchPR(t.Context(), "/repo", "feature")
+	require.NoError(t, err)
+	assert.Nil(t, pr)
+}

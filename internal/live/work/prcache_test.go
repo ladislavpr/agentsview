@@ -95,12 +95,10 @@ func stale(s PRStatus, at time.Time) *PRStatus {
 	return &s
 }
 
-func fresh(s PRStatus) *PRStatus { return &s }
-
 func TestPRCacheReadsOutOfDatePRsInOneCallAndNotAgainWhileCurrent(t *testing.T) {
 	c, reader, clock := newTestCache(answerOpen)
 
-	assert.Equal(t, map[string]*PRStatus{cacheA: fresh(openStatus(cacheA)), cacheB: fresh(openStatus(cacheB))},
+	assert.Equal(t, map[string]*PRStatus{cacheA: new(openStatus(cacheA)), cacheB: new(openStatus(cacheB))},
 		getStatuses(t, c, cacheA, cacheB))
 	clock.Advance(liveTTL - time.Millisecond)
 	getStatuses(t, c, cacheA, cacheB)
@@ -146,9 +144,9 @@ func TestPRCacheSharesAReadInFlight(t *testing.T) {
 	wg.Wait()
 
 	assert.ElementsMatch(t, [][]string{{cacheA}, {cacheB}}, reader.calls)
-	assert.Equal(t, fresh(openStatus(cacheA)), results[0][cacheA])
-	assert.Equal(t, fresh(openStatus(cacheA)), results[1][cacheA])
-	assert.Equal(t, fresh(openStatus(cacheB)), results[1][cacheB])
+	assert.Equal(t, new(openStatus(cacheA)), results[0][cacheA])
+	assert.Equal(t, new(openStatus(cacheA)), results[1][cacheA])
+	assert.Equal(t, new(openStatus(cacheB)), results[1][cacheB])
 }
 
 func TestPRCacheMarksAnUnrefreshedStatusStaleAndWaitsBeforeRetrying(t *testing.T) {
@@ -164,7 +162,7 @@ func TestPRCacheMarksAnUnrefreshedStatusStaleAndWaitsBeforeRetrying(t *testing.T
 
 	reader.setAnswer(answerOpen)
 	clock.Advance(time.Millisecond)
-	assert.Equal(t, fresh(openStatus(cacheA)), getStatuses(t, c, cacheA)[cacheA])
+	assert.Equal(t, new(openStatus(cacheA)), getStatuses(t, c, cacheA)[cacheA])
 	assert.Equal(t, 3, reader.callCount())
 }
 

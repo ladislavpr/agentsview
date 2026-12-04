@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -124,7 +125,7 @@ func (t *transcripts) scanNewBytes(ctx context.Context, path, cwd string) (*scan
 			break
 		}
 		f.offset += int64(n)
-		data := append(f.rest, buf[:n]...)
+		data := slices.Concat(f.rest, buf[:n])
 		// A '\n' byte never occurs inside a multi-byte UTF-8 character, so
 		// a character split between reads stays whole in the kept rest.
 		for {
