@@ -118,6 +118,34 @@ describe("LiveServerSettings", () => {
     ).toBe(true);
   });
 
+  it("saves only the fields changed here over what the server holds now", async () => {
+    getSettings.mockResolvedValueOnce({ ...stored, create_pr_prompt: "/old" });
+    // Meanwhile the summaries went on, the default terminal changed and so
+    // did the prompt, elsewhere.
+    getSettings.mockResolvedValueOnce({
+      ...stored,
+      summaries: true,
+      default_terminal: "tmux",
+      create_pr_prompt: "/theirs",
+    });
+    putSettings.mockImplementation(async (body) => body);
+    await render();
+    type(
+      document.querySelector<HTMLInputElement>('input[placeholder="Next to each repository"]')!,
+      "~/wt",
+    );
+    type(document.querySelector<HTMLInputElement>('input[placeholder="/create-pr"]')!, "/mine");
+    button("Save").click();
+    await settle();
+    expect(putSettings).toHaveBeenCalledExactlyOnceWith({
+      repo_roots: ["~/Projects"],
+      worktree_dir: "~/wt",
+      default_terminal: "tmux",
+      summaries: true,
+      create_pr_prompt: "/mine",
+    });
+  });
+
   it("saves every field at once, trimmed", async () => {
     getSettings.mockResolvedValue(stored);
     putSettings.mockImplementation(async (body) => body);

@@ -40,6 +40,24 @@ export function normalizeSettings(settings: LivelivecfgSettings): LivelivecfgSet
   };
 }
 
+/** The settings to save: the fields the user changed from `base` (the
+ * settings the form started from), the server's current values for the
+ * rest. The server takes every field at once, so a form saved late would
+ * otherwise put back values changed elsewhere meanwhile. */
+export function mergeSettings(
+  base: LivelivecfgSettings,
+  mine: LivelivecfgSettings,
+  current: LivelivecfgSettings,
+): LivelivecfgSettings {
+  const merged = { ...current };
+  for (const key of Object.keys(mine) as (keyof LivelivecfgSettings)[]) {
+    if (JSON.stringify(mine[key]) !== JSON.stringify(base[key])) {
+      (merged as Record<string, unknown>)[key] = mine[key];
+    }
+  }
+  return merged;
+}
+
 /**
  * Agent Session Control: the server's [live] settings (repository folders,
  * worktree folder, default terminal, summaries, create-PR prompt), read
@@ -79,10 +97,14 @@ class LiveServerSettings {
     return this.#inflight;
   }
 
-  /** Saves every field; resolves null on success, else why it failed. */
-  async save(next: LivelivecfgSettings): Promise<string | null> {
-    const settings = normalizeSettings(next);
+  /** Saves the fields `next` changed from `base`, the settings it was
+   * edited from, over the server's current ones; resolves null on success,
+   * else why it failed. */
+  async save(next: LivelivecfgSettings, base: LivelivecfgSettings): Promise<string | null> {
+    const mine = normalizeSettings(next);
     try {
+      const current = await LiveService.getApiV1LiveSettings();
+      const settings = mergeSettings(normalizeSettings(base), mine, current);
       this.current = await LiveService.putApiV1LiveSettings(settings);
       return null;
     } catch (err) {

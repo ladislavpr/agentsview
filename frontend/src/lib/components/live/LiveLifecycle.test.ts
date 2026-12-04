@@ -45,6 +45,7 @@ const { default: LiveNewSessionDialog } = await import("./LiveNewSessionDialog.s
 const { liveLifecycle, cleanupNotice, closeNotice } =
   await import("../../stores/liveLifecycle.svelte.js");
 const { router } = await import("../../stores/router.svelte.js");
+const { liveServerSettings } = await import("../../stores/liveServerSettings.svelte.js");
 
 let component: ReturnType<typeof mount> | undefined;
 
@@ -269,7 +270,11 @@ describe("LiveSessionMenu", () => {
 describe("LiveNewSessionDialog", () => {
   const onclose = vi.fn();
 
-  beforeEach(() => onclose.mockReset());
+  beforeEach(() => {
+    onclose.mockReset();
+    // Each dialog reads the settings afresh.
+    liveServerSettings.current = null;
+  });
 
   async function render() {
     component = mount(LiveNewSessionDialog, { target: document.body, props: { onclose } });
@@ -360,6 +365,41 @@ describe("LiveNewSessionDialog", () => {
     expect(liveLifecycle.awaiting).toBeNull();
     expect(router.route).toBe("sessions");
     expect(router.sessionId).toBe(started.id);
+  });
+
+  it("keeps the terminal the user picked when the server's default arrives later", async () => {
+    let answer: (value: unknown) => void = () => {};
+    api.settings.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    api.repos.mockResolvedValue({
+      repos: [{ name: "shop", path: "/work/shop" }],
+      roots_configured: true,
+    });
+    api.create.mockResolvedValue({
+      path: "/work/shop",
+      worktree_created: false,
+      tmux_window: false,
+    });
+    await render();
+    await pickRepo("shop");
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        '[role="dialog"] [role="radio"], [role="dialog"] button',
+      ),
+    ]
+      .find((el) => el.textContent!.trim() === "iTerm2")!
+      .click();
+    flushSync();
+    answer({
+      repo_roots: ["~/Projects"],
+      worktree_dir: "",
+      default_terminal: "tmux",
+      summaries: false,
+      create_pr_prompt: "",
+    });
+    await settle();
+    startButton().click();
+    await settle();
+    expect(api.create).toHaveBeenCalledWith({ repo: "/work/shop", terminal: "iterm", tmux: false });
   });
 
   it("says the terminal cannot open here when the server answers 501", async () => {

@@ -26,6 +26,9 @@
    * server takes them all at once, so the form saves them together.
    */
 
+  /** The settings the form was filled from: Save sends only what changed
+   * since, over the server's current values. */
+  let base: LivelivecfgSettings | null = null;
   let draft: LivelivecfgSettings | null = $state(null);
   let saving = $state(false);
   let saveError: string | null = $state(null);
@@ -34,6 +37,7 @@
   let invalid: Record<string, true> = $state({});
 
   function edit(settings: LivelivecfgSettings) {
+    base = settings;
     draft = { ...settings, repo_roots: [...settings.repo_roots] };
   }
 
@@ -86,12 +90,12 @@
   }
 
   async function save() {
-    if (!draft || saving) return;
+    if (!draft || !base || saving) return;
     saveError = null;
     saved = false;
     if (!validate(draft)) return;
     saving = true;
-    saveError = await liveServerSettings.save(draft);
+    saveError = await liveServerSettings.save(draft, base);
     saving = false;
     if (saveError === null && liveServerSettings.current) {
       edit(liveServerSettings.current);

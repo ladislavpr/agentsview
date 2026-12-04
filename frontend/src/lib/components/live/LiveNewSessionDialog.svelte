@@ -44,6 +44,9 @@
   let branch = $state("");
   let baseBranch = $state("");
   let terminal = $state<LiveTerminalChoice>("builtin");
+  /** The user picked a terminal: the server's default, if it arrives
+   * later, does not replace it. */
+  let terminalPicked = false;
   let tmux = $state(false);
   let starting = $state(false);
   let error: string | null = $state(null);
@@ -74,7 +77,7 @@
   onMount(() => {
     void loadRepos();
     void liveServerSettings.load().then((settings) => {
-      if (settings) terminal = settings.default_terminal;
+      if (settings && !terminalPicked) terminal = settings.default_terminal;
     });
   });
 
@@ -198,7 +201,10 @@
           options={terminalOptions}
           value={terminal}
           ariaLabel={m.live_new_terminal_label()}
-          onchange={(value) => (terminal = value as LiveTerminalChoice)}
+          onchange={(value) => {
+            terminalPicked = true;
+            terminal = value as LiveTerminalChoice;
+          }}
         />
       </div>
       <div class="live-new__field">
