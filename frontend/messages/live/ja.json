@@ -379,5 +379,36 @@
   "settings_live_saving": "保存しています…",
   "settings_live_saved": "保存しました",
   "settings_live_save_failed": "設定を保存できませんでした: {detail}",
-  "settings_live_server_note": "サーバーの config.toml の [live] テーブルに保存されます。"
+  "settings_live_server_note": "サーバーの config.toml の [live] テーブルに保存されます。",
+  "live_approval_title": "エージェントがセッションの再開を求めています",
+  "live_approval_session": "セッション",
+  "live_approval_folder": "フォルダー",
+  "live_approval_detail": "許可すると、新しいセッションが開くターミナルで、そのフォルダーでこのセッションの claude --resume を実行します。",
+  "live_approval_dont_ask": "今後は確認せずに再開する",
+  "live_approval_allow": "再開",
+  "live_approval_deny": "再開しない",
+  "live_approval_answering": "回答中…",
+  "live_approval_expires": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 秒後に閉じます",
+        "countPlural=other": "{countLabel} 秒後に閉じます"
+      }
+    }
+  ],
+  "live_approval_more": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "ほかに {countLabel} 件の要求が待機中",
+        "countPlural=other": "ほかに {countLabel} 件の要求が待機中"
+      }
+    }
+  ],
+  "live_approval_failed": "回答を送信できませんでした: {detail}",
+  "settings_live_ask_resume": "エージェントがセッションを再開する前に確認する",
+  "settings_live_ask_resume_hint": "Claude Code のセッションは、このアプリの MCP ツールで過去のセッションを再開できます。オンにするとアプリがまずダイアログで確認し、オフにすると確認せずに再開します。"
 }

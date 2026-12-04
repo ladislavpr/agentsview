@@ -35,8 +35,10 @@
   import SettingsPage from "./lib/components/settings/SettingsPage.svelte";
   import LivePage from "./lib/components/live/LivePage.svelte";
   import SessionTerminalView from "./lib/components/live/SessionTerminalView.svelte";
+  import LiveApprovalDialog from "./lib/components/live/LiveApprovalDialog.svelte";
   import { liveSessions } from "./lib/stores/live.svelte.js";
   import { startLiveNotifier } from "./lib/stores/liveNotifier.svelte.js";
+  import { startLiveApprovals } from "./lib/stores/liveApprovals.svelte.js";
   import { sessions } from "./lib/stores/sessions.svelte.js";
   import { filtersToParams } from "./lib/stores/sessionFilters.js";
   import { messages } from "./lib/stores/messages.svelte.js";
@@ -808,6 +810,10 @@
   $effect(() => {
     if (!settings.needsAuth) return startLiveNotifier();
   });
+  // Agents' requests to resume a session, answerable on every page.
+  $effect(() => {
+    if (!settings.needsAuth) return startLiveApprovals();
+  });
 
   onMount(() => {
     globalAuthToken = getAuthToken();
@@ -1025,6 +1031,9 @@
 {#if ui.activeModal === "confirmDelete"}
   <ConfirmDeleteModal />
 {/if}
+
+<!-- Agent Session Control: last, so it sits over any other dialog. -->
+<LiveApprovalDialog />
 
 {/if}
 

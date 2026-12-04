@@ -21,8 +21,11 @@ export function liveNotifyBridge(): NotifyBridge {
   return bridge;
 }
 
-/** A click on a notice: show the Live view with the session's card selected. */
+/** A click on a notice: show the Live view with the session's card selected.
+ * A notice about no session (an agent's request, which shows on any page)
+ * only brings the window forward. */
 function openFromNotice(sessionId: string) {
+  if (!sessionId) return;
   if (router.route !== "live") router.navigate("live");
   liveControl.select(sessionId);
 }

@@ -379,5 +379,36 @@
   "settings_live_saving": "Saving…",
   "settings_live_saved": "Saved",
   "settings_live_save_failed": "Couldn't save the settings: {detail}",
-  "settings_live_server_note": "Kept on the server, in the [live] table of config.toml."
+  "settings_live_server_note": "Kept on the server, in the [live] table of config.toml.",
+  "live_approval_title": "An agent wants to resume a session",
+  "live_approval_session": "Session",
+  "live_approval_folder": "Folder",
+  "live_approval_detail": "Allowing runs claude --resume for this session in that folder, in the terminal new sessions open in.",
+  "live_approval_dont_ask": "Resume without asking from now on",
+  "live_approval_allow": "Resume",
+  "live_approval_deny": "Don't resume",
+  "live_approval_answering": "Answering…",
+  "live_approval_expires": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Closes in {countLabel} second",
+        "countPlural=other": "Closes in {countLabel} seconds"
+      }
+    }
+  ],
+  "live_approval_more": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} more request waiting",
+        "countPlural=other": "{countLabel} more requests waiting"
+      }
+    }
+  ],
+  "live_approval_failed": "Couldn't send the answer: {detail}",
+  "settings_live_ask_resume": "Ask before an agent resumes a session",
+  "settings_live_ask_resume_hint": "Claude Code sessions can resume past sessions through this app's MCP tools. On, the app asks you first in a dialog; off, they resume without asking."
 }

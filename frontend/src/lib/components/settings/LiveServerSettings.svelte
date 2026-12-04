@@ -22,7 +22,8 @@
   /**
    * Agent Session Control: the server's [live] settings in config.toml:
    * where repositories and new worktrees live, where new sessions open,
-   * whether running sessions get summaries, and what Open PR types. The
+   * whether running sessions get summaries, what Open PR types, and
+   * whether an agent may resume a session without asking. The
    * server takes them all at once, so the form saves them together.
    */
 
@@ -214,6 +215,20 @@
       />
       <span class="setting-hint">{m.settings_live_create_pr_prompt_hint()}</span>
     </label>
+
+    <div class="live-server__field">
+      <div class="setting-row">
+        <span class="setting-label">{m.settings_live_ask_resume()}</span>
+        <Toggle
+          checked={draft.ask_before_agent_resume}
+          ariaLabel={m.settings_live_ask_resume()}
+          onchange={(on) => change({ ask_before_agent_resume: on })}
+        >
+          {draft.ask_before_agent_resume ? m.appearance_on() : m.appearance_off()}
+        </Toggle>
+      </div>
+      <span class="setting-hint">{m.settings_live_ask_resume_hint()}</span>
+    </div>
 
     <div class="live-server__save">
       <Button

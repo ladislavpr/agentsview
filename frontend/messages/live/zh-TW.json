@@ -379,5 +379,36 @@
   "settings_live_saving": "正在儲存…",
   "settings_live_saved": "已儲存",
   "settings_live_save_failed": "無法儲存設定：{detail}",
-  "settings_live_server_note": "保存在伺服器上 config.toml 的 [live] 表中。"
+  "settings_live_server_note": "保存在伺服器上 config.toml 的 [live] 表中。",
+  "live_approval_title": "有代理想要恢復一個工作階段",
+  "live_approval_session": "工作階段",
+  "live_approval_folder": "資料夾",
+  "live_approval_detail": "允許後，將在該資料夾中、在新工作階段開啟的終端機裡為此工作階段執行 claude --resume。",
+  "live_approval_dont_ask": "今後不再詢問直接恢復",
+  "live_approval_allow": "恢復",
+  "live_approval_deny": "不恢復",
+  "live_approval_answering": "正在回覆…",
+  "live_approval_expires": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 秒後關閉",
+        "countPlural=other": "{countLabel} 秒後關閉"
+      }
+    }
+  ],
+  "live_approval_more": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "還有 {countLabel} 個請求在等待",
+        "countPlural=other": "還有 {countLabel} 個請求在等待"
+      }
+    }
+  ],
+  "live_approval_failed": "無法傳送回覆：{detail}",
+  "settings_live_ask_resume": "代理恢復工作階段前先詢問",
+  "settings_live_ask_resume_hint": "Claude Code 工作階段可以透過本應用程式的 MCP 工具恢復過去的工作階段。開啟時，應用程式會先在對話框中詢問你；關閉時，它們不經詢問即可恢復。"
 }

@@ -379,5 +379,36 @@
   "settings_live_saving": "Enregistrement…",
   "settings_live_saved": "Enregistré",
   "settings_live_save_failed": "Impossible d'enregistrer les réglages : {detail}",
-  "settings_live_server_note": "Conservés sur le serveur, dans la table [live] de config.toml."
+  "settings_live_server_note": "Conservés sur le serveur, dans la table [live] de config.toml.",
+  "live_approval_title": "Un agent veut reprendre une session",
+  "live_approval_session": "Session",
+  "live_approval_folder": "Dossier",
+  "live_approval_detail": "Autoriser lance claude --resume pour cette session dans ce dossier, dans le terminal où s'ouvrent les nouvelles sessions.",
+  "live_approval_dont_ask": "Reprendre sans demander désormais",
+  "live_approval_allow": "Reprendre",
+  "live_approval_deny": "Ne pas reprendre",
+  "live_approval_answering": "Réponse en cours…",
+  "live_approval_expires": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Se ferme dans {countLabel} seconde",
+        "countPlural=other": "Se ferme dans {countLabel} secondes"
+      }
+    }
+  ],
+  "live_approval_more": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} autre demande en attente",
+        "countPlural=other": "{countLabel} autres demandes en attente"
+      }
+    }
+  ],
+  "live_approval_failed": "Impossible d'envoyer la réponse : {detail}",
+  "settings_live_ask_resume": "Demander avant qu'un agent reprenne une session",
+  "settings_live_ask_resume_hint": "Les sessions Claude Code peuvent reprendre d'anciennes sessions via les outils MCP de cette app. Activé, l'app vous demande d'abord dans une boîte de dialogue ; désactivé, elles reprennent sans demander."
 }

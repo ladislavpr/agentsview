@@ -379,5 +379,36 @@
   "settings_live_saving": "Guardando…",
   "settings_live_saved": "Guardado",
   "settings_live_save_failed": "No se pudieron guardar los ajustes: {detail}",
-  "settings_live_server_note": "Se guardan en el servidor, en la tabla [live] de config.toml."
+  "settings_live_server_note": "Se guardan en el servidor, en la tabla [live] de config.toml.",
+  "live_approval_title": "Un agente quiere reanudar una sesión",
+  "live_approval_session": "Sesión",
+  "live_approval_folder": "Carpeta",
+  "live_approval_detail": "Al permitirlo se ejecuta claude --resume para esta sesión en esa carpeta, en el terminal donde se abren las sesiones nuevas.",
+  "live_approval_dont_ask": "Reanudar sin preguntar a partir de ahora",
+  "live_approval_allow": "Reanudar",
+  "live_approval_deny": "No reanudar",
+  "live_approval_answering": "Respondiendo…",
+  "live_approval_expires": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Se cierra en {countLabel} segundo",
+        "countPlural=other": "Se cierra en {countLabel} segundos"
+      }
+    }
+  ],
+  "live_approval_more": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} solicitud más en espera",
+        "countPlural=other": "{countLabel} solicitudes más en espera"
+      }
+    }
+  ],
+  "live_approval_failed": "No se pudo enviar la respuesta: {detail}",
+  "settings_live_ask_resume": "Preguntar antes de que un agente reanude una sesión",
+  "settings_live_ask_resume_hint": "Las sesiones de Claude Code pueden reanudar sesiones anteriores mediante las herramientas MCP de esta app. Activado, la app te pregunta primero en un cuadro de diálogo; desactivado, se reanudan sin preguntar."
 }

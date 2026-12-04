@@ -379,5 +379,36 @@
   "settings_live_saving": "저장하는 중…",
   "settings_live_saved": "저장됨",
   "settings_live_save_failed": "설정을 저장할 수 없습니다: {detail}",
-  "settings_live_server_note": "서버의 config.toml [live] 테이블에 저장됩니다."
+  "settings_live_server_note": "서버의 config.toml [live] 테이블에 저장됩니다.",
+  "live_approval_title": "에이전트가 세션을 재개하려고 합니다",
+  "live_approval_session": "세션",
+  "live_approval_folder": "폴더",
+  "live_approval_detail": "허용하면 새 세션이 열리는 터미널에서 해당 폴더에 이 세션의 claude --resume을 실행합니다.",
+  "live_approval_dont_ask": "앞으로 묻지 않고 재개",
+  "live_approval_allow": "재개",
+  "live_approval_deny": "재개하지 않음",
+  "live_approval_answering": "응답 중…",
+  "live_approval_expires": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel}초 후 닫힘",
+        "countPlural=other": "{countLabel}초 후 닫힘"
+      }
+    }
+  ],
+  "live_approval_more": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "대기 중인 요청 {countLabel}개 더",
+        "countPlural=other": "대기 중인 요청 {countLabel}개 더"
+      }
+    }
+  ],
+  "live_approval_failed": "응답을 보낼 수 없습니다: {detail}",
+  "settings_live_ask_resume": "에이전트가 세션을 재개하기 전에 묻기",
+  "settings_live_ask_resume_hint": "Claude Code 세션은 이 앱의 MCP 도구로 지난 세션을 재개할 수 있습니다. 켜면 앱이 먼저 대화 상자로 묻고, 끄면 묻지 않고 재개합니다."
 }

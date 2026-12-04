@@ -379,5 +379,36 @@
   "settings_live_saving": "正在保存…",
   "settings_live_saved": "已保存",
   "settings_live_save_failed": "无法保存设置：{detail}",
-  "settings_live_server_note": "保存在服务器上 config.toml 的 [live] 表中。"
+  "settings_live_server_note": "保存在服务器上 config.toml 的 [live] 表中。",
+  "live_approval_title": "有代理想要恢复一个会话",
+  "live_approval_session": "会话",
+  "live_approval_folder": "文件夹",
+  "live_approval_detail": "允许后，将在该文件夹中、在新会话打开的终端里为此会话运行 claude --resume。",
+  "live_approval_dont_ask": "今后无需询问直接恢复",
+  "live_approval_allow": "恢复",
+  "live_approval_deny": "不恢复",
+  "live_approval_answering": "正在回复…",
+  "live_approval_expires": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 秒后关闭",
+        "countPlural=other": "{countLabel} 秒后关闭"
+      }
+    }
+  ],
+  "live_approval_more": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "还有 {countLabel} 个请求在等待",
+        "countPlural=other": "还有 {countLabel} 个请求在等待"
+      }
+    }
+  ],
+  "live_approval_failed": "无法发送回复：{detail}",
+  "settings_live_ask_resume": "代理恢复会话前先询问",
+  "settings_live_ask_resume_hint": "Claude Code 会话可以通过本应用的 MCP 工具恢复过去的会话。开启时，应用会先在对话框中询问你；关闭时，它们无需询问即可恢复。"
 }

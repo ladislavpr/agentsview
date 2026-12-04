@@ -12,7 +12,8 @@
 export interface LiveNotice {
   title: string;
   body: string;
-  /** The session the notice is about; a click selects its card. */
+  /** The session the notice is about; a click selects its card. Empty for
+   * a notice about no session, whose click only brings the window forward. */
   sessionId: string;
   /** Notices with the same tag replace each other (web only). */
   tag: string;

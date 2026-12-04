@@ -201,3 +201,42 @@ describe("LiveServerSettings", () => {
     expect(rootInputs()).toHaveLength(0);
   });
 });
+
+describe("LiveServerSettings: asking before an agent resumes", () => {
+  function askSwitch(): HTMLInputElement {
+    return document.querySelector<HTMLInputElement>(
+      'input[aria-label="Ask before an agent resumes a session"]',
+    )!;
+  }
+
+  it("saves the switch turned off", async () => {
+    getSettings.mockResolvedValue(stored);
+    putSettings.mockImplementation(async (body) => body);
+    await render();
+    expect(askSwitch().checked).toBe(true);
+    askSwitch().click();
+    flushSync();
+    button("Save").click();
+    await settle();
+    expect(putSettings).toHaveBeenCalledExactlyOnceWith({
+      ...stored,
+      ask_before_agent_resume: false,
+    });
+  });
+
+  it("keeps the server's value when the form left the switch alone", async () => {
+    getSettings.mockResolvedValueOnce(stored);
+    // "Don't ask again" in an agent's request turned it off meanwhile.
+    getSettings.mockResolvedValueOnce({ ...stored, ask_before_agent_resume: false });
+    putSettings.mockImplementation(async (body) => body);
+    await render();
+    type(document.querySelector<HTMLInputElement>('input[placeholder="/create-pr"]')!, "/pr");
+    button("Save").click();
+    await settle();
+    expect(putSettings).toHaveBeenCalledExactlyOnceWith({
+      ...stored,
+      create_pr_prompt: "/pr",
+      ask_before_agent_resume: false,
+    });
+  });
+});

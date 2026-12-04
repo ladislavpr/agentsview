@@ -379,5 +379,36 @@
   "settings_live_saving": "Saxlanılır…",
   "settings_live_saved": "Saxlanıldı",
   "settings_live_save_failed": "Parametrlər saxlanmadı: {detail}",
-  "settings_live_server_note": "Serverdə, config.toml faylının [live] cədvəlində saxlanılır."
+  "settings_live_server_note": "Serverdə, config.toml faylının [live] cədvəlində saxlanılır.",
+  "live_approval_title": "Agent sessiyanı davam etdirmək istəyir",
+  "live_approval_session": "Sessiya",
+  "live_approval_folder": "Qovluq",
+  "live_approval_detail": "İcazə versəniz, bu sessiya üçün həmin qovluqda, yeni sessiyaların açıldığı terminalda claude --resume işə düşür.",
+  "live_approval_dont_ask": "Bundan sonra soruşmadan davam etdir",
+  "live_approval_allow": "Davam etdir",
+  "live_approval_deny": "Davam etdirmə",
+  "live_approval_answering": "Cavab göndərilir…",
+  "live_approval_expires": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} saniyəyə bağlanır",
+        "countPlural=other": "{countLabel} saniyəyə bağlanır"
+      }
+    }
+  ],
+  "live_approval_more": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Daha {countLabel} sorğu gözləyir",
+        "countPlural=other": "Daha {countLabel} sorğu gözləyir"
+      }
+    }
+  ],
+  "live_approval_failed": "Cavab göndərilmədi: {detail}",
+  "settings_live_ask_resume": "Agent sessiyanı davam etdirməzdən əvvəl soruş",
+  "settings_live_ask_resume_hint": "Claude Code sessiyaları bu tətbiqin MCP alətləri ilə keçmiş sessiyaları davam etdirə bilər. Açıq olanda tətbiq əvvəlcə dialoqda sizdən soruşur; bağlı olanda soruşmadan davam edirlər."
 }

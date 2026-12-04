@@ -91,6 +91,39 @@ describe("liveSessions", () => {
     release();
   });
 
+  it("keeps the agent requests the stream lists, and drops them once nobody listens", async () => {
+    const { liveSessions, LIVE_RELEASE_DELAY_MS } = await freshStore();
+    const stream = eventStream();
+    getSessions.mockResolvedValueOnce(snapshot(session("a")));
+    getEvents.mockResolvedValueOnce(stream.response);
+    const pending = {
+      id: "q1",
+      session_id: "0b6c3a52-1111-4222-8333-944455556666",
+      title: "Fix the cart total",
+      folder: "/work/shop",
+      expires_at: "2026-12-03T10:01:00Z",
+    };
+
+    const release = liveSessions.retain();
+    await flush();
+    stream.send("approvals", JSON.stringify({ approvals: [pending] }));
+    await flush();
+    expect(liveSessions.approvals).toEqual([pending]);
+    // A session update leaves the requests as they are.
+    stream.send("sessions", JSON.stringify(snapshot(session("a", "idle"))));
+    await flush();
+    expect(liveSessions.approvals.map((a) => a.id)).toEqual(["q1"]);
+    stream.send("approvals", JSON.stringify({ approvals: [] }));
+    await flush();
+    expect(liveSessions.approvals).toEqual([]);
+
+    stream.send("approvals", JSON.stringify({ approvals: [pending] }));
+    await flush();
+    release();
+    await vi.advanceTimersByTimeAsync(LIVE_RELEASE_DELAY_MS);
+    expect(liveSessions.approvals).toEqual([]);
+  });
+
   it("reconnects with a doubling delay and clears the error once a snapshot arrives", async () => {
     const { liveSessions, LIVE_RETRY_BASE_MS } = await freshStore();
     getSessions.mockRejectedValueOnce(new Error("connection refused"));
