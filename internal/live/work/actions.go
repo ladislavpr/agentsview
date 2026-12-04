@@ -225,8 +225,9 @@ func mergePRPrompt(s PRStatus) string {
 // own work: target is a repo path from w.Changes (commit) or w.Unpushed
 // (open_pr), or a pull request URL from w.PRs (fix_pr, merge_pr).
 // createPR, when set, replaces the built-in open_pr prompt (such as a
-// slash command), collapsed to one line. ErrNoAction reports a target the
-// work does not offer the action for.
+// slash command), collapsed to one line and followed by the branch and
+// repo it is for. ErrNoAction reports a target the work does not offer
+// the action for.
 func Prompt(w SessionWork, kind ActionKind, target, createPR string) (string, error) {
 	prompt := ""
 	switch kind {
@@ -242,7 +243,8 @@ func Prompt(w SessionWork, kind ActionKind, target, createPR string) (string, er
 			if r.Path == target {
 				prompt = openPRPrompt(r)
 				if custom := strings.TrimSpace(whitespaceRun.ReplaceAllString(createPR, " ")); custom != "" {
-					prompt = custom
+					// The session may work in several repos: name the one.
+					prompt = fmt.Sprintf("%s for branch %s in %s", custom, r.Branch, r.Path)
 				}
 				break
 			}

@@ -65,7 +65,7 @@ func TestLiveNextActionTypesThePromptBuiltFromTheWork(t *testing.T) {
 			name:     "open a pull request with the configured prompt",
 			createPR: "/create-pr",
 			body:     map[string]string{"kind": "open_pr", "target": "/work/alpha"},
-			typed:    "/create-pr",
+			typed:    "/create-pr for branch dark-mode in /work/alpha",
 		},
 		{
 			name:  "fix a pull request",

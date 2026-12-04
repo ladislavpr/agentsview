@@ -199,7 +199,7 @@ func TestPromptBuildsEachActionFromTheSessionsOwnWork(t *testing.T) {
 	}{
 		{ActionCommit, "/repos/a", "", "Commit your uncommitted changes in /repos/a (branch feature): x.ts."},
 		{ActionOpenPR, "/repos/a", "", "Branch feature in /repos/a has commits that no open pull request contains: push them, and open a pull request for the branch if it has no open one."},
-		{ActionOpenPR, "/repos/a", "  /create-pr\n  please ", "/create-pr please"},
+		{ActionOpenPR, "/repos/a", "  /create-pr\n  please ", "/create-pr please for branch feature in /repos/a"},
 		{ActionFixPR, "https://github.com/acme/b/pull/2", "", "Please work on this pull request. https://github.com/acme/b/pull/2: fix the failing checks. Push when done."},
 		{ActionMergePR, "https://github.com/acme/a/pull/1", "", mergePRPrompt(*w.PRs[0].Status)},
 	}
