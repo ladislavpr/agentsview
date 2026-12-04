@@ -209,6 +209,7 @@ func isStreamingPath(path string) bool {
 	switch {
 	case path == "/api/v1/events",
 		path == "/api/v1/live/events",
+		path == "/api/v1/live/approvals/events",
 		path == "/api/v1/changes/stream",
 		path == "/api/v1/remote-sync/archive",
 		path == "/api/v1/sync",

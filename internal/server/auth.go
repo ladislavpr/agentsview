@@ -229,6 +229,7 @@ func (s *Server) authMiddlewareRequired(next http.Handler, force bool) http.Hand
 func isSSEPath(path string) bool {
 	return strings.HasSuffix(path, "/watch") || path == "/api/v1/events" ||
 		path == "/api/v1/changes/stream" || path == "/api/v1/live/events" ||
+		path == "/api/v1/live/approvals/events" ||
 		isLiveTerminalSocketPath(path)
 }
 

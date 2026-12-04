@@ -11,9 +11,10 @@ import (
 )
 
 var testQuestion = Question{
-	SessionID: "aaaaaaaa-0000-4000-8000-000000000001",
-	Title:     "Fix the login form",
-	Folder:    "/work/alpha",
+	SessionID:    "aaaaaaaa-0000-4000-8000-000000000001",
+	Title:        "Fix the login form",
+	Folder:       "/work/alpha",
+	LastActivity: time.Date(2026, 12, 4, 9, 30, 0, 0, time.FixedZone("CET", 3600)),
 }
 
 // asked is the outcome of one Ask.
@@ -60,8 +61,12 @@ func TestAnswers(t *testing.T) {
 				require.Len(t, list, 1)
 				p := list[0]
 				assert.Equal(t, testQuestion.SessionID, p.SessionID)
+				assert.Equal(t, "aaaaaaaa", p.ShortID)
 				assert.Equal(t, "Fix the login form", p.Title)
 				assert.Equal(t, "/work/alpha", p.Folder)
+				assert.Equal(t, "alpha", p.Project)
+				assert.Equal(t, time.Date(2026, 12, 4, 8, 30, 0, 0, time.UTC), p.LastActivity)
+				assert.True(t, b.Waiting(p.ID))
 				assert.Equal(t, time.Now().Add(time.Minute).UTC(), p.ExpiresAt)
 				assert.NotEmpty(t, p.ID)
 
@@ -70,6 +75,7 @@ func TestAnswers(t *testing.T) {
 				require.NoError(t, got.err)
 				assert.Equal(t, tt.answer, got.answer)
 				assert.Empty(t, <-window, "the window learns the question is gone")
+				assert.False(t, b.Waiting(p.ID))
 				assert.ErrorIs(t, b.Answer(p.ID, Answer{Allow: true}), ErrNotPending, "a question is answered once")
 			})
 		})
@@ -159,7 +165,7 @@ func TestGate(t *testing.T) {
 			g := NewGate()
 			require.NoError(t, g.Begin(a))
 			time.Sleep(30 * time.Second)
-			g.Answered(a, false)
+			g.Answered(a, Allowed)
 			time.Sleep(4 * time.Second)
 			assert.ErrorIs(t, g.Begin(other), ErrTooSoon)
 			time.Sleep(time.Second)
@@ -170,12 +176,86 @@ func TestGate(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			g := NewGate()
 			require.NoError(t, g.Begin(a))
-			g.Answered(a, true)
-			time.Sleep(5 * time.Second)
+			g.Answered(a, Declined)
+			time.Sleep(time.Minute)
 			assert.ErrorIs(t, g.Begin(a), ErrDeclined)
-			assert.NoError(t, g.Begin(other), "other sessions may be asked about")
-			time.Sleep(10*time.Minute - 5*time.Second)
+			assert.NoError(t, g.Begin(other), "other sessions may be asked about after the backoff")
+			g.Answered(other, Allowed)
+			time.Sleep(9 * time.Minute)
 			assert.NoError(t, g.Begin(a))
+		})
+	})
+	t.Run("after a decline every session waits, longer with each decline", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			g := NewGate()
+			sessions := []string{
+				"cccccccc-0000-4000-8000-000000000003", "dddddddd-0000-4000-8000-000000000004",
+				"eeeeeeee-0000-4000-8000-000000000005", "ffffffff-0000-4000-8000-000000000006",
+			}
+			// Each decline in a row doubles the wait: 1, 2, 4, 8 minutes.
+			for i, wait := range []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute} {
+				g.Answered(sessions[i], Declined)
+				time.Sleep(wait - time.Second)
+				err := g.Begin(other)
+				require.ErrorIs(t, err, ErrBackingOff, "round %d", i)
+				assert.Contains(t, err.Error(), "try again in 1s")
+				time.Sleep(time.Second)
+			}
+			assert.NoError(t, g.Begin(other))
+		})
+	})
+	t.Run("the backoff stops doubling at 30 minutes", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			g := NewGate()
+			for range 7 {
+				g.Answered(a, Declined)
+			}
+			time.Sleep(30*time.Minute - time.Second)
+			assert.ErrorIs(t, g.Begin(other), ErrBackingOff)
+			time.Sleep(time.Second)
+			assert.NoError(t, g.Begin(other))
+		})
+	})
+	t.Run("an allow ends the backoff", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			g := NewGate()
+			g.Answered(a, Declined)
+			g.Answered(a, Declined)
+			time.Sleep(time.Minute)
+			assert.ErrorIs(t, g.Begin(other), ErrBackingOff, "two declines: two minutes")
+			g.Answered(other, Allowed)
+			time.Sleep(ResumeInterval)
+			require.NoError(t, g.Begin(other))
+			g.Answered(other, Declined)
+			time.Sleep(time.Minute)
+			assert.NoError(t, g.Begin("cccccccc-0000-4000-8000-000000000003"), "after an allow, a decline waits one minute again")
+		})
+	})
+	t.Run("a question nobody answered starts no backoff", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			g := NewGate()
+			require.NoError(t, g.Begin(a))
+			g.Answered(a, Unanswered)
+			time.Sleep(ResumeInterval)
+			assert.NoError(t, g.Begin(a))
+		})
+	})
+	t.Run("3 resumes per 10 minutes", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			g := NewGate()
+			for range 3 {
+				require.NoError(t, g.Begin(a))
+				g.Answered(a, Allowed)
+				time.Sleep(time.Minute)
+			}
+			err := g.Begin(other)
+			require.ErrorIs(t, err, ErrTooMany)
+			assert.Contains(t, err.Error(), "try again in 7m0s")
+			time.Sleep(7*time.Minute - time.Second)
+			assert.ErrorIs(t, g.Begin(other), ErrTooMany)
+			time.Sleep(time.Second)
+			assert.NoError(t, g.Begin(other), "the first resume left the window")
+			assert.ErrorIs(t, g.Begin(other), ErrTooSoon)
 		})
 	})
 }

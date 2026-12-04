@@ -545,3 +545,8 @@ func TestLiveControlRoutesRefuseCallersElsewhere(t *testing.T) {
 	handler.ServeHTTP(w, localhost)
 	assert.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 }
+
+// transcriptPath is where writeTranscript put a session's transcript.
+func (f *builtinFixture) transcriptPath(sessionID, cwd string) string {
+	return filepath.Join(f.claudeDir, "projects", live.ProjectDirName(cwd), sessionID+".jsonl")
+}

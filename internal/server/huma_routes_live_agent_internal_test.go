@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -75,18 +76,15 @@ func waitReply(t *testing.T, replies <-chan agentReply) agentReply {
 	}
 }
 
-// watchLive opens the live event stream as the app's window does; header
-// adds request headers. It returns the "approvals" events' lists, each
-// approval as the JSON object it was sent as.
-func (f *builtinFixture) watchLive(t *testing.T, header http.Header) <-chan []map[string]any {
+// watchApprovals opens the approvals stream as the app's window does. It
+// returns the "approvals" events' lists, each approval as the JSON object
+// it was sent as.
+func (f *builtinFixture) watchApprovals(t *testing.T) <-chan []map[string]any {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.url+"/api/v1/live/events", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.url+"/api/v1/live/approvals/events", nil)
 	require.NoError(t, err)
-	for name, values := range header {
-		req.Header[name] = values
-	}
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = resp.Body.Close() })
@@ -161,20 +159,26 @@ func liveConfig(content string) func(*config.Config) {
 
 func TestAgentResumeOnceTheUserAllows(t *testing.T) {
 	f := newBuiltinFixture(t)
-	cwd := t.TempDir()
+	cwd := filepath.Join(t.TempDir(), "login-app")
+	require.NoError(t, os.Mkdir(cwd, 0o700))
 	f.writeTranscript(t, builtinTestSessionID, cwd)
+	changed := time.Date(2026, 12, 1, 16, 45, 0, 0, time.UTC)
+	require.NoError(t, os.Chtimes(f.transcriptPath(builtinTestSessionID, cwd), changed, changed))
 	_, err := f.srv.liveLifecycle.meta.Set(t.Context(), builtinTestSessionID, lifecycle.MetaUpdate{Title: new("Fix the login form")})
 	require.NoError(t, err)
-	window := f.watchLive(t, nil)
+	window := f.watchApprovals(t)
 	assert.Empty(t, readApprovals(t, window), "a window learns at once that nothing waits")
 
 	reply := f.resumeForAgent(t.Context(), builtinTestSessionID)
 	question := askedAbout(t, window, reply)
-	assert.ElementsMatch(t, []string{"id", "session_id", "title", "folder", "expires_at"}, keysOf(question),
-		"the question holds the server's own data only")
+	assert.ElementsMatch(t, []string{"id", "session_id", "short_id", "title", "folder", "project", "last_activity", "expires_at"},
+		keysOf(question), "the question holds the server's own data only")
 	assert.Equal(t, builtinTestSessionID, question["session_id"])
+	assert.Equal(t, builtinTestSessionID[:8], question["short_id"])
 	assert.Equal(t, "Fix the login form", question["title"])
 	assert.Equal(t, cwd, question["folder"])
+	assert.Equal(t, "login-app", question["project"])
+	assert.Equal(t, "2026-12-01T16:45:00Z", question["last_activity"])
 	status, data := f.do(t, http.MethodGet, "/api/v1/live/approvals", nil)
 	require.Equal(t, http.StatusOK, status, string(data))
 	assert.Contains(t, string(data), question["id"].(string))
@@ -217,7 +221,7 @@ func keysOf(m map[string]any) []string {
 func TestAgentResumeTheUserDeclines(t *testing.T) {
 	f := newBuiltinFixture(t)
 	f.writeTranscript(t, builtinTestSessionID, t.TempDir())
-	window := f.watchLive(t, nil)
+	window := f.watchApprovals(t)
 	readApprovals(t, window)
 
 	reply := f.resumeForAgent(t.Context(), builtinTestSessionID)
@@ -242,8 +246,24 @@ func TestAgentResumeTheUserDeclines(t *testing.T) {
 func TestAgentResumeWithoutAWindowRefusesAtOnce(t *testing.T) {
 	f := newBuiltinFixture(t)
 	f.writeTranscript(t, builtinTestSessionID, t.TempDir())
-	// A window reached through a proxy cannot answer: it does not count.
-	f.watchLive(t, http.Header{"X-Forwarded-For": {"192.0.2.7"}})
+	// The Live page's stream of sessions does not answer agents: only the
+	// approvals stream counts.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.url+"/api/v1/live/events", nil)
+	require.NoError(t, err)
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	// A window reached through a proxy cannot listen for approvals.
+	req, err = http.NewRequestWithContext(ctx, http.MethodGet, f.url+"/api/v1/live/approvals/events", nil)
+	require.NoError(t, err)
+	req.Header.Set("X-Forwarded-For", "192.0.2.7")
+	proxied, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer proxied.Body.Close()
+	require.Equal(t, http.StatusForbidden, proxied.StatusCode)
 
 	got := waitReply(t, f.resumeForAgent(t.Context(), builtinTestSessionID))
 	assert.Equal(t, http.StatusConflict, got.status, got.body)
@@ -289,7 +309,7 @@ func TestAgentResumeRefusals(t *testing.T) {
 			session := liveTestSession(live.StatusIdle)
 			session.ID = running
 			f.src.set(session)
-			window := f.watchLive(t, nil)
+			window := f.watchApprovals(t)
 			readApprovals(t, window)
 
 			got := waitReply(t, f.resumeForAgent(t.Context(), tt.id))
@@ -307,6 +327,7 @@ func TestLiveAgentRoutesRefuseCallersOffThisMachine(t *testing.T) {
 	f := newLiveFixture(t, &liveTestSource{})
 	routes := []struct{ method, path string }{
 		{http.MethodGet, "/api/v1/live/approvals"},
+		{http.MethodGet, "/api/v1/live/approvals/events"},
 		{http.MethodPost, "/api/v1/live/approvals/some-id"},
 		{http.MethodPost, agentResumePath},
 		{http.MethodGet, "/api/v1/live/import-legacy"},
@@ -359,4 +380,122 @@ func TestPlainTitle(t *testing.T) {
 	} {
 		assert.Equal(t, want, plainTitle(in), in)
 	}
+}
+
+func TestLiveGateError(t *testing.T) {
+	for _, tt := range []struct {
+		err  error
+		code string
+	}{
+		{approval.ErrTooSoon, "rate_limited"},
+		{approval.ErrDeclined, "declined_recently"},
+		{fmt.Errorf("%w (try again in 1m0s)", approval.ErrBackingOff), "declined_backoff"},
+		{fmt.Errorf("%w (try again in 7m0s)", approval.ErrTooMany), "too_many_requests"},
+	} {
+		t.Run(tt.code, func(t *testing.T) {
+			var apiErr *apiResponseError
+			require.True(t, errors.As(liveGateError(tt.err), &apiErr))
+			assert.Equal(t, http.StatusTooManyRequests, apiErr.Status)
+			assert.Equal(t, tt.code, apiErr.Code)
+			assert.Equal(t, tt.err.Error(), apiErr.Message, "the agent reads when to try again")
+		})
+	}
+}
+
+// TestAgentResumeDontAskAgainIsSavedFirst: when "don't ask again" cannot
+// be saved, the answer is not delivered: nothing resumes, and the question
+// still waits for another answer.
+func TestAgentResumeDontAskAgainIsSavedFirst(t *testing.T) {
+	f := newBuiltinFixture(t)
+	f.writeTranscript(t, builtinTestSessionID, t.TempDir())
+	window := f.watchApprovals(t)
+	readApprovals(t, window)
+	reply := f.resumeForAgent(t.Context(), builtinTestSessionID)
+	question := askedAbout(t, window, reply)
+	// The settings file breaks while the question waits.
+	require.NoError(t, os.WriteFile(livecfg.Path(f.dataDir), []byte("[live\n"), 0o600))
+
+	status, data := f.do(t, http.MethodPost, "/api/v1/live/approvals/"+question["id"].(string),
+		map[string]bool{"allow": true, "dont_ask_again": true})
+	assert.GreaterOrEqual(t, status, http.StatusBadRequest, string(data))
+	assert.True(t, f.srv.liveAgent.approvals.Waiting(question["id"].(string)), "the answer was not delivered")
+	assert.Empty(t, f.srv.builtin.host.List())
+
+	status, data = f.do(t, http.MethodPost, "/api/v1/live/approvals/"+question["id"].(string), map[string]bool{"allow": false})
+	require.Equal(t, http.StatusNoContent, status, string(data))
+	got := waitReply(t, reply)
+	assert.Equal(t, http.StatusForbidden, got.status, got.body)
+}
+
+func TestAgentResumeDontAskAgainForAGoneQuestionSavesNothing(t *testing.T) {
+	f := newBuiltinFixture(t)
+	status, data := f.do(t, http.MethodPost, "/api/v1/live/approvals/nothing-waits",
+		map[string]bool{"allow": true, "dont_ask_again": true})
+	assert.Equal(t, http.StatusNotFound, status, string(data))
+	assert.Contains(t, string(data), "approval_gone")
+	settings, _, err := livecfg.Read(livecfg.Path(f.dataDir))
+	require.NoError(t, err)
+	assert.True(t, settings.AskBeforeAgentResume)
+}
+
+// TestAgentResumeRefusesAFolderThatChangedAfterTheAnswer: the user allowed
+// a resume in one folder; the session moved to another meanwhile.
+func TestAgentResumeRefusesAFolderThatChangedAfterTheAnswer(t *testing.T) {
+	f := newBuiltinFixture(t)
+	approved := t.TempDir()
+	f.writeTranscript(t, builtinTestSessionID, approved)
+	window := f.watchApprovals(t)
+	readApprovals(t, window)
+	reply := f.resumeForAgent(t.Context(), builtinTestSessionID)
+	question := askedAbout(t, window, reply)
+	require.Equal(t, approved, question["folder"])
+
+	moved := t.TempDir()
+	f.writeTranscript(t, builtinTestSessionID, moved)
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(f.transcriptPath(builtinTestSessionID, moved), later, later))
+	status, data := f.do(t, http.MethodPost, "/api/v1/live/approvals/"+question["id"].(string), map[string]bool{"allow": true})
+	require.Equal(t, http.StatusNoContent, status, string(data))
+
+	got := waitReply(t, reply)
+	assert.Equal(t, http.StatusConflict, got.status, got.body)
+	assert.Contains(t, got.body, "folder_changed")
+	assert.Empty(t, f.srv.builtin.host.List())
+}
+
+// TestAgentResumeInATerminalThisPlatformCannotOpenAsksNobody: off macOS,
+// iTerm2 opens no tabs, so the user is not asked about a resume that
+// cannot happen.
+func TestAgentResumeInATerminalThisPlatformCannotOpenAsksNobody(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("every default terminal opens on macOS")
+	}
+	f := newBuiltinFixture(t, liveConfig("[live]\ndefault_terminal = \"iterm\"\n"))
+	f.writeTranscript(t, builtinTestSessionID, t.TempDir())
+	window := f.watchApprovals(t)
+	readApprovals(t, window)
+
+	got := waitReply(t, f.resumeForAgent(t.Context(), builtinTestSessionID))
+	assert.Equal(t, http.StatusNotImplemented, got.status, got.body)
+	assert.Empty(t, f.srv.liveAgent.approvals.List())
+	again := waitReply(t, f.resumeForAgent(t.Context(), builtinTestSessionID))
+	assert.Equal(t, http.StatusNotImplemented, again.status, "the refusal did not count against the agent's pace")
+}
+
+func TestApprovalsStreamCarriesNoSessions(t *testing.T) {
+	f := newBuiltinFixture(t)
+	session := liveTestSession(live.StatusIdle)
+	f.src.set(session)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.url+"/api/v1/live/approvals/events", nil)
+	require.NoError(t, err)
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, "text/event-stream", resp.Header.Get("Content-Type"))
+	line, err := bufio.NewReader(resp.Body).ReadString('\n')
+	require.NoError(t, err)
+	assert.Equal(t, "event: approvals\n", line, "the first event lists the requests, not the sessions")
 }

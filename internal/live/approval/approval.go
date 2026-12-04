@@ -9,6 +9,8 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -39,15 +41,20 @@ type Question struct {
 	Title string
 	// Folder is where the session would run.
 	Folder string
+	// LastActivity is when the session's transcript last changed.
+	LastActivity time.Time
 }
 
 // Pending is a question waiting for the user.
 type Pending struct {
-	ID        string    `json:"id" doc:"ID to answer the question with"`
-	SessionID string    `json:"session_id" doc:"Claude Code session ID the agent asks to resume"`
-	Title     string    `json:"title,omitempty" doc:"The session's title from the server's own records (an override, or the archive's name for it); never text of the agent that asks"`
-	Folder    string    `json:"folder" doc:"Folder the session would resume in"`
-	ExpiresAt time.Time `json:"expires_at" doc:"When the question expires and the resume is refused"`
+	ID           string    `json:"id" doc:"ID to answer the question with"`
+	SessionID    string    `json:"session_id" doc:"Claude Code session ID the agent asks to resume"`
+	ShortID      string    `json:"short_id" doc:"The session ID's first 8 characters, as the Live view shows it"`
+	Title        string    `json:"title,omitempty" doc:"The session's title from the server's own records: an override, or the archive's name for it, which the session's own first message or a rename may have set"`
+	Folder       string    `json:"folder" doc:"Folder the session would resume in"`
+	Project      string    `json:"project" doc:"The folder's last segment"`
+	LastActivity time.Time `json:"last_activity" doc:"When the session's transcript last changed"`
+	ExpiresAt    time.Time `json:"expires_at" doc:"When the question expires and the resume is refused"`
 }
 
 // Answer is the user's answer.
@@ -139,7 +146,8 @@ func (b *Broker) Ask(ctx context.Context, q Question) (Answer, error) {
 	}
 	p := &question{
 		Pending: Pending{
-			ID: rand.Text(), SessionID: q.SessionID, Title: q.Title, Folder: q.Folder,
+			ID: rand.Text(), SessionID: q.SessionID, ShortID: shortID(q.SessionID), Title: q.Title,
+			Folder: q.Folder, Project: filepath.Base(q.Folder), LastActivity: q.LastActivity.UTC(),
 			ExpiresAt: time.Now().Add(Timeout).UTC(),
 		},
 		answer: make(chan Answer, 1),
@@ -164,6 +172,21 @@ func (b *Broker) Ask(ctx context.Context, q Question) (Answer, error) {
 		}
 		return Answer{}, ctx.Err()
 	}
+}
+
+// shortID is a session ID's first 8 characters.
+func shortID(id string) string {
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
+}
+
+// Waiting reports whether the question id still waits for an answer.
+func (b *Broker) Waiting(id string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.ContainsFunc(b.pending, func(q *question) bool { return q.ID == id })
 }
 
 // withdraw removes p, reporting false when an answer took it first.
@@ -200,6 +223,12 @@ var (
 	ErrTooSoon = errors.New("agents may ask to resume one session every 5 seconds; try again in a moment")
 	// ErrDeclined reports a session the user declined recently.
 	ErrDeclined = errors.New("the user declined resuming this session a few minutes ago; ask them instead of retrying")
+	// ErrBackingOff reports agents waiting after the user declined a
+	// resume, whichever session it was.
+	ErrBackingOff = errors.New("the user declined a resume recently, so agents wait before asking again; ask the user instead of retrying")
+	// ErrTooMany reports agents that asked MaxResumes times within
+	// ResumeWindow.
+	ErrTooMany = errors.New("agents may ask to resume 3 sessions every 10 minutes")
 )
 
 // ResumeInterval is how often agents may ask to resume a session.
@@ -209,13 +238,47 @@ const ResumeInterval = 5 * time.Second
 // the user declined.
 const DeclineCooldown = 10 * time.Minute
 
-// Gate paces agents' resumes: one every ResumeInterval, counted from the
-// request and again from the user's answer, and none for a session the
-// user declined within DeclineCooldown.
+// After the user declines a resume, agents wait DeclineBackoff before they
+// ask about any session again; each further decline doubles the wait, up
+// to MaxDeclineBackoff, and an allow ends it.
+const (
+	DeclineBackoff    = time.Minute
+	MaxDeclineBackoff = 30 * time.Minute
+)
+
+// Agents may ask to resume MaxResumes sessions within ResumeWindow.
+const (
+	MaxResumes   = 3
+	ResumeWindow = 10 * time.Minute
+)
+
+// Outcome is how a question about a resume ended.
+type Outcome int
+
+const (
+	// Unanswered: nobody answered (expired, withdrawn, or nobody to ask).
+	Unanswered Outcome = iota
+	// Allowed: the user allowed the resume.
+	Allowed
+	// Declined: the user declined it.
+	Declined
+)
+
+// Gate paces agents' resumes, so that an agent cannot wear the user down
+// with questions: one every ResumeInterval, counted from the request and
+// again from the user's answer; MaxResumes within ResumeWindow; none for a
+// session the user declined within DeclineCooldown; and none at all for a
+// while after any decline (DeclineBackoff, doubling up to
+// MaxDeclineBackoff, until the user allows one).
 type Gate struct {
 	mu       sync.Mutex
 	last     time.Time
 	declined map[string]time.Time
+	// started holds when the resumes within ResumeWindow began.
+	started []time.Time
+	// backoff is the wait after the last decline; zero after an allow.
+	backoff      time.Duration
+	backoffUntil time.Time
 }
 
 // NewGate returns a Gate.
@@ -223,13 +286,17 @@ func NewGate() *Gate {
 	return &Gate{declined: map[string]time.Time{}}
 }
 
-// Begin lets an agent's resume of sessionID start, or says why not.
+// Begin lets an agent's resume of sessionID start, or says why not. A
+// refusal that ends at a known time says when.
 func (g *Gate) Begin(sessionID string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := time.Now()
 	if !g.last.IsZero() && now.Sub(g.last) < ResumeInterval {
 		return ErrTooSoon
+	}
+	if now.Before(g.backoffUntil) {
+		return fmt.Errorf("%w (try again in %s)", ErrBackingOff, g.backoffUntil.Sub(now).Round(time.Second))
 	}
 	for id, at := range g.declined {
 		if now.Sub(at) >= DeclineCooldown {
@@ -239,19 +306,31 @@ func (g *Gate) Begin(sessionID string) error {
 	if _, ok := g.declined[sessionID]; ok {
 		return ErrDeclined
 	}
+	g.started = slices.DeleteFunc(g.started, func(at time.Time) bool { return now.Sub(at) >= ResumeWindow })
+	if len(g.started) >= MaxResumes {
+		return fmt.Errorf("%w (try again in %s)", ErrTooMany, g.started[0].Add(ResumeWindow).Sub(now).Round(time.Second))
+	}
+	g.started = append(g.started, now)
 	g.last = now
 	return nil
 }
 
-// Answered notes that the user answered about sessionID, or that the
-// question ended without an answer: the interval counts from now, and a
-// decline holds the session back for the cooldown.
-func (g *Gate) Answered(sessionID string, declined bool) {
+// Answered notes how the question about sessionID ended: the interval
+// counts from now; a decline holds the session back for the cooldown and
+// every session for the backoff, which doubles with each decline in a row;
+// an allow ends the backoff.
+func (g *Gate) Answered(sessionID string, outcome Outcome) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := time.Now()
 	g.last = now
-	if declined {
+	switch outcome {
+	case Allowed:
+		g.backoff, g.backoffUntil = 0, time.Time{}
+	case Declined:
 		g.declined[sessionID] = now
+		g.backoff = min(max(2*g.backoff, DeclineBackoff), MaxDeclineBackoff)
+		g.backoffUntil = now.Add(g.backoff)
+	case Unanswered:
 	}
 }

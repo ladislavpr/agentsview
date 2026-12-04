@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"testing"
 
@@ -246,4 +247,34 @@ func TestCloseTabReportsScriptFailure(t *testing.T) {
 	closed, err := c.CloseTab(t.Context(), TabTarget{App: "iterm", TTY: "/dev/ttys007"})
 	require.ErrorIs(t, err, failure)
 	assert.False(t, closed)
+}
+
+func TestCanOpenTab(t *testing.T) {
+	tests := []struct {
+		app   string
+		macOS bool
+		want  error
+	}{
+		{"iterm", true, nil},
+		{"terminal-app", true, nil},
+		{AppTmux, true, nil},
+		{AppTmux, false, nil},
+		{"iterm", false, ErrUnsupported},
+		{"terminal-app", false, ErrUnsupported},
+		{"ghostty", true, ErrUnsupported},
+		{"builtin", true, ErrUnsupported},
+		{"unknown", true, ErrUnsupported},
+	}
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%s macOS=%v", tt.app, tt.macOS), func(t *testing.T) {
+			c, runner, _ := newTestController(t, nil)
+			c.macOS = tt.macOS
+			if tt.want == nil {
+				assert.NoError(t, c.CanOpenTab(tt.app))
+			} else {
+				assert.ErrorIs(t, c.CanOpenTab(tt.app), tt.want)
+			}
+			assert.Empty(t, runner.commands(), "nothing runs")
+		})
+	}
 }

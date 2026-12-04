@@ -11,7 +11,6 @@ import (
 
 	"go.kenn.io/agentsview/internal/config"
 	"go.kenn.io/agentsview/internal/live"
-	"go.kenn.io/agentsview/internal/live/approval"
 	"go.kenn.io/agentsview/internal/live/pty"
 	"go.kenn.io/agentsview/internal/live/work"
 	"go.kenn.io/agentsview/internal/parser"
@@ -178,10 +177,8 @@ func (s *Server) humaLiveSessions(
 }
 
 // humaLiveEvents streams a "sessions" event with the current snapshot, then
-// one each time the snapshot changes, plus the usual heartbeat. A caller on
-// this machine also gets an "approvals" event with the agent requests
-// waiting for the user (as GET /approvals), at once and on each change:
-// while it listens, agents' requests can be asked about.
+// one each time the snapshot changes, plus the usual heartbeat. Agent
+// requests waiting for the user have their own stream, /approvals/events.
 func (s *Server) humaLiveEvents(ctx context.Context, _ *emptyInput) (*huma.StreamResponse, error) {
 	if err := s.requireLiveSessions(ctx); err != nil {
 		return nil, err
@@ -196,11 +193,6 @@ func (s *Server) humaLiveEvents(ctx context.Context, _ *emptyInput) (*huma.Strea
 		ctx, cancel := context.WithCancel(hctx.Context())
 		defer cancel()
 		updates := s.live.Subscribe(ctx)
-		// A nil channel never delivers: other callers get no approvals.
-		var approvals <-chan []approval.Pending
-		if requireLocalLiveCaller(ctx) == nil {
-			approvals = s.liveAgent.approvals.Subscribe(ctx)
-		}
 		heartbeat := time.NewTicker(sessionwatch.PollInterval * sessionwatch.HeartbeatTicks)
 		defer heartbeat.Stop()
 		for {
@@ -209,10 +201,6 @@ func (s *Server) humaLiveEvents(ctx context.Context, _ *emptyInput) (*huma.Strea
 				return
 			case snap, ok := <-updates:
 				if !ok || !stream.SendJSON("sessions", snap) {
-					return
-				}
-			case list, ok := <-approvals:
-				if !ok || !stream.SendJSON("approvals", liveApprovalsResponse{Approvals: list}) {
 					return
 				}
 			case <-heartbeat.C:

@@ -39,6 +39,9 @@ var (
 	ErrFolderNotPlain = errors.New("the folder is not a plain absolute path")
 	// ErrFolderGone reports a session folder that no longer exists.
 	ErrFolderGone = errors.New("the session's folder no longer exists")
+	// ErrFolderChanged reports a session whose transcript names another
+	// folder than the one the caller expected, as the user allowed.
+	ErrFolderChanged = errors.New("the session's folder changed since the user allowed the resume; ask again")
 )
 
 // sessionUUID is a Claude Code session ID as Claude Code writes it.
@@ -118,6 +121,10 @@ type ResumeOptions struct {
 	// ForkSession resumes into a new session; the original may be
 	// running.
 	ForkSession bool
+	// Folder, when set, is the folder the caller expects the session to
+	// resume in, as Folder returned it: a resume that would run elsewhere
+	// is refused with ErrFolderChanged.
+	Folder string
 }
 
 // Launch is a terminal the launcher opened and the command it runs.
@@ -159,35 +166,38 @@ func (l *Launcher) Resume(ctx context.Context, sessionID string, opts ResumeOpti
 	return launch, nil
 }
 
-// Folder returns the folder Resume would run the session in, or the error
-// it would refuse with now, without resuming anything.
-func (l *Launcher) Folder(ctx context.Context, sessionID string) (string, error) {
+// Folder returns the folder Resume would run the session in and when the
+// session's transcript last changed, or the error a resume would refuse
+// with now, without resuming anything.
+func (l *Launcher) Folder(ctx context.Context, sessionID string) (string, time.Time, error) {
 	if !IsSessionID(sessionID) {
-		return "", ErrInvalidSessionID
+		return "", time.Time{}, ErrInvalidSessionID
 	}
 	l.mu.Lock()
 	r, reserved := l.recent[sessionID]
 	l.mu.Unlock()
 	if reserved && l.now().Sub(r.at) <= resumeGrace {
-		return "", ErrRunning
+		return "", time.Time{}, ErrRunning
 	}
 	running, err := l.running(ctx, sessionID)
 	if err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
 	if running {
-		return "", ErrRunning
+		return "", time.Time{}, ErrRunning
 	}
-	return LocateTranscriptFolder(filepath.Join(l.claudeDir, "projects"), sessionID)
+	return locateTranscript(filepath.Join(l.claudeDir, "projects"), sessionID)
 }
 
 // ResumeElsewhere resumes a session as Resume does, but in a terminal that
 // open opens with the folder and the command's words: a terminal app's tab
-// or a detached tmux session. Nothing tells when that terminal ends, so
-// the session counts as running for the full 30 seconds. It returns the
-// folder the session resumed in.
+// or a detached tmux session. folder is the folder the caller expects, as
+// Folder returned it; a session that would resume elsewhere is refused
+// with ErrFolderChanged. Nothing tells when that terminal ends, so the
+// session counts as running for the full 30 seconds. It returns the folder
+// the session resumed in.
 func (l *Launcher) ResumeElsewhere(
-	ctx context.Context, sessionID string,
+	ctx context.Context, sessionID, folder string,
 	open func(ctx context.Context, cwd string, argv []string) error,
 ) (string, error) {
 	if !IsSessionID(sessionID) {
@@ -196,7 +206,7 @@ func (l *Launcher) ResumeElsewhere(
 	if !l.reserve(sessionID) {
 		return "", ErrRunning
 	}
-	dir, err := l.resumeElsewhere(ctx, sessionID, open)
+	dir, err := l.resumeElsewhere(ctx, sessionID, folder, open)
 	if err != nil {
 		l.release(sessionID, "")
 		return "", err
@@ -205,7 +215,7 @@ func (l *Launcher) ResumeElsewhere(
 }
 
 func (l *Launcher) resumeElsewhere(
-	ctx context.Context, sessionID string,
+	ctx context.Context, sessionID, folder string,
 	open func(ctx context.Context, cwd string, argv []string) error,
 ) (string, error) {
 	running, err := l.running(ctx, sessionID)
@@ -218,6 +228,9 @@ func (l *Launcher) resumeElsewhere(
 	dir, err := LocateTranscriptFolder(filepath.Join(l.claudeDir, "projects"), sessionID)
 	if err != nil {
 		return "", err
+	}
+	if dir != folder {
+		return "", ErrFolderChanged
 	}
 	if err := open(ctx, dir, []string{l.bin(), "--resume", sessionID}); err != nil {
 		return "", err
@@ -238,6 +251,9 @@ func (l *Launcher) resume(ctx context.Context, sessionID string, opts ResumeOpti
 	dir, err := LocateTranscriptFolder(filepath.Join(l.claudeDir, "projects"), sessionID)
 	if err != nil {
 		return Launch{}, err
+	}
+	if opts.Folder != "" && dir != opts.Folder {
+		return Launch{}, ErrFolderChanged
 	}
 	args := []string{"--resume", sessionID}
 	if opts.SkipPermissions {
@@ -362,9 +378,16 @@ func (l *Launcher) running(ctx context.Context, sessionID string) (bool, error) 
 // the last folder it recorded whose encoding names its directory and that
 // still exists.
 func LocateTranscriptFolder(projectsDir, sessionID string) (string, error) {
+	dir, _, err := locateTranscript(projectsDir, sessionID)
+	return dir, err
+}
+
+// locateTranscript is LocateTranscriptFolder, with the newest transcript's
+// modification time.
+func locateTranscript(projectsDir, sessionID string) (string, time.Time, error) {
 	entries, err := os.ReadDir(projectsDir)
 	if err != nil {
-		return "", ErrNoTranscript
+		return "", time.Time{}, ErrNoTranscript
 	}
 	var project, path string
 	var newest time.Time
@@ -379,25 +402,25 @@ func LocateTranscriptFolder(projectsDir, sessionID string) (string, error) {
 		}
 	}
 	if path == "" {
-		return "", ErrNoTranscript
+		return "", time.Time{}, ErrNoTranscript
 	}
 	dir, err := lastRecordedCwd(path, project)
 	if err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
 	if dir == "" {
-		return "", ErrUnknownFolder
+		return "", time.Time{}, ErrUnknownFolder
 	}
 	// The folder goes into a terminal and the UI: an absolute path, with no
 	// control characters and no invisible format or line-separator
 	// characters, which could fake or hide text.
 	if !plainPath(dir) {
-		return "", ErrFolderNotPlain
+		return "", time.Time{}, ErrFolderNotPlain
 	}
 	if !isDir(dir) {
-		return "", fmt.Errorf("%w: %s", ErrFolderGone, dir)
+		return "", time.Time{}, fmt.Errorf("%w: %s", ErrFolderGone, dir)
 	}
-	return dir, nil
+	return dir, newest, nil
 }
 
 const (

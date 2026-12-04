@@ -166,6 +166,9 @@ func readLiveEvent(t *testing.T, r *bufio.Reader) live.Snapshot {
 func TestLivePathsStreamAndTakeQueryTokens(t *testing.T) {
 	assert.True(t, isSSEPath("/api/v1/live/events"))
 	assert.True(t, isStreamingPath("/api/v1/live/events"))
+	assert.True(t, isSSEPath("/api/v1/live/approvals/events"))
+	assert.True(t, isStreamingPath("/api/v1/live/approvals/events"))
+	assert.False(t, isStreamingPath("/api/v1/live/approvals"))
 	assert.False(t, isStreamingPath("/api/v1/live/sessions"))
 }
 

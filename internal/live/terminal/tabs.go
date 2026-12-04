@@ -65,18 +65,39 @@ func (c *Controller) OpenTab(ctx context.Context, req TabRequest) error {
 		return c.startDetachedTmux(ctx, req)
 	}
 	command := "cd " + shellquote.POSIX(req.Cwd) + " && " + shellWords(req.Argv)
-	a, err := c.adapterFor(req.App)
+	opener, err := c.tabOpenerFor(req.App)
+	if err != nil {
+		return err
+	}
+	return c.oneAtATime(ctx, func() error { return opener.openTab(ctx, c, command) })
+}
+
+// CanOpenTab reports, without opening anything, whether OpenTab can open a
+// tab in app on this platform: nil for AppTmux and the terminal apps that
+// open tabs here, else ErrUnsupported.
+func (c *Controller) CanOpenTab(app string) error {
+	if app == AppTmux {
+		return nil
+	}
+	_, err := c.tabOpenerFor(app)
+	return err
+}
+
+// tabOpenerFor returns the adapter that opens tabs in app, or
+// ErrUnsupported.
+func (c *Controller) tabOpenerFor(app string) (tabOpener, error) {
+	a, err := c.adapterFor(app)
 	if err != nil {
 		if errors.Is(err, ErrNoTerminal) {
-			return ErrUnsupported
+			return nil, ErrUnsupported
 		}
-		return err
+		return nil, err
 	}
 	opener, ok := a.(tabOpener)
 	if !ok {
-		return ErrUnsupported
+		return nil, ErrUnsupported
 	}
-	return c.oneAtATime(ctx, func() error { return opener.openTab(ctx, c, command) })
+	return opener, nil
 }
 
 // startDetachedTmux runs `tmux new-session -d …` from the user's login

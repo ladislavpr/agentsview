@@ -60,7 +60,8 @@ func addLiveTools(s *mcp.Server, t *toolset) {
 		Description: "Resume a past Claude Code session (claude --resume) in a new terminal, in the folder it ran " +
 			"in, in the terminal the user chose in agentsview's Live settings. Refused for a session that is " +
 			"running: focus it instead. Unless the user turned it off, the agentsview app asks them to allow it " +
-			"first; the call waits for their answer (up to 60 seconds). One resume every 5 seconds.",
+			"first; the call waits for their answer (up to 60 seconds). One resume every 5 seconds, 3 every 10 " +
+			"minutes; after the user declines one, agents wait (1 minute, doubling). Refusals end in a [code].",
 		Annotations: acts("Resume a past session", false),
 	}, t.resumeSession)
 }

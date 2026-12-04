@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -13,6 +14,7 @@ import (
 	"go.kenn.io/agentsview/internal/live/livecfg"
 	"go.kenn.io/agentsview/internal/live/pty"
 	"go.kenn.io/agentsview/internal/live/terminal"
+	"go.kenn.io/agentsview/internal/sessionwatch"
 	"go.kenn.io/agentsview/internal/stringutil"
 )
 
@@ -36,6 +38,7 @@ const maxApprovalTitleRunes = 120
 func (s *Server) registerLiveAgentRoutes(group *huma.Group) {
 	local, timeout := s.liveLocalOnly, s.humaTimeout()
 	registerRoute(group, http.MethodGet, "/approvals", "List agent requests waiting for the user's answer", s.humaLiveApprovals, timeout, local)
+	s.stream(group, http.MethodGet, "/approvals/events", "Watch agent requests waiting for the user's answer", s.humaLiveApprovalEvents, local)
 	s.postLocal(group, "/approvals/{id}", "Answer an agent's request", s.humaAnswerLiveApproval)
 	// No route timeout: the request waits for the user's answer.
 	registerRoute(group, http.MethodPost, "/agent/resume", "Resume a past session for an agent, once the user allows it", s.humaLiveAgentResume, local,
@@ -51,6 +54,44 @@ func (s *Server) humaLiveApprovals(ctx context.Context, _ *emptyInput) (*jsonOut
 		return nil, err
 	}
 	return &jsonOutput[liveApprovalsResponse]{Body: liveApprovalsResponse{Approvals: s.liveAgent.approvals.List()}}, nil
+}
+
+// humaLiveApprovalEvents streams an "approvals" event with the agent
+// requests waiting for the user (as GET /approvals), at once and on each
+// change, plus the usual heartbeat. While a window of the app listens here,
+// agents' requests can be asked about. It holds no live session scans, so
+// every window of the app can keep it open, also while hidden.
+func (s *Server) humaLiveApprovalEvents(ctx context.Context, _ *emptyInput) (*huma.StreamResponse, error) {
+	if err := s.requireLiveSessions(ctx); err != nil {
+		return nil, err
+	}
+	return &huma.StreamResponse{Body: func(hctx huma.Context) {
+		stream, ok := newHumaSSEStream(hctx)
+		if !ok {
+			writeHumaJSON(hctx, http.StatusInternalServerError,
+				apiResponseError{Message: "streaming not supported"})
+			return
+		}
+		ctx, cancel := context.WithCancel(hctx.Context())
+		defer cancel()
+		approvals := s.liveAgent.approvals.Subscribe(ctx)
+		heartbeat := time.NewTicker(sessionwatch.PollInterval * sessionwatch.HeartbeatTicks)
+		defer heartbeat.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case list, ok := <-approvals:
+				if !ok || !stream.SendJSON("approvals", liveApprovalsResponse{Approvals: list}) {
+					return
+				}
+			case <-heartbeat.C:
+				if !stream.Send("heartbeat", time.Now().Format(time.RFC3339)) {
+					return
+				}
+			}
+		}
+	}}, nil
 }
 
 type liveApprovalAnswer struct {
@@ -71,10 +112,14 @@ func (s *Server) humaAnswerLiveApproval(ctx context.Context, in *liveApprovalInp
 		return nil, err
 	}
 	answer := approval.Answer{Allow: in.Body.Allow, DontAskAgain: in.Body.Allow && in.Body.DontAskAgain}
-	if err := s.liveAgent.approvals.Answer(in.ID, answer); err != nil {
-		return nil, apiErrorWithCode(http.StatusNotFound, "approval_gone", err.Error())
-	}
+	approvals := s.liveAgent.approvals
+	gone := func(err error) error { return apiErrorWithCode(http.StatusNotFound, "approval_gone", err.Error()) }
+	// "Don't ask again" is saved before the answer goes out: a resume must
+	// not run on an answer whose setting failed to save.
 	if answer.DontAskAgain {
+		if !approvals.Waiting(in.ID) {
+			return nil, gone(approval.ErrNotPending)
+		}
 		_, err := s.updateLiveSettings(func(current livecfg.Settings, _ map[string]any) (livecfg.Settings, error) {
 			current.AskBeforeAgentResume = false
 			return current, nil
@@ -82,6 +127,9 @@ func (s *Server) humaAnswerLiveApproval(ctx context.Context, in *liveApprovalInp
 		if err != nil {
 			return nil, err
 		}
+	}
+	if err := approvals.Answer(in.ID, answer); err != nil {
+		return nil, gone(err)
 	}
 	return &noContentOutput{Status: http.StatusNoContent}, nil
 }
@@ -100,12 +148,13 @@ type liveAgentResumeResponse struct {
 	Cwd        string `json:"cwd" doc:"Folder the session resumed in: where its transcript says it ran"`
 }
 
-// humaLiveAgentResume resumes a past Claude Code session for an agent:
-// one every 5 seconds, not one the user declined in the last 10 minutes,
-// and, unless ask_before_agent_resume is off, only once the user allows it
-// in the app. The question waits up to a minute and shows only what the
-// server knows of the session. The session resumes where the user's own
-// do: default_terminal of the Live settings.
+// humaLiveAgentResume resumes a past Claude Code session for an agent, as
+// the gate paces them (approval.Gate), and, unless ask_before_agent_resume
+// is off, only once the user allows it in the app. The question waits up
+// to a minute and shows only what the server knows of the session. The
+// session resumes where the user's own do, default_terminal of the Live
+// settings, and only in the folder the user was shown; nobody is asked
+// about a terminal this platform cannot open.
 func (s *Server) humaLiveAgentResume(
 	ctx context.Context, in *liveAgentResumeInput,
 ) (*jsonOutput[liveAgentResumeResponse], error) {
@@ -116,23 +165,34 @@ func (s *Server) humaLiveAgentResume(
 	if !pty.IsSessionID(id) {
 		return nil, apiError(http.StatusBadRequest, pty.ErrInvalidSessionID.Error())
 	}
+	_, settings := s.liveLifecycle.current()
+	// Nobody is asked about a resume this platform cannot open.
+	if settings.DefaultTerminal != livecfg.DefaultTerminal {
+		if err := s.liveTerminal.CanOpenTab(settings.DefaultTerminal); err != nil {
+			return nil, apiError(http.StatusNotImplemented, err.Error())
+		}
+	}
 	agent := s.liveAgent
 	if err := agent.gate.Begin(id); err != nil {
-		code := "rate_limited"
-		if errors.Is(err, approval.ErrDeclined) {
-			code = "declined_recently"
-		}
-		return nil, apiErrorWithCode(http.StatusTooManyRequests, code, err.Error())
+		return nil, liveGateError(err)
 	}
-	folder, err := s.builtin.launcher.Folder(ctx, id)
+	folder, lastActivity, err := s.builtin.launcher.Folder(ctx, id)
 	if err != nil {
 		return nil, liveBuiltinError("agent resume", err)
 	}
-	if _, settings := s.liveLifecycle.current(); settings.AskBeforeAgentResume {
+	if settings.AskBeforeAgentResume {
 		answer, err := agent.approvals.Ask(ctx, approval.Question{
-			SessionID: id, Title: s.liveSessionTitle(ctx, id), Folder: folder,
+			SessionID: id, Title: s.liveSessionTitle(ctx, id), Folder: folder, LastActivity: lastActivity,
 		})
-		agent.gate.Answered(id, err == nil && !answer.Allow)
+		outcome := approval.Unanswered
+		switch {
+		case err != nil:
+		case answer.Allow:
+			outcome = approval.Allowed
+		default:
+			outcome = approval.Declined
+		}
+		agent.gate.Answered(id, outcome)
 		if err != nil {
 			return nil, liveApprovalError(err)
 		}
@@ -140,29 +200,48 @@ func (s *Server) humaLiveAgentResume(
 			return nil, apiErrorWithCode(http.StatusForbidden, "not_approved", "the user declined this resume in the app")
 		}
 	}
-	_, settings := s.liveLifecycle.current()
-	resumed, err := s.liveResumeIn(ctx, id, settings.DefaultTerminal)
+	resumed, err := s.liveResumeIn(ctx, id, folder, settings.DefaultTerminal)
 	if err != nil {
-		if errors.Is(err, terminal.ErrUnsupported) {
+		switch {
+		case errors.Is(err, terminal.ErrUnsupported):
 			return nil, apiError(http.StatusNotImplemented, err.Error())
+		case errors.Is(err, pty.ErrFolderChanged):
+			return nil, apiErrorWithCode(http.StatusConflict, "folder_changed", err.Error())
 		}
 		return nil, liveBuiltinError("agent resume", err)
 	}
 	return &jsonOutput[liveAgentResumeResponse]{Body: resumed}, nil
 }
 
-// liveResumeIn resumes a session in a terminal of the Live settings'
-// choice: a built-in terminal, a terminal app's tab, or a detached tmux
-// session named after it.
-func (s *Server) liveResumeIn(ctx context.Context, id, choice string) (liveAgentResumeResponse, error) {
+// liveGateError maps why the gate held an agent's resume back to a 429
+// with a code: rate_limited (one every 5 seconds), declined_recently (this
+// session was declined), declined_backoff (the user declined a resume
+// lately), too_many_requests (3 every 10 minutes).
+func liveGateError(err error) error {
+	code := "rate_limited"
+	switch {
+	case errors.Is(err, approval.ErrDeclined):
+		code = "declined_recently"
+	case errors.Is(err, approval.ErrBackingOff):
+		code = "declined_backoff"
+	case errors.Is(err, approval.ErrTooMany):
+		code = "too_many_requests"
+	}
+	return apiErrorWithCode(http.StatusTooManyRequests, code, err.Error())
+}
+
+// liveResumeIn resumes a session, in folder as the user allowed it, in a
+// terminal of the Live settings' choice: a built-in terminal, a terminal
+// app's tab, or a detached tmux session named after it.
+func (s *Server) liveResumeIn(ctx context.Context, id, folder, choice string) (liveAgentResumeResponse, error) {
 	if choice == livecfg.DefaultTerminal {
-		launch, err := s.builtin.launcher.Resume(ctx, id, pty.ResumeOptions{})
+		launch, err := s.builtin.launcher.Resume(ctx, id, pty.ResumeOptions{Folder: folder})
 		if err != nil {
 			return liveAgentResumeResponse{}, err
 		}
 		return liveAgentResumeResponse{Terminal: choice, TerminalID: launch.ID, Cwd: launch.Cwd}, nil
 	}
-	cwd, err := s.builtin.launcher.ResumeElsewhere(ctx, id, func(ctx context.Context, cwd string, argv []string) error {
+	cwd, err := s.builtin.launcher.ResumeElsewhere(ctx, id, folder, func(ctx context.Context, cwd string, argv []string) error {
 		if choice == terminal.AppTmux {
 			// tmux 3.0 and later run a command given as several
 			// arguments directly. The ID is a UUID: a plain name.

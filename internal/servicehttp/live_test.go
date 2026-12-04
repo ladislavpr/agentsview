@@ -99,10 +99,12 @@ func TestHTTPResumeLiveSessionRefusals(t *testing.T) {
 		want     string
 		rejected bool
 	}{
-		{"declined", http.StatusForbidden, `{"error":"the user declined this resume in the app","code":"not_approved"}`, "the user declined this resume in the app", true},
-		{"no window", http.StatusConflict, `{"error":"nobody can allow the resume: open the app and try again","code":"no_approver"}`, "nobody can allow the resume: open the app and try again", true},
+		{"declined", http.StatusForbidden, `{"error":"the user declined this resume in the app","code":"not_approved"}`, "the user declined this resume in the app [not_approved]", true},
+		{"no window", http.StatusConflict, `{"error":"nobody can allow the resume: open the app and try again","code":"no_approver"}`, "nobody can allow the resume: open the app and try again [no_approver]", true},
 		{"unknown session", http.StatusNotFound, `{"error":"no transcript of this session"}`, "no transcript of this session", true},
-		{"unanswered", http.StatusGatewayTimeout, `{"error":"nobody answered","code":"approval_timeout"}`, "nobody answered", false},
+		{"unanswered", http.StatusGatewayTimeout, `{"error":"nobody answered","code":"approval_timeout"}`, "nobody answered [approval_timeout]", false},
+		{"backing off", http.StatusTooManyRequests, `{"error":"the user declined a resume recently (try again in 2m0s)","code":"declined_backoff"}`, "the user declined a resume recently (try again in 2m0s) [declined_backoff]", true},
+		{"too many", http.StatusTooManyRequests, `{"error":"agents may ask to resume 3 sessions every 10 minutes (try again in 7m0s)","code":"too_many_requests"}`, "agents may ask to resume 3 sessions every 10 minutes (try again in 7m0s) [too_many_requests]", true},
 		{"not JSON", http.StatusBadGateway, `upstream gone`, "upstream gone", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

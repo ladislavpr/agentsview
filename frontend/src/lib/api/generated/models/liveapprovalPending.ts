@@ -9,8 +9,14 @@ export interface LiveapprovalPending {
   folder: string;
   /** ID to answer the question with */
   id: string;
+  /** When the session's transcript last changed */
+  last_activity: string;
+  /** The folder's last segment */
+  project: string;
   /** Claude Code session ID the agent asks to resume */
   session_id: string;
-  /** The session's title from the server's own records (an override, or the archive's name for it); never text of the agent that asks */
+  /** The session ID's first 8 characters, as the Live view shows it */
+  short_id: string;
+  /** The session's title from the server's own records: an override, or the archive's name for it, which the session's own first message or a rename may have set */
   title?: string;
 }

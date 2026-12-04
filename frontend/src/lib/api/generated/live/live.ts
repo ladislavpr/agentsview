@@ -100,6 +100,22 @@ export const getApiV1LiveApprovals = async (
   });
 };
 
+export const getGetApiV1LiveApprovalsEventsUrl = () => {
+  return `/api/v1/live/approvals/events`;
+};
+
+/**
+ * @summary Watch agent requests waiting for the user's answer
+ */
+export const getApiV1LiveApprovalsEvents = async (
+  options?: Parameters<typeof orvalRequest>[1],
+): Promise<Response> => {
+  return orvalRequest<Response>(getGetApiV1LiveApprovalsEventsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
 export const getPostApiV1LiveApprovalsByIdUrl = ({
   id,
 }: PostApiV1LiveApprovalsByIdPathParameters) => {

@@ -2,6 +2,7 @@ package servicehttp
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/url"
@@ -27,7 +28,10 @@ func (e *liveRefusal) Error() string { return e.message }
 func (e *liveRefusal) Unwrap() error { return e.cause }
 
 // liveError turns a non-200 answer into a liveRefusal; err is the
-// client's own error, which only a 200 answer leaves to report.
+// client's own error, which only a 200 answer leaves to report. The
+// daemon's code, when it sent one (declined_backoff, too_many_requests,
+// not_approved, ...), follows the message in brackets, for the agent to
+// tell the refusals apart.
 func liveError(response *http.Response, body []byte, err error) error {
 	if response.StatusCode == http.StatusOK {
 		return err
@@ -36,6 +40,12 @@ func liveError(response *http.Response, body []byte, err error) error {
 	message := notImplementedMessage(body)
 	if message == "" {
 		message = response.Status
+	}
+	var coded struct {
+		Code string `json:"code"`
+	}
+	if json.Unmarshal(body, &coded) == nil && coded.Code != "" {
+		message += " [" + coded.Code + "]"
 	}
 	return &liveRefusal{message: message, cause: cause}
 }

@@ -6405,16 +6405,29 @@ components:
         id:
           description: ID to answer the question with
           type: string
+        last_activity:
+          description: When the session's transcript last changed
+          format: date-time
+          type: string
+        project:
+          description: The folder's last segment
+          type: string
         session_id:
           description: Claude Code session ID the agent asks to resume
           type: string
+        short_id:
+          description: The session ID's first 8 characters, as the Live view shows it
+          type: string
         title:
-          description: The session's title from the server's own records (an override, or the archive's name for it); never text of the agent that asks
+          description: "The session's title from the server's own records: an override, or the archive's name for it, which the session's own first message or a rename may have set"
           type: string
       required:
         - id
         - session_id
+        - short_id
         - folder
+        - project
+        - last_activity
         - expires_at
       type: object
     LivelegacyBrowserPrefs:
@@ -18442,6 +18455,79 @@ paths:
                 $ref: "#/components/schemas/ApiErrorResponse"
           description: Gateway Timeout
       summary: List agent requests waiting for the user's answer
+      tags:
+        - Live
+  /api/v1/live/approvals/events:
+    get:
+      operationId: get-api-v1-live-approvals-events
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: Watch agent requests waiting for the user's answer
       tags:
         - Live
   /api/v1/live/approvals/{id}:

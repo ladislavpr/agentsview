@@ -428,7 +428,7 @@ func TestResumeElsewhereOpensClaudeInTheTranscriptsFolder(t *testing.T) {
 		return nil
 	}
 
-	dir, err := l.ResumeElsewhere(t.Context(), sessionA, open)
+	dir, err := l.ResumeElsewhere(t.Context(), sessionA, repo, open)
 	require.NoError(t, err)
 	assert.Equal(t, repo, dir)
 	assert.Equal(t, []appTab{{repo, []string{"/opt/bin/claude", "--resume", sessionA}}}, tabs)
@@ -436,57 +436,87 @@ func TestResumeElsewhereOpensClaudeInTheTranscriptsFolder(t *testing.T) {
 }
 
 func TestResumeElsewhereHoldsTheSessionForTheGrace(t *testing.T) {
-	l, _, sessions, now, _ := newTestLauncher(t)
+	l, _, sessions, now, repo := newTestLauncher(t)
 	opened := 0
 	open := func(context.Context, string, []string) error { opened++; return nil }
 
-	_, err := l.ResumeElsewhere(t.Context(), sessionA, open)
+	_, err := l.ResumeElsewhere(t.Context(), sessionA, repo, open)
 	require.NoError(t, err)
-	_, err = l.ResumeElsewhere(t.Context(), sessionA, open)
+	_, err = l.ResumeElsewhere(t.Context(), sessionA, repo, open)
 	require.ErrorIs(t, err, ErrRunning, "the scan has not seen the new process yet")
 	_, err = l.Resume(t.Context(), sessionA, ResumeOptions{})
 	require.ErrorIs(t, err, ErrRunning, "nor in a built-in terminal")
 
 	*now = now.Add(resumeGrace + time.Second)
 	sessions.sessions = []live.Session{{ID: sessionA, Status: live.StatusWorking}}
-	_, err = l.ResumeElsewhere(t.Context(), sessionA, open)
+	_, err = l.ResumeElsewhere(t.Context(), sessionA, repo, open)
 	require.ErrorIs(t, err, ErrRunning, "the scan sees it run")
 	assert.Equal(t, 1, opened)
 }
 
 func TestResumeElsewhereReleasesTheSessionWhenItFails(t *testing.T) {
-	l, _, _, _, _ := newTestLauncher(t)
-	_, err := l.ResumeElsewhere(t.Context(), sessionA, func(context.Context, string, []string) error {
+	l, _, _, _, repo := newTestLauncher(t)
+	_, err := l.ResumeElsewhere(t.Context(), sessionA, repo, func(context.Context, string, []string) error {
 		return errors.New("no such app")
 	})
 	require.ErrorContains(t, err, "no such app")
 
-	_, err = l.ResumeElsewhere(t.Context(), sessionA, func(context.Context, string, []string) error { return nil })
+	_, err = l.ResumeElsewhere(t.Context(), sessionA, repo, func(context.Context, string, []string) error { return nil })
 	assert.NoError(t, err)
-	_, err = l.ResumeElsewhere(t.Context(), "../x", func(context.Context, string, []string) error { return nil })
+	_, err = l.ResumeElsewhere(t.Context(), "../x", repo, func(context.Context, string, []string) error { return nil })
 	assert.ErrorIs(t, err, ErrInvalidSessionID)
 }
 
 func TestFolderTellsWhatAResumeWouldDo(t *testing.T) {
 	l, opener, sessions, now, repo := newTestLauncher(t)
+	transcript := filepath.Join(l.claudeDir, "projects", live.ProjectDirName(repo), sessionA+".jsonl")
+	changed := time.Date(2026, 11, 30, 8, 15, 0, 0, time.UTC)
+	require.NoError(t, os.Chtimes(transcript, changed, changed))
 
-	dir, err := l.Folder(t.Context(), sessionA)
+	dir, lastActivity, err := l.Folder(t.Context(), sessionA)
 	require.NoError(t, err)
 	assert.Equal(t, repo, dir)
+	assert.True(t, changed.Equal(lastActivity), "the transcript's last change: %v", lastActivity)
 	assert.Empty(t, opener.requests, "nothing is resumed")
 	_, err = l.Resume(t.Context(), sessionA, ResumeOptions{})
 	require.NoError(t, err, "nor held back")
 
-	_, err = l.Folder(t.Context(), sessionA)
+	_, _, err = l.Folder(t.Context(), sessionA)
 	require.ErrorIs(t, err, ErrRunning, "just resumed")
 
 	*now = now.Add(resumeGrace + time.Second)
 	sessions.sessions = []live.Session{{ID: sessionA, Status: live.StatusIdle}}
-	_, err = l.Folder(t.Context(), sessionA)
+	_, _, err = l.Folder(t.Context(), sessionA)
 	require.ErrorIs(t, err, ErrRunning, "running")
 
-	_, err = l.Folder(t.Context(), "bbbbbbbb-0000-4000-8000-000000000002")
+	_, _, err = l.Folder(t.Context(), "bbbbbbbb-0000-4000-8000-000000000002")
 	require.ErrorIs(t, err, ErrNoTranscript)
-	_, err = l.Folder(t.Context(), "BBBBBBBB-0000-4000-8000-000000000002")
+	_, _, err = l.Folder(t.Context(), "BBBBBBBB-0000-4000-8000-000000000002")
 	require.ErrorIs(t, err, ErrInvalidSessionID)
+}
+
+// TestResumeRefusesAnotherFolderThanExpected: the user allowed a resume in
+// one folder; a transcript that names another one since is refused, in a
+// built-in terminal and elsewhere.
+func TestResumeRefusesAnotherFolderThanExpected(t *testing.T) {
+	l, opener, _, _, repo := newTestLauncher(t)
+	approved := repo
+	moved := mkdir(t, filepath.Join(t.TempDir(), "repo"))
+	// The session entered a worktree: Claude Code moved its transcript to
+	// the worktree's project folder, and the newest transcript counts.
+	path := writeTranscript(t, filepath.Join(l.claudeDir, "projects"), moved, sessionA, moved)
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(path, later, later))
+
+	_, err := l.Resume(t.Context(), sessionA, ResumeOptions{Folder: approved})
+	require.ErrorIs(t, err, ErrFolderChanged)
+	opened := 0
+	_, err = l.ResumeElsewhere(t.Context(), sessionA, approved, func(context.Context, string, []string) error { opened++; return nil })
+	require.ErrorIs(t, err, ErrFolderChanged)
+	assert.Empty(t, opener.requests)
+	assert.Zero(t, opened)
+
+	launch, err := l.Resume(t.Context(), sessionA, ResumeOptions{Folder: moved})
+	require.NoError(t, err, "the refusals held nothing back")
+	assert.Equal(t, moved, launch.Cwd)
 }
