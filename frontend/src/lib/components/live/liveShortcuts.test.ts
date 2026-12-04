@@ -38,6 +38,7 @@ const target: LiveShortcutTarget = {
   staleCount: () => stale,
   toggleHideStale: () => calls.push("toggle stale"),
   setViewMode: (mode) => calls.push(`view ${mode}`),
+  newSession: () => calls.push("new session"),
   blocked: () => blocked,
 };
 
@@ -112,6 +113,15 @@ describe("Live view shortcuts", () => {
     expect(press("Enter")).toBe(false);
     expect(press("a")).toBe(false);
     expect(calls).toEqual([]);
+  });
+
+  it("opens the new session dialog with N, with or without a selection", () => {
+    expect(press("n")).toBe(true);
+    selected = "a";
+    expect(press("n")).toBe(true);
+    expect(calls).toEqual(["new session", "new session"]);
+    blocked = true;
+    expect(press("n")).toBe(false);
   });
 
   it("toggles stale sessions with S, and takes S even with none stale", () => {

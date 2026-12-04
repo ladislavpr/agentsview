@@ -1,0 +1,343 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { flushSync, mount, tick, unmount } from "svelte";
+import type { LiveSession } from "../../api/generated/index";
+import { ApiError } from "../../api/runtime.js";
+import { liveSession, work } from "../../test-support/liveWork.js";
+
+const api = vi.hoisted(() => ({
+  close: vi.fn(),
+  kill: vi.fn(),
+  cleanup: vi.fn(),
+  reattach: vi.fn(),
+  create: vi.fn(),
+  repos: vi.fn(),
+  settings: vi.fn(),
+}));
+interface FlashOptions {
+  tone: string;
+  durationMs?: number;
+  action?: { label: string; onclick: () => void };
+}
+const { flash } = vi.hoisted(() => ({
+  flash: vi.fn<(message: string, options: FlashOptions) => void>(),
+}));
+
+vi.mock("../../api/generated/index", () => ({
+  LiveService: {
+    postApiV1LiveSessionsByIdClose: api.close,
+    postApiV1LiveSessionsByIdKill: api.kill,
+    postApiV1LiveSessionsByIdCleanup: api.cleanup,
+    postApiV1LiveSessionsByIdReattach: api.reattach,
+    postApiV1LiveSessions: api.create,
+    getApiV1LiveRepos: api.repos,
+    getApiV1LiveSettings: api.settings,
+  },
+}));
+
+vi.mock("@kenn-io/kit-ui", async (original) => ({
+  ...(await original<typeof import("@kenn-io/kit-ui")>()),
+  showFlash: flash,
+}));
+
+const { default: LiveSessionMenu } = await import("./LiveSessionMenu.svelte");
+const { default: LiveNewSessionDialog } = await import("./LiveNewSessionDialog.svelte");
+const { liveLifecycle, cleanupNotice, closeNotice } =
+  await import("../../stores/liveLifecycle.svelte.js");
+const { router } = await import("../../stores/router.svelte.js");
+
+let component: ReturnType<typeof mount> | undefined;
+
+beforeEach(() => {
+  for (const fn of Object.values(api)) fn.mockReset();
+  flash.mockReset();
+  api.settings.mockResolvedValue({
+    repo_roots: ["~/Projects"],
+    worktree_dir: "",
+    default_terminal: "builtin",
+    summaries: false,
+    create_pr_prompt: "",
+  });
+});
+
+afterEach(() => {
+  if (component) unmount(component);
+  component = undefined;
+  liveLifecycle.stopAwaiting();
+  document.body.innerHTML = "";
+  window.history.replaceState(null, "", "/");
+});
+
+async function settle() {
+  for (let i = 0; i < 4; i++) {
+    await Promise.resolve();
+    await tick();
+  }
+  flushSync();
+}
+
+describe("teardown notices", () => {
+  it("says whether the terminal closed", () => {
+    expect(closeNotice({ terminal: "closed" })).toBe("Session ended and its terminal closed.");
+    expect(closeNotice({ terminal: "left_open" })).toBe(
+      "Session ended. Its terminal stays open: close it yourself.",
+    );
+  });
+
+  it("says what happened to the branch and the tab after a cleanup", () => {
+    expect(cleanupNotice({ terminal: "closed", branch: "feat/cart", branch_deleted: true })).toBe(
+      "Worktree removed and branch feat/cart deleted.",
+    );
+    expect(
+      cleanupNotice({ terminal: "left_open", branch: "feat/cart", branch_deleted: false }),
+    ).toBe("Worktree removed. Branch feat/cart is kept. The session's terminal stays open.");
+    expect(cleanupNotice({ terminal: "none", branch_deleted: false })).toBe("Worktree removed.");
+  });
+});
+
+describe("LiveSessionMenu", () => {
+  function render(session: LiveSession) {
+    component = mount(LiveSessionMenu, { target: document.body, props: { session } });
+    flushSync();
+  }
+
+  function choose(text: string) {
+    document.querySelector<HTMLButtonElement>(".live-menu button")!.click();
+    flushSync();
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (el) => el.textContent!.trim() === text,
+    );
+    if (!item) throw new Error(`no menu item ${text}`);
+    item.click();
+    flushSync();
+  }
+
+  function confirmDialog(): HTMLElement {
+    return document.querySelector<HTMLElement>('[role="dialog"]')!;
+  }
+
+  function confirmButton(): HTMLButtonElement {
+    const footer = [...confirmDialog().querySelectorAll<HTMLButtonElement>("button")];
+    return footer.at(-1)!;
+  }
+
+  it("asks before closing, warns about a working session, and shows what happened", async () => {
+    api.close.mockResolvedValue({ terminal: "left_open" });
+    const s = liveSession({ status: "working" });
+    render(s);
+    choose("Close session…");
+    const dialog = confirmDialog();
+    expect(dialog.textContent).toContain("Close this session?");
+    expect(dialog.textContent).toContain("It is still working: closing stops it mid-task.");
+    expect(api.close).not.toHaveBeenCalled();
+
+    confirmButton().click();
+    await settle();
+    expect(api.close).toHaveBeenCalledWith({ id: s.id });
+    expect(flash).toHaveBeenCalledWith(
+      "Session ended. Its terminal stays open: close it yourself.",
+      { tone: "success" },
+    );
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("cancelling the confirmation ends nothing", () => {
+    render(liveSession());
+    choose("End, keep its tab…");
+    const cancel = [...confirmDialog().querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent!.trim() === "Cancel",
+    )!;
+    cancel.click();
+    flushSync();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(api.kill).not.toHaveBeenCalled();
+  });
+
+  it("offers to end the session when closing it failed", async () => {
+    api.close.mockRejectedValue(new ApiError(500, "the tab would not close"));
+    api.kill.mockResolvedValue(undefined);
+    const s = liveSession();
+    render(s);
+    choose("Close session…");
+    confirmButton().click();
+    await settle();
+    expect(flash).toHaveBeenCalledTimes(1);
+    const [message, options] = flash.mock.calls[0]!;
+    expect(message).toBe("Couldn't close the session: the tab would not close");
+    expect(options.tone).toBe("danger");
+    expect(options.action?.label).toBe("End it instead");
+
+    options.action!.onclick();
+    flushSync();
+    expect(confirmDialog().textContent).toContain("End this session?");
+    confirmButton().click();
+    await settle();
+    expect(api.kill).toHaveBeenCalledWith({ id: s.id });
+  });
+
+  it("explains that cleaning up removes the worktree and may delete its branch", async () => {
+    api.cleanup.mockResolvedValue({
+      terminal: "closed",
+      branch: "feat/cart",
+      branch_deleted: true,
+    });
+    const s = liveSession({
+      work: work({ root: "/work/shop-feat-cart", main_worktree: "/work/shop" }),
+    });
+    render(s);
+    choose("Clean up worktree…");
+    const text = confirmDialog().textContent!;
+    expect(text).toContain("the worktree /work/shop-feat-cart is removed");
+    expect(text).toContain("Its branch feat/cart is deleted too when the app made the worktree");
+    confirmButton().click();
+    await settle();
+    expect(api.cleanup).toHaveBeenCalledWith({ id: s.id });
+    expect(flash).toHaveBeenCalledWith("Worktree removed and branch feat/cart deleted.", {
+      tone: "success",
+    });
+  });
+
+  it("offers cleanup only in a linked worktree and reattach only for detached tmux", () => {
+    render(liveSession());
+    document.querySelector<HTMLButtonElement>(".live-menu button")!.click();
+    flushSync();
+    const items = [...document.querySelectorAll('[role="menuitem"]')].map((el) =>
+      el.textContent!.trim(),
+    );
+    expect(items).not.toContain("Clean up worktree…");
+    expect(items).not.toContain("Reattach tmux");
+  });
+
+  it("reattaches a detached tmux session", async () => {
+    api.reattach.mockResolvedValue({});
+    const s = liveSession({
+      orphaned: true,
+      terminal: { app: "tmux", app_name: "tmux", tmux: { session: "shop", window: 1, pane: 3 } },
+    });
+    render(s);
+    choose("Reattach tmux");
+    await settle();
+    expect(api.reattach).toHaveBeenCalledWith({ id: s.id }, {});
+    expect(flash).toHaveBeenCalledWith("Reattached: the tmux session opens in a new tab.", {
+      tone: "success",
+    });
+  });
+});
+
+describe("LiveNewSessionDialog", () => {
+  const onclose = vi.fn();
+
+  beforeEach(() => onclose.mockReset());
+
+  async function render() {
+    component = mount(LiveNewSessionDialog, { target: document.body, props: { onclose } });
+    await settle();
+  }
+
+  function startButton(): HTMLButtonElement {
+    return [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) =>
+      b.textContent!.includes("Start session"),
+    )!;
+  }
+
+  async function pickRepo(label: string) {
+    document.querySelector<HTMLButtonElement>(".kit-typeahead__trigger")!.click();
+    await settle();
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((el) =>
+      el.textContent!.includes(label),
+    )!;
+    option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    await settle();
+  }
+
+  it("points to the settings when no repository folders are set", async () => {
+    api.repos.mockResolvedValue({ repos: [], roots_configured: false });
+    await render();
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("No repository folders yet");
+    expect(startButton()).toBeUndefined();
+    const open = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent!.trim() === "Open settings",
+    )!;
+    open.click();
+    expect(onclose).toHaveBeenCalled();
+    expect(router.route).toBe("settings");
+  });
+
+  it("starts a session in the built-in terminal and opens it once it shows up", async () => {
+    api.repos.mockResolvedValue({
+      repos: [{ name: "shop", path: "/work/shop" }],
+      roots_configured: true,
+    });
+    api.create.mockResolvedValue({
+      path: "/work/shop-feat-cart",
+      worktree_created: true,
+      tmux_window: false,
+      terminal_id: "term-1",
+    });
+    await render();
+    expect(startButton().disabled).toBe(true);
+    await pickRepo("shop");
+    const inputs = [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')].filter(
+      (el) => el.getAttribute("role") !== "combobox",
+    );
+    const branch = inputs[0]!;
+    const base = inputs[1]!;
+    branch.value = "feat/cart";
+    branch.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    base.value = "main";
+    base.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+
+    startButton().click();
+    await settle();
+    expect(api.create).toHaveBeenCalledWith({
+      repo: "/work/shop",
+      branch: "feat/cart",
+      base_branch: "main",
+      terminal: "builtin",
+      tmux: false,
+    });
+    expect(onclose).toHaveBeenCalled();
+    expect(flash).toHaveBeenCalledWith(
+      "Starting the session in the built-in terminal. Its page opens once it runs.",
+      { tone: "success" },
+    );
+    expect(liveLifecycle.awaiting).toBe("term-1");
+
+    // A snapshot without it changes nothing; the one with it opens its page.
+    const other = liveSession({
+      id: "other",
+      terminal: { app: "builtin", app_name: "", id: "term-0" },
+    });
+    liveLifecycle.found([other]);
+    expect(router.route).not.toBe("sessions");
+    const started = liveSession({ terminal: { app: "builtin", app_name: "", id: "term-1" } });
+    liveLifecycle.found([other, started]);
+    expect(liveLifecycle.awaiting).toBeNull();
+    expect(router.route).toBe("sessions");
+    expect(router.sessionId).toBe(started.id);
+  });
+
+  it("says the terminal cannot open here when the server answers 501", async () => {
+    api.repos.mockResolvedValue({
+      repos: [{ name: "shop", path: "/work/shop" }],
+      roots_configured: true,
+    });
+    api.create.mockRejectedValue(new ApiError(501, "not implemented"));
+    await render();
+    await pickRepo("shop");
+    startButton().click();
+    await settle();
+    expect(api.create).toHaveBeenCalledWith({
+      repo: "/work/shop",
+      terminal: "builtin",
+      tmux: false,
+    });
+    expect(document.querySelector('[role="dialog"] [role="alert"]')!.textContent).toBe(
+      "This terminal can't be opened on this machine. Choose another one.",
+    );
+    expect(onclose).not.toHaveBeenCalled();
+  });
+});

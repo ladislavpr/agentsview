@@ -7,6 +7,7 @@
   import { formatRelativeTime, formatTimestamp } from "../../utils/format.js";
   import LiveActions from "./LiveActions.svelte";
   import LiveNextActions from "./LiveNextActions.svelte";
+  import LiveSessionMenu from "./LiveSessionMenu.svelte";
   import LiveWorkChips from "./LiveWorkChips.svelte";
   import LiveStatusBadge from "./LiveStatusBadge.svelte";
   import LiveToolChip from "./LiveToolChip.svelte";
@@ -79,6 +80,9 @@
         {activity}
       </span>
     {/if}
+    <span class="live-card__menu" class:live-card__menu--end={!session.last_activity}>
+      <LiveSessionMenu {session} />
+    </span>
   </div>
 
   <h3 class="live-card__title" id={titleId}>
@@ -260,6 +264,14 @@
   .live-flag--orphaned {
     border-color: color-mix(in srgb, var(--accent-orange) 50%, transparent);
     color: var(--accent-orange-ink);
+  }
+
+  .live-card__menu {
+    display: inline-flex;
+  }
+
+  .live-card__menu--end {
+    margin-left: auto;
   }
 
   .live-card__time {

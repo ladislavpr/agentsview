@@ -8,6 +8,7 @@
   import { formatRelativeTime, formatTimestamp } from "../../utils/format.js";
   import LiveActions from "./LiveActions.svelte";
   import LiveNextActions from "./LiveNextActions.svelte";
+  import LiveSessionMenu from "./LiveSessionMenu.svelte";
   import LiveWorkChips from "./LiveWorkChips.svelte";
   import LiveReplyBox from "./LiveReplyBox.svelte";
   import LiveStatusBadge from "./LiveStatusBadge.svelte";
@@ -133,6 +134,7 @@
   <div class="live-row__line">
     {@render cells()}
     <LiveActions {session} showReply={false} compact />
+    <LiveSessionMenu {session} />
   </div>
   {#if replyOpen || actionError || hasNext || nextError}
     <div class="live-row__more">

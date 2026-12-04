@@ -2,12 +2,14 @@
   import { Button, EmptyState, SegmentedControl, StatusDot, Toggle } from "@kenn-io/kit-ui";
   import { onMount } from "svelte";
   import { m } from "../../i18n/index.js";
-  import { ActivityIcon, LayoutGridIcon, LayoutListIcon } from "../../icons.js";
+  import { ActivityIcon, LayoutGridIcon, LayoutListIcon, PlusIcon } from "../../icons.js";
   import { liveSessions } from "../../stores/live.svelte.js";
   import { liveControl } from "../../stores/liveControl.svelte.js";
+  import { liveLifecycle } from "../../stores/liveLifecycle.svelte.js";
   import { livePrefs } from "../../stores/livePrefs.svelte.js";
   import { ui } from "../../stores/ui.svelte.js";
   import LiveKeyboardHints from "./LiveKeyboardHints.svelte";
+  import LiveNewSessionDialog from "./LiveNewSessionDialog.svelte";
   import { registerLiveShortcuts } from "./liveShortcuts.js";
   import { LIVE_SESSION_STATUS } from "../../stores/sessionStatus.svelte.js";
   import { formatCount } from "../../utils/format.js";
@@ -34,6 +36,7 @@
   let hideStale = $state(loadHideStale());
   // Relative times ("5m ago") refresh on this clock.
   let now = $state(Date.now());
+  let newSessionOpen = $state(false);
 
   onMount(() => {
     const release = liveSessions.retain();
@@ -47,12 +50,16 @@
       staleCount: () => staleCount,
       toggleHideStale: () => setHideStale(!hideStale),
       setViewMode,
-      blocked: () => ui.activeModal !== null,
+      newSession: () => {
+        if (!liveSessions.unavailable) newSessionOpen = true;
+      },
+      blocked: () => ui.activeModal !== null || newSessionOpen,
     });
     return () => {
       clearInterval(clock);
       unregister();
       release();
+      liveLifecycle.stopAwaiting();
     };
   });
 
@@ -65,6 +72,12 @@
   const order = $derived(sessionOrder(groups));
   const selected = $derived(order.find((s) => s.id === liveControl.selectedId) ?? null);
   const showHints = $derived(livePrefs.current.showHints);
+
+  // A session started in a built-in terminal opens on its page once the
+  // snapshot shows it.
+  $effect(() => {
+    liveLifecycle.found(all);
+  });
 
   /** The number key of a card, shown on it while the hints show. */
   function shortcutOf(id: string): number | undefined {
@@ -152,6 +165,15 @@
     {/snippet}
     {#snippet actions()}
       <div class="live-actions">
+        <Button
+          size="sm"
+          disabled={liveSessions.unavailable}
+          title={m.live_new_session_title()}
+          onclick={() => (newSessionOpen = true)}
+        >
+          <PlusIcon size="14" strokeWidth="2" aria-hidden="true" />
+          {m.live_new_session()}
+        </Button>
         {#if staleCount > 0}
           <Toggle
             checked={hideStale}
@@ -257,6 +279,10 @@
     {/if}
   {/if}
 </div>
+
+{#if newSessionOpen}
+  <LiveNewSessionDialog onclose={() => (newSessionOpen = false)} />
+{/if}
 
 <style>
   .live-page {

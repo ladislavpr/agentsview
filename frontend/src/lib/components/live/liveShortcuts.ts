@@ -15,6 +15,8 @@ export interface LiveShortcutTarget {
   staleCount(): number;
   toggleHideStale(): void;
   setViewMode(mode: LiveViewMode): void;
+  /** Opens the New session dialog. */
+  newSession(): void;
   /** True while a modal (command palette, dialog) has the keyboard. */
   blocked(): boolean;
 }
@@ -41,7 +43,7 @@ function within(target: EventTarget | null, selector: string): boolean {
  * 1–9 select (again: clear), arrows move the selection, Enter focuses the
  * selected session's terminal, A / X approve / reject its prompt, R moves
  * to its reply box, S hides or shows stale sessions, Ctrl+1 / Ctrl+2 switch
- * grid and list. Escape is `handleLiveEscape`'s.
+ * grid and list, N opens the New session dialog. Escape is `handleLiveEscape`'s.
  */
 export function handleLiveKey(event: KeyboardEvent, target: LiveShortcutTarget): boolean {
   if (event.defaultPrevented || isComposingKey(event) || target.blocked()) return false;
@@ -111,6 +113,9 @@ export function handleLiveKey(event: KeyboardEvent, target: LiveShortcutTarget):
     case "r":
       if (!selected || !canReply(selected)) return false;
       target.reply(selected);
+      return take();
+    case "n":
+      target.newSession();
       return take();
   }
   return false;

@@ -207,3 +207,18 @@ export function saveHideStale(hide: boolean): void {
   if (hide) storage()?.setItem(HIDE_STALE_KEY, "1");
   else storage()?.removeItem(HIDE_STALE_KEY);
 }
+
+/** The name of a place new sessions can open in. iTerm2 and tmux are
+ * product names; Terminal is the macOS app's localized name. */
+export function terminalChoiceLabel(choice: "builtin" | "iterm" | "terminal-app" | "tmux"): string {
+  switch (choice) {
+    case "builtin":
+      return m.live_terminal_builtin();
+    case "iterm":
+      return "iTerm2";
+    case "terminal-app":
+      return m.live_terminal_option_terminal_app();
+    case "tmux":
+      return "tmux";
+  }
+}

@@ -32,6 +32,7 @@
     {/if}
     {@render hint(["Ctrl", "1"], m.live_hint_grid())}
     {@render hint(["Ctrl", "2"], m.live_hint_list())}
+    {@render hint(["N"], m.live_hint_new())}
     {#if selected}
       <span class="live-hints__divider" aria-hidden="true"></span>
       {@render hint(["Enter"], m.live_hint_focus())}
