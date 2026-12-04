@@ -249,6 +249,38 @@ func TestTranscriptsReadOnlyWhatWasAppended(t *testing.T) {
 	assert.Equal(t, []string{"/repos/ůb", "/repos/a"}, read())
 }
 
+func TestTranscriptsReadALineLongerThanOneRead(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "t.jsonl")
+	tr := newTranscripts(testHome)
+	long := toolUse(t, "1", "Edit", map[string]any{"file_path": "/repos/long/x.ts", "pad": strings.Repeat("a", 3*readChunkBytes)}, at(1))
+	// Split across two reads of the file as well.
+	writeFile(t, file, long[:readChunkBytes+10])
+	_, err := tr.read(t.Context(), file, testCwd)
+	require.NoError(t, err)
+	appendFile(t, file, []byte(long[readChunkBytes+10:]+"\n"+
+		toolUse(t, "2", "Edit", map[string]any{"file_path": "/repos/next/y.ts"}, at(2))+"\n"))
+
+	w, err := tr.read(t.Context(), file, testCwd)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/repos/next", "/repos/long"}, dirNames(w))
+}
+
+func TestTranscriptsSkipALineLongerThanTheLimit(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "t.jsonl")
+	tr := newTranscripts(testHome)
+	huge := toolUse(t, "1", "Edit", map[string]any{"file_path": "/repos/huge/x.ts", "pad": strings.Repeat("a", maxLineBytes)}, at(1))
+	// The limit is passed in the first read; the line ends in the second.
+	writeFile(t, file, huge[:maxLineBytes+10])
+	_, err := tr.read(t.Context(), file, testCwd)
+	require.NoError(t, err)
+	appendFile(t, file, []byte(huge[maxLineBytes+10:]+"\n"+
+		toolUse(t, "2", "Edit", map[string]any{"file_path": "/repos/next/y.ts"}, at(2))+"\n"))
+
+	w, err := tr.read(t.Context(), file, testCwd)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/repos/next"}, dirNames(w))
+}
+
 func TestTranscriptsStartOverWhenRewrittenShorter(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "t.jsonl")
 	tr := newTranscripts(testHome)

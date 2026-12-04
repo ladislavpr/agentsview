@@ -15,6 +15,11 @@ import (
 // readChunkBytes is how much of a transcript one read takes.
 const readChunkBytes = 1 << 20
 
+// maxLineBytes bounds a transcript line kept while it is incomplete: the
+// rest of a longer one (a huge tool output, never a tool call worth
+// reading) is skipped up to the next newline.
+const maxLineBytes = 8 << 20
+
 // transcripts reads what sessions worked on from their transcripts. Each
 // file is read incrementally: the first call scans it once, later calls
 // only the bytes appended since. A line not yet complete waits for the
@@ -31,8 +36,12 @@ type transcriptFile struct {
 	// same bytes twice.
 	mu     sync.Mutex
 	offset int64
-	rest   []byte
-	state  *scanState
+	// rest is the start of a line not yet complete.
+	rest []byte
+	// skipping is set while the rest of a line past maxLineBytes is
+	// skipped.
+	skipping bool
+	state    *scanState
 }
 
 func newTranscripts(home string) *transcripts {
@@ -102,7 +111,7 @@ func (t *transcripts) scanNewBytes(ctx context.Context, path, cwd string) (*scan
 	size := info.Size()
 	if size < f.offset {
 		// Rewritten shorter than what was read: start over.
-		f.offset, f.rest, f.state = 0, nil, newScanState(t.home)
+		f.offset, f.rest, f.skipping, f.state = 0, nil, false, newScanState(t.home)
 	}
 	if size == f.offset {
 		return f.state.snapshot(), nil
@@ -125,18 +134,41 @@ func (t *transcripts) scanNewBytes(ctx context.Context, path, cwd string) (*scan
 			break
 		}
 		f.offset += int64(n)
-		data := slices.Concat(f.rest, buf[:n])
+		data := buf[:n]
+		if f.skipping {
+			i := bytes.IndexByte(data, '\n')
+			if i < 0 {
+				continue
+			}
+			data, f.skipping = data[i+1:], false
+		}
 		// A '\n' byte never occurs inside a multi-byte UTF-8 character, so
 		// a character split between reads stays whole in the kept rest.
+		// Lines are scanned where they lie in buf; only a line split
+		// between reads is put together in rest, which grows by appending.
 		for {
 			i := bytes.IndexByte(data, '\n')
 			if i < 0 {
 				break
 			}
-			f.state.scan(data[:i], cwd)
+			line := data[:i]
+			if len(f.rest) > 0 {
+				f.rest = append(f.rest, line...)
+				line = f.rest
+			}
+			f.state.scan(line, cwd)
+			f.rest = f.rest[:0]
 			data = data[i+1:]
 		}
-		f.rest = bytes.Clone(data)
+		if len(f.rest)+len(data) > maxLineBytes {
+			f.rest, f.skipping = nil, true
+		} else {
+			f.rest = append(f.rest, data...)
+		}
+	}
+	if cap(f.rest) > readChunkBytes {
+		// Keep no long line's buffer between reads.
+		f.rest = slices.Clone(f.rest)
 	}
 	return f.state.snapshot(), nil
 }
