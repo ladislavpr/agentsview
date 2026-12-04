@@ -43,6 +43,7 @@ export function canReply(session: LiveSession): boolean {
 export function liveActionError(action: LiveAction, err: unknown): string {
   if (err instanceof ApiError && err.status === 404) return m.live_action_error_gone();
   if (err instanceof ApiError && err.status === 503) return m.live_action_error_unavailable();
+  if (err instanceof ApiError && err.status === 403) return m.live_error_local_only();
   const detail = failureMessage(err);
   switch (action) {
     case "focus":

@@ -127,6 +127,13 @@
   "live_terminal_not_resumable_description": "只有本機上的 Claude Code 工作階段可以在此繼續。",
   "live_cancel": "取消",
   "live_lifecycle_unavailable": "此伺服器無法在這台電腦上啟動或結束工作階段。",
+  "live_error_local_only": "此功能僅在這台電腦上可用：請在執行 agentsview 的電腦上透過 localhost 開啟。",
+  "live_error_not_app_worktree": "此工作樹不是應用程式建立的，因此不會被變更。如果不再需要，請自行刪除。",
+  "live_error_recently_started": "不到一分鐘前有工作階段在此工作樹中啟動，因此暫不處理。請一分鐘後再試。",
+  "live_error_worktree_in_use": "另一個執行中的工作階段正在使用此工作樹，因此不會被變更。",
+  "live_error_branch_exists": "此分支已存在。將基礎分支留空即可在其上工作。",
+  "live_error_branch_checked_out": "此分支已在另一個工作樹中簽出。請選擇其他分支，或在那個工作樹中工作。",
+  "live_error_worktree_has_submodules": "Git 無法刪除包含子模組的工作樹。請自行刪除。",
   "live_terminal_option_terminal_app": "終端機",
   "live_work_worktree": "工作樹",
   "live_work_worktree_title": "{path} 是 {repo} 的連結工作樹",
@@ -245,6 +252,7 @@
   "live_next_failed": "無法傳送請求：{detail}",
   "live_next_not_idle": "工作階段忙碌中：只有在提示字元處閒置時才接受請求。",
   "live_next_stale": "此操作已不適用於工作階段的工作，可能期間已有變化。",
+  "live_next_stale_work": "正在重新整理拉取請求的狀態。請稍後再試。",
   "live_new_session": "新增工作階段",
   "live_new_session_title": "在你的某個儲存庫中啟動 Claude Code 工作階段（N）",
   "live_hint_new": "新增工作階段",
@@ -307,6 +315,17 @@
   "live_cleanup_risk_unpushed": "分支 {branch} 有未包含在任何開啟的拉取請求中的提交：刪除該分支後這些提交將會遺失。",
   "live_cleanup_risk_ack": "我了解這些工作將會遺失",
   "live_cleanup_confirm_risky": "清理並捨棄這些工作",
+  "live_cleanup_risk_unpushed_commits": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "其中有 {countLabel} 個提交不在任何遠端或其他分支上：它們將會遺失。",
+        "countPlural=other": "其中有 {countLabel} 個提交不在任何遠端或其他分支上：它們將會遺失。"
+      }
+    }
+  ],
+  "live_cleanup_path_changed": "此對話框開啟後，工作階段的工作樹已改變。請確認現在要刪除的資料夾。",
   "live_close_done_closed": "工作階段已結束，終端機已關閉。",
   "live_close_done_left_open": "工作階段已結束。終端機仍然開啟，請自行關閉。",
   "live_close_done_none": "工作階段已結束。",

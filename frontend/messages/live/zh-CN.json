@@ -127,6 +127,13 @@
   "live_terminal_not_resumable_description": "只有本机上的 Claude Code 会话可以在此恢复。",
   "live_cancel": "取消",
   "live_lifecycle_unavailable": "此服务器无法在这台机器上启动或结束会话。",
+  "live_error_local_only": "此功能仅在这台电脑上可用：请在运行 agentsview 的电脑上通过 localhost 打开它。",
+  "live_error_not_app_worktree": "此工作树不是应用创建的，因此不会被改动。如果不再需要，请自行删除。",
+  "live_error_recently_started": "不到一分钟前有会话在此工作树中启动，因此暂不处理。请一分钟后再试。",
+  "live_error_worktree_in_use": "另一个正在运行的会话在使用此工作树，因此不会被改动。",
+  "live_error_branch_exists": "此分支已存在。将基础分支留空即可在其上工作。",
+  "live_error_branch_checked_out": "此分支已在另一个工作树中检出。请选择其他分支，或在那个工作树中工作。",
+  "live_error_worktree_has_submodules": "Git 无法删除包含子模块的工作树。请自行删除。",
   "live_terminal_option_terminal_app": "终端",
   "live_work_worktree": "工作树",
   "live_work_worktree_title": "{path} 是 {repo} 的链接工作树",
@@ -245,6 +252,7 @@
   "live_next_failed": "无法发送请求：{detail}",
   "live_next_not_idle": "会话正忙：只有在提示符处空闲时才接受请求。",
   "live_next_stale": "此操作已不适用于会话的工作，可能期间已发生变化。",
+  "live_next_stale_work": "正在刷新拉取请求的状态。请稍后再试。",
   "live_new_session": "新建会话",
   "live_new_session_title": "在你的某个仓库中启动 Claude Code 会话（N）",
   "live_hint_new": "新建会话",
@@ -307,6 +315,17 @@
   "live_cleanup_risk_unpushed": "分支 {branch} 有未包含在任何打开的拉取请求中的提交：删除该分支后这些提交将会丢失。",
   "live_cleanup_risk_ack": "我了解这些工作将会丢失",
   "live_cleanup_confirm_risky": "清理并丢弃这些工作",
+  "live_cleanup_risk_unpushed_commits": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "其中有 {countLabel} 个提交不在任何远程或其他分支上：它们将会丢失。",
+        "countPlural=other": "其中有 {countLabel} 个提交不在任何远程或其他分支上：它们将会丢失。"
+      }
+    }
+  ],
+  "live_cleanup_path_changed": "此对话框打开后，会话的工作树已改变。请确认现在要删除的文件夹。",
   "live_close_done_closed": "会话已结束，终端已关闭。",
   "live_close_done_left_open": "会话已结束。终端仍然打开，请自行关闭。",
   "live_close_done_none": "会话已结束。",

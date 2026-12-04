@@ -127,6 +127,13 @@
   "live_terminal_not_resumable_description": "Burada yalnız bu kompüterdəki Claude Code sessiyaları bərpa oluna bilər.",
   "live_cancel": "Ləğv et",
   "live_lifecycle_unavailable": "Bu server bu kompüterdə sessiya başlada və ya bitirə bilmir.",
+  "live_error_local_only": "Bu yalnız bu kompüterdə mövcuddur: agentsview-u işlədiyi kompüterdə localhost ünvanında açın.",
+  "live_error_not_app_worktree": "Bu worktree-ni tətbiq yaratmayıb, ona görə ona toxunulmur. Artıq lazım deyilsə, onu özünüz silin.",
+  "live_error_recently_started": "Bu worktree-də bir dəqiqədən az əvvəl sessiya başlayıb, ona görə hələlik ona toxunulmur. Bir dəqiqədən sonra yenidən cəhd edin.",
+  "live_error_worktree_in_use": "Bu worktree-dən işləyən başqa sessiya istifadə edir, ona görə ona toxunulmur.",
+  "live_error_branch_exists": "Bu budaq artıq mövcuddur. Onun üzərində işləmək üçün əsas budağı boş saxlayın.",
+  "live_error_branch_checked_out": "Bu budaq başqa worktree-də checkout edilib. Başqa budaq seçin və ya həmin worktree-də işləyin.",
+  "live_error_worktree_has_submodules": "Git submodul saxlayan worktree-ni silə bilmir. Onu özünüz silin.",
   "live_terminal_option_terminal_app": "Terminal",
   "live_work_worktree": "worktree",
   "live_work_worktree_title": "{path} {repo} reposunun bağlı worktree-sidir",
@@ -245,6 +252,7 @@
   "live_next_failed": "Sorğu göndərilmədi: {detail}",
   "live_next_not_idle": "Sessiya məşğuldur: sorğunu yalnız istəmdə boş olanda qəbul edir.",
   "live_next_stale": "Bu addım artıq sessiyanın işinə uyğun deyil; bu arada dəyişmiş ola bilər.",
+  "live_next_stale_work": "Pull request-in statusu yenilənir. Bir az sonra yenidən cəhd edin.",
   "live_new_session": "Yeni sessiya",
   "live_new_session_title": "Repozitoriyalarınızdan birində Claude Code sessiyası başladın (N)",
   "live_hint_new": "yeni sessiya",
@@ -307,6 +315,17 @@
   "live_cleanup_risk_unpushed": "{branch} budağında açıq pull request-də olmayan commit-lər var: budaq silinsə, onlar itiriləcək.",
   "live_cleanup_risk_ack": "Bu işin itiriləcəyini anlayıram",
   "live_cleanup_confirm_risky": "Təmizlə və bu işi itir",
+  "live_cleanup_risk_unpushed_commits": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Orada heç bir remote-da və başqa budaqda olmayan {countLabel} commit var: o itiriləcək.",
+        "countPlural=other": "Orada heç bir remote-da və başqa budaqda olmayan {countLabel} commit var: onlar itiriləcək."
+      }
+    }
+  ],
+  "live_cleanup_path_changed": "Bu pəncərə açılandan sonra sessiyanın worktree-si dəyişib. İndi silinəcək qovluğu təsdiqləyin.",
   "live_close_done_closed": "Sessiya bitdi və terminalı bağlandı.",
   "live_close_done_left_open": "Sessiya bitdi. Terminalı açıq qalır: özünüz bağlayın.",
   "live_close_done_none": "Sessiya bitdi.",

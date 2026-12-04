@@ -127,6 +127,13 @@
   "live_terminal_not_resumable_description": "이 컴퓨터의 Claude Code 세션만 여기서 재개할 수 있습니다.",
   "live_cancel": "취소",
   "live_lifecycle_unavailable": "이 서버는 이 컴퓨터에서 세션을 시작하거나 종료할 수 없습니다.",
+  "live_error_local_only": "이 기능은 이 컴퓨터에서만 사용할 수 있습니다. agentsview가 실행 중인 컴퓨터에서 localhost로 여세요.",
+  "live_error_not_app_worktree": "앱이 만든 워크트리가 아니므로 그대로 둡니다. 더 이상 필요 없으면 직접 삭제하세요.",
+  "live_error_recently_started": "1분 이내에 이 워크트리에서 세션이 시작되어 지금은 그대로 둡니다. 1분 후에 다시 시도하세요.",
+  "live_error_worktree_in_use": "실행 중인 다른 세션이 이 워크트리를 사용하고 있어 그대로 둡니다.",
+  "live_error_branch_exists": "이 브랜치는 이미 있습니다. 이 브랜치에서 작업하려면 기준 브랜치를 비워 두세요.",
+  "live_error_branch_checked_out": "이 브랜치는 다른 워크트리에 체크아웃되어 있습니다. 다른 브랜치를 고르거나 그 워크트리에서 작업하세요.",
+  "live_error_worktree_has_submodules": "Git은 서브모듈이 있는 워크트리를 삭제할 수 없습니다. 직접 삭제하세요.",
   "live_terminal_option_terminal_app": "터미널",
   "live_work_worktree": "워크트리",
   "live_work_worktree_title": "{path}은(는) {repo}의 연결된 워크트리입니다",
@@ -245,6 +252,7 @@
   "live_next_failed": "요청을 보낼 수 없습니다: {detail}",
   "live_next_not_idle": "세션이 사용 중입니다: 프롬프트에서 유휴 상태일 때만 요청을 받습니다.",
   "live_next_stale": "이 작업은 더 이상 세션의 작업에 맞지 않습니다. 그 사이 바뀌었을 수 있습니다.",
+  "live_next_stale_work": "풀 리퀘스트 상태를 새로 고치는 중입니다. 잠시 후 다시 시도하세요.",
   "live_new_session": "새 세션",
   "live_new_session_title": "저장소 중 하나에서 Claude Code 세션 시작 (N)",
   "live_hint_new": "새 세션",
@@ -307,6 +315,17 @@
   "live_cleanup_risk_unpushed": "{branch} 브랜치에 열린 풀 리퀘스트에 없는 커밋이 있습니다: 브랜치가 삭제되면 이 커밋은 사라집니다.",
   "live_cleanup_risk_ack": "이 작업이 사라진다는 것을 이해했습니다",
   "live_cleanup_confirm_risky": "정리하고 이 작업 버리기",
+  "live_cleanup_risk_unpushed_commits": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "원격이나 다른 브랜치에 없는 커밋이 {countLabel}개 있으며, 사라집니다.",
+        "countPlural=other": "원격이나 다른 브랜치에 없는 커밋이 {countLabel}개 있으며, 모두 사라집니다."
+      }
+    }
+  ],
+  "live_cleanup_path_changed": "이 대화 상자를 연 뒤 세션의 워크트리가 바뀌었습니다. 지금 삭제될 폴더를 확인하세요.",
   "live_close_done_closed": "세션이 종료되고 터미널이 닫혔습니다.",
   "live_close_done_left_open": "세션이 종료되었습니다. 터미널은 열려 있으니 직접 닫으세요.",
   "live_close_done_none": "세션이 종료되었습니다.",

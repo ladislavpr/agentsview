@@ -127,6 +127,13 @@
   "live_terminal_not_resumable_description": "ここで再開できるのは、このマシンの Claude Code セッションだけです。",
   "live_cancel": "キャンセル",
   "live_lifecycle_unavailable": "このサーバーはこのマシンでセッションを開始・終了できません。",
+  "live_error_local_only": "この機能はこのコンピューターでのみ使えます。agentsview が動いているコンピューターで localhost から開いてください。",
+  "live_error_not_app_worktree": "このワークツリーはアプリが作ったものではないため、そのままにします。不要なら自分で削除してください。",
+  "live_error_recently_started": "1 分以内にこのワークツリーでセッションが開始されたため、今はそのままにします。1 分後にもう一度お試しください。",
+  "live_error_worktree_in_use": "実行中の別のセッションがこのワークツリーを使っているため、そのままにします。",
+  "live_error_branch_exists": "このブランチはすでにあります。このブランチで作業するにはベースブランチを空にしてください。",
+  "live_error_branch_checked_out": "このブランチは別のワークツリーでチェックアウトされています。別のブランチを選ぶか、そのワークツリーで作業してください。",
+  "live_error_worktree_has_submodules": "Git はサブモジュールを含むワークツリーを削除できません。自分で削除してください。",
   "live_terminal_option_terminal_app": "ターミナル",
   "live_work_worktree": "ワークツリー",
   "live_work_worktree_title": "{path} は {repo} のリンクされたワークツリーです",
@@ -245,6 +252,7 @@
   "live_next_failed": "依頼を送信できませんでした: {detail}",
   "live_next_not_idle": "セッションは処理中です: プロンプトで待機中のときだけ依頼を受け付けます。",
   "live_next_stale": "この操作はもうセッションの作業に合いません。その間に変わった可能性があります。",
+  "live_next_stale_work": "プルリクエストの状態を更新しています。少し待ってからもう一度お試しください。",
   "live_new_session": "新しいセッション",
   "live_new_session_title": "リポジトリで Claude Code セッションを開始 (N)",
   "live_hint_new": "新しいセッション",
@@ -307,6 +315,17 @@
   "live_cleanup_risk_unpushed": "ブランチ {branch} には、開いているどのプルリクエストにも含まれていないコミットがあります。ブランチを削除するとこれらのコミットは失われます。",
   "live_cleanup_risk_ack": "この作業が失われることを理解しました",
   "live_cleanup_confirm_risky": "クリーンアップして作業を破棄",
+  "live_cleanup_risk_unpushed_commits": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "リモートにも他のブランチにもないコミットが {countLabel} 件あり、失われます。",
+        "countPlural=other": "リモートにも他のブランチにもないコミットが {countLabel} 件あり、失われます。"
+      }
+    }
+  ],
+  "live_cleanup_path_changed": "このダイアログを開いた後にセッションのワークツリーが変わりました。今削除されるフォルダーを確認してください。",
   "live_close_done_closed": "セッションを終了し、ターミナルを閉じました。",
   "live_close_done_left_open": "セッションを終了しました。ターミナルは開いたままなので、手動で閉じてください。",
   "live_close_done_none": "セッションを終了しました。",

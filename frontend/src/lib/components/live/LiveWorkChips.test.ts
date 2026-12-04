@@ -234,6 +234,26 @@ describe("LiveNextActions", () => {
     );
   });
 
+  it.each([
+    [
+      new ApiError(409, "the session's work was read too long ago", "stale_work"),
+      "The pull request's status is being refreshed. Try again in a moment.",
+    ],
+    [
+      new ApiError(403, "only available to this machine's own app"),
+      "This is only available on this computer: open agentsview at localhost on the machine it runs on.",
+    ],
+  ])("explains a pull request step the server refused (%s)", async (err, message) => {
+    nextAction.mockRejectedValueOnce(err);
+    const pr = sessionPr({ fixes: [{ kind: "conflicts", blocking: true }] });
+    const s = freshSession({ work: work({ prs: [pr] }) });
+    renderActions(s);
+    button(0).click();
+    await settle();
+    expect(nextAction).toHaveBeenCalledWith({ id: s.id }, { kind: "fix_pr", target: pr.url });
+    expect(document.querySelector('.live-next [role="alert"]')!.textContent).toBe(message);
+  });
+
   it("merges only on a second, separate click", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     const pr = sessionPr({ ready_to_merge: true });

@@ -133,6 +133,35 @@ describe("API errors", () => {
     } satisfies Partial<ApiError>);
   });
 
+  it("keeps the fields of an error body beyond its message and code", async () => {
+    localStorage.setItem("agentsview-server-url", "http://localhost");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            code: "would_lose_work",
+            error: "cleaning up would lose work",
+            uncommitted: 2,
+            unpushed_commits: 5,
+          }),
+          { status: 409, headers: { "Content-Type": "application/json" } },
+        ),
+      ),
+    );
+
+    const err = await orvalFetch("/api/v1/live/sessions/s1/cleanup", { method: "POST" }).catch(
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).body).toEqual({
+      code: "would_lose_work",
+      error: "cleaning up would lose work",
+      uncommitted: 2,
+      unpushed_commits: 5,
+    });
+  });
+
   it("marks a fetch failure as transient", async () => {
     const cause = new TypeError("Failed to fetch");
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(cause));

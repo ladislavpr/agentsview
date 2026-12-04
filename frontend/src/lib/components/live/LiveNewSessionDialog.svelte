@@ -20,6 +20,7 @@
     liveServerSettings,
     type LiveTerminalChoice,
   } from "../../stores/liveServerSettings.svelte.js";
+  import { liveRefusal } from "../../stores/liveRefusal.js";
   import { router } from "../../stores/router.svelte.js";
   import { failureMessage } from "../../utils/failure.js";
   import { terminalChoiceLabel } from "./liveView.js";
@@ -68,7 +69,7 @@
       repos = response.repos ?? [];
       rootsConfigured = response.roots_configured;
     } catch (err) {
-      loadError = failureMessage(err);
+      loadError = liveRefusal(err) ?? failureMessage(err);
     } finally {
       loading = false;
     }

@@ -73,6 +73,9 @@ export interface WorkAtRisk {
   uncommitted: number;
   /** Branches there with commits no open pull request contains. */
   unpushed: string[];
+  /** Commits on no remote and no branch that stays, as the server
+   * counted them when it refused the clean-up. */
+  unpushedCommits?: number;
 }
 
 /** What cleaning up the session's worktree would lose, as the snapshot

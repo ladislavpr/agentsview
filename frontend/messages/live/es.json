@@ -127,6 +127,13 @@
   "live_terminal_not_resumable_description": "Solo las sesiones de Claude Code de este equipo se pueden reanudar aquí.",
   "live_cancel": "Cancelar",
   "live_lifecycle_unavailable": "Este servidor no puede iniciar ni terminar sesiones en esta máquina.",
+  "live_error_local_only": "Solo está disponible en este ordenador: abre agentsview en localhost en la máquina donde se ejecuta.",
+  "live_error_not_app_worktree": "La app no creó este worktree, así que no se toca. Elimínalo tú si ya no lo necesitas.",
+  "live_error_recently_started": "Una sesión se inició en este worktree hace menos de un minuto, así que por ahora no se toca. Vuelve a intentarlo en un minuto.",
+  "live_error_worktree_in_use": "Otra sesión en curso usa este worktree, así que no se toca.",
+  "live_error_branch_exists": "Esta rama ya existe. Deja vacía la rama base para trabajar en ella.",
+  "live_error_branch_checked_out": "Esta rama está extraída en otro worktree. Elige otra rama o trabaja en ese worktree.",
+  "live_error_worktree_has_submodules": "Git no puede eliminar un worktree que contiene submódulos. Elimínalo tú.",
   "live_terminal_option_terminal_app": "Terminal",
   "live_work_worktree": "worktree",
   "live_work_worktree_title": "{path} es un worktree vinculado de {repo}",
@@ -245,6 +252,7 @@
   "live_next_failed": "No se pudo enviar la solicitud: {detail}",
   "live_next_not_idle": "La sesión está ocupada: solo acepta solicitudes cuando está inactiva en su prompt.",
   "live_next_stale": "Esta acción ya no encaja con el trabajo de la sesión; puede haber cambiado entretanto.",
+  "live_next_stale_work": "Se está actualizando el estado de la pull request. Vuelve a intentarlo en un momento.",
   "live_new_session": "Nueva sesión",
   "live_new_session_title": "Iniciar una sesión de Claude Code en uno de tus repositorios (N)",
   "live_hint_new": "nueva sesión",
@@ -307,6 +315,17 @@
   "live_cleanup_risk_unpushed": "La rama {branch} tiene commits que ninguna pull request abierta contiene: se perderán si se elimina la rama.",
   "live_cleanup_risk_ack": "Entiendo que este trabajo se perderá",
   "live_cleanup_confirm_risky": "Limpiar y perder este trabajo",
+  "live_cleanup_risk_unpushed_commits": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Contiene {countLabel} commit que no está en ningún remoto ni en otra rama: se perderá.",
+        "countPlural=other": "Contiene {countLabel} commits que no están en ningún remoto ni en otra rama: se perderán."
+      }
+    }
+  ],
+  "live_cleanup_path_changed": "El worktree de la sesión cambió después de abrir este diálogo. Confirma la carpeta que se elimina ahora.",
   "live_close_done_closed": "Sesión terminada y terminal cerrado.",
   "live_close_done_left_open": "Sesión terminada. Su terminal sigue abierto: ciérralo tú.",
   "live_close_done_none": "Sesión terminada.",

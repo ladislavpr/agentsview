@@ -195,7 +195,10 @@ describe("LiveSessionMenu", () => {
     expect(text).toContain("Its branch feat/cart is deleted too when the app made the worktree");
     confirmButton().click();
     await settle();
-    expect(api.cleanup).toHaveBeenCalledWith({ id: s.id });
+    expect(api.cleanup).toHaveBeenCalledWith(
+      { id: s.id },
+      { expected_path: "/work/shop-feat-cart", force: false },
+    );
     expect(flash).toHaveBeenCalledWith("Worktree removed and branch feat/cart deleted.", {
       tone: "success",
     });
@@ -277,7 +280,151 @@ describe("LiveSessionMenu", () => {
     expect(confirmButton().disabled).toBe(false);
     confirmButton().click();
     await settle();
-    expect(api.cleanup).toHaveBeenCalledWith({ id: s.id });
+    expect(api.cleanup).toHaveBeenCalledWith(
+      { id: s.id },
+      { expected_path: "/work/shop-feat-cart", force: true },
+    );
+  });
+
+  /** A linked worktree whose snapshot shows nothing to lose. */
+  function cleanWorktree() {
+    return liveSession({
+      work: work({
+        root: "/work/shop-feat-cart",
+        main_worktree: "/work/shop",
+        branch: "feat/cart",
+      }),
+    });
+  }
+
+  function tickLoss() {
+    confirmDialog().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    flushSync();
+  }
+
+  it("asks again with the server's counts when it finds work to lose, then forces", async () => {
+    api.cleanup
+      .mockRejectedValueOnce(
+        new ApiError(409, "cleaning up would lose work", "would_lose_work", {
+          code: "would_lose_work",
+          error: "cleaning up would lose work",
+          uncommitted: 3,
+          unpushed_commits: 1,
+        }),
+      )
+      .mockResolvedValueOnce({ terminal: "closed", branch: "feat/cart", branch_deleted: true });
+    const s = cleanWorktree();
+    render(s);
+    choose("Clean up worktree…");
+    expect(confirmButton().textContent!.trim()).toBe("Clean up");
+    confirmButton().click();
+    await settle();
+    expect(api.cleanup).toHaveBeenLastCalledWith(
+      { id: s.id },
+      { expected_path: "/work/shop-feat-cart", force: false },
+    );
+    // No error notice: the dialog opens again with what the server found.
+    expect(flash).not.toHaveBeenCalled();
+    const alert = confirmDialog().querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain("It has 3 uncommitted files: they are lost.");
+    expect(alert.textContent).toContain(
+      "It has 1 commit that is on no remote and no other branch: it is lost.",
+    );
+    expect(confirmButton().textContent!.trim()).toBe("Clean up and lose this work");
+    expect(confirmButton().disabled).toBe(true);
+
+    tickLoss();
+    confirmButton().click();
+    await settle();
+    expect(api.cleanup).toHaveBeenCalledTimes(2);
+    expect(api.cleanup).toHaveBeenLastCalledWith(
+      { id: s.id },
+      { expected_path: "/work/shop-feat-cart", force: true },
+    );
+    expect(flash).toHaveBeenCalledWith("Worktree removed and branch feat/cart deleted.", {
+      tone: "success",
+    });
+  });
+
+  it("names the folder the server would remove when the worktree changed, without forcing", async () => {
+    api.cleanup
+      .mockRejectedValueOnce(
+        new ApiError(409, "the session's worktree is not the one confirmed", "path_changed", {
+          code: "path_changed",
+          error: "the session's worktree is not the one confirmed",
+          path: "/work/shop-feat-cart-2",
+        }),
+      )
+      .mockResolvedValueOnce({ terminal: "closed", branch_deleted: false });
+    // The snapshot shows work to lose in the old folder, and the user
+    // accepts losing it.
+    const s = liveSession({
+      work: work({
+        root: "/work/shop-feat-cart",
+        main_worktree: "/work/shop",
+        branch: "feat/cart",
+        changes: [{ path: "/work/shop-feat-cart", name: "shop", own_files: [], other_files: 1 }],
+      }),
+    });
+    render(s);
+    choose("Clean up worktree…");
+    tickLoss();
+    confirmButton().click();
+    await settle();
+    expect(api.cleanup).toHaveBeenLastCalledWith(
+      { id: s.id },
+      { expected_path: "/work/shop-feat-cart", force: true },
+    );
+
+    const text = confirmDialog().textContent!;
+    expect(text).toContain(
+      "The session's worktree changed after this dialog opened. Confirm the folder that is removed now.",
+    );
+    expect(text).toContain("the worktree /work/shop-feat-cart-2 is removed");
+    expect(text).not.toContain("/work/shop-feat-cart is removed");
+    // The branch and the loss the dialog named were the old folder's.
+    expect(text).not.toContain("Its branch feat/cart");
+    expect(confirmDialog().querySelector('[role="alert"]')).toBeNull();
+    expect(flash).not.toHaveBeenCalled();
+
+    confirmButton().click();
+    await settle();
+    expect(api.cleanup).toHaveBeenLastCalledWith(
+      { id: s.id },
+      { expected_path: "/work/shop-feat-cart-2", force: false },
+    );
+    expect(flash).toHaveBeenCalledWith("Worktree removed.", { tone: "success" });
+  });
+
+  it.each([
+    [
+      new ApiError(409, "the app did not make this worktree", "not_app_worktree"),
+      "This worktree was not made by the app, so it is left alone. Remove it yourself if you no longer need it.",
+    ],
+    [
+      new ApiError(409, "a session started here", "recently_started"),
+      "A session started in this worktree less than a minute ago, so it is left alone for now. Try again in a minute.",
+    ],
+    [
+      new ApiError(409, "another session uses it", "worktree_in_use"),
+      "Another running session uses this worktree, so it is left alone.",
+    ],
+    [
+      new ApiError(409, "git cannot remove it", "worktree_has_submodules"),
+      "Git can't remove a worktree that holds submodules. Remove it yourself.",
+    ],
+    [
+      new ApiError(403, "only available to this machine's own app"),
+      "This is only available on this computer: open agentsview at localhost on the machine it runs on.",
+    ],
+  ])("explains a refused clean-up (%s)", async (err, message) => {
+    api.cleanup.mockRejectedValue(err);
+    render(cleanWorktree());
+    choose("Clean up worktree…");
+    confirmButton().click();
+    await settle();
+    expect(flash).toHaveBeenCalledWith(message, { tone: "danger", durationMs: 8000 });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it("asks for the loss again each time the clean-up dialog opens", () => {
@@ -481,5 +628,45 @@ describe("LiveNewSessionDialog", () => {
       "This terminal can't be opened on this machine. Choose another one.",
     );
     expect(onclose).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      new ApiError(409, "the branch exists already", "branch_exists"),
+      "This branch exists already. Leave the base branch empty to work on it.",
+    ],
+    [
+      new ApiError(409, "the branch is checked out in another worktree", "branch_checked_out"),
+      "This branch is checked out in another worktree. Pick another branch or work in that worktree.",
+    ],
+  ])("explains a branch the server would not start on (%s)", async (err, message) => {
+    api.repos.mockResolvedValue({
+      repos: [{ name: "shop", path: "/work/shop" }],
+      roots_configured: true,
+    });
+    api.create.mockRejectedValue(err);
+    await render();
+    await pickRepo("shop");
+    const [branch, base] = [
+      ...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input'),
+    ].filter((el) => el.getAttribute("role") !== "combobox");
+    branch!.value = "feat/cart";
+    branch!.dispatchEvent(new Event("input", { bubbles: true }));
+    base!.value = "main";
+    base!.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    startButton().click();
+    await settle();
+    expect(document.querySelector('[role="dialog"] [role="alert"]')!.textContent).toBe(message);
+    expect(onclose).not.toHaveBeenCalled();
+  });
+
+  it("says the repositories are only listed on this computer when the server answers 403", async () => {
+    api.repos.mockRejectedValue(new ApiError(403, "only available to this machine's own app"));
+    await render();
+    expect(document.querySelector('[role="dialog"] [role="alert"]')!.textContent).toContain(
+      "This is only available on this computer: open agentsview at localhost on the machine it runs on.",
+    );
+    expect(startButton()).toBeUndefined();
   });
 });

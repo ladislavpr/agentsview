@@ -2,6 +2,7 @@ import { LiveService, type LivelivecfgSettings } from "../api/generated/index";
 import { ApiError } from "../api/runtime.js";
 import { m } from "../i18n/index.js";
 import { failureMessage } from "../utils/failure.js";
+import { liveRefusal } from "./liveRefusal.js";
 
 export type LiveTerminalChoice = LivelivecfgSettings["default_terminal"];
 
@@ -87,7 +88,7 @@ class LiveServerSettings {
         return settings;
       } catch (err) {
         this.unavailable = err instanceof ApiError && err.status === 503;
-        this.error = failureMessage(err);
+        this.error = liveRefusal(err) ?? failureMessage(err);
         return null;
       } finally {
         this.loading = false;
@@ -109,7 +110,7 @@ class LiveServerSettings {
       return null;
     } catch (err) {
       if (err instanceof ApiError && err.status === 503) return m.live_lifecycle_unavailable();
-      return m.settings_live_save_failed({ detail: failureMessage(err) });
+      return liveRefusal(err) ?? m.settings_live_save_failed({ detail: failureMessage(err) });
     }
   }
 }

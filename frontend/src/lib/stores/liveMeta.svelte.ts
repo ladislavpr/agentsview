@@ -1,6 +1,7 @@
 import { LiveService, type LivelifecycleMeta, type LiveSession } from "../api/generated/index";
 import { m } from "../i18n/index.js";
 import { failureMessage } from "../utils/failure.js";
+import { liveRefusal } from "./liveRefusal.js";
 import { sessionTitle } from "../components/live/liveView.js";
 
 /** The longest title and description the server keeps (in characters). */
@@ -54,7 +55,7 @@ class LiveMeta {
       this.byId = next;
       return null;
     } catch (err) {
-      return m.live_meta_failed({ detail: failureMessage(err) });
+      return liveRefusal(err) ?? m.live_meta_failed({ detail: failureMessage(err) });
     }
   }
 }

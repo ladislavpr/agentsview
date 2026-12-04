@@ -101,4 +101,14 @@ describe("liveActionError", () => {
       "This server cannot control terminals on this machine.",
     );
   });
+
+  it("says typing into a session works only on this computer when the server answers 403", async () => {
+    const { liveActionError } = await freshControl();
+    const { ApiError } = await import("../api/runtime.js");
+    expect(
+      liveActionError("reply", new ApiError(403, "only available to this machine's own app")),
+    ).toBe(
+      "This is only available on this computer: open agentsview at localhost on the machine it runs on.",
+    );
+  });
 });

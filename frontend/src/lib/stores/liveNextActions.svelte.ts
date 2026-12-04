@@ -27,7 +27,9 @@ export function actionKey(kind: NextActionKind, target: string): string {
 export function nextActionError(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 409 && err.code === "not_idle") return m.live_next_not_idle();
+    if (err.status === 409 && err.code === "stale_work") return m.live_next_stale_work();
     if (err.status === 400) return m.live_next_stale();
+    if (err.status === 403) return m.live_error_local_only();
     if (err.status === 404) return m.live_action_error_gone();
     if (err.status === 503) return m.live_action_error_unavailable();
   }

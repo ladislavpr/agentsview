@@ -59,6 +59,9 @@ export class ApiError extends Error {
     public readonly status: number,
     message: string,
     public readonly code?: string,
+    /** The decoded JSON error body, for codes whose answer carries more
+     * than the message (such as the counts of a refused clean-up). */
+    public readonly body?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -160,6 +163,7 @@ export async function orvalRequest<T extends Response = Response>(
     response.status,
     body.trim() ? generatedErrorMessage(error) : `API ${response.status}`,
     generatedErrorCode(error),
+    isRecord(error) ? error : undefined,
   );
 }
 

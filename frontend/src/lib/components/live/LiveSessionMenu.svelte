@@ -13,7 +13,11 @@
   import type { LiveSession } from "../../api/generated/index";
   import { m } from "../../i18n/index.js";
   import { EllipsisIcon } from "../../icons.js";
-  import { liveLifecycle, type Teardown } from "../../stores/liveLifecycle.svelte.js";
+  import {
+    liveLifecycle,
+    type CleanupConflict,
+    type Teardown,
+  } from "../../stores/liveLifecycle.svelte.js";
   import { liveMeta } from "../../stores/liveMeta.svelte.js";
   import { hasTranscript } from "./liveView.js";
   import { formatCount } from "../../utils/format.js";
@@ -24,7 +28,9 @@
    * session, close it (end it and close its tab), end it and keep the tab,
    * or clean up its worktree. The ending ones ask first; what happened
    * shows as a notice. A clean-up that would lose work names it and asks
-   * the user to tick that they accept the loss before it runs.
+   * the user to tick that they accept the loss before it runs. The server
+   * checks again: when it finds work to lose, or a worktree other than the
+   * one the dialog showed, the dialog opens again with what it found.
    */
   interface Props {
     session: LiveSession;
@@ -33,12 +39,17 @@
   let { session }: Props = $props();
 
   let confirming: Teardown | null = $state(null);
-  /** What the clean-up dialog warns it loses, as the snapshot showed it
-   * when the dialog opened. A server that finds more to lose (once it
-   * checks) can set it the same way and ask again. */
+  /** What the clean-up dialog warns it loses: as the snapshot showed it
+   * when the dialog opened, or as the server counted it when it refused. */
   let risk: WorkAtRisk | null = $state(null);
   /** The user ticked that the work at risk may be lost. */
   let acceptedLoss = $state(false);
+  /** The worktree the clean-up dialog names, sent as the folder the user
+   * confirmed removing. */
+  let cleanupPath = $state("");
+  /** The server answered that the session's worktree is now another one:
+   * the dialog names that one instead. */
+  let pathChanged = $state(false);
   const place = $derived(workPlace(session));
   const busy = $derived(liveLifecycle.busy(session.id) !== null);
   const canReattach = $derived(session.orphaned && !!session.terminal.tmux);
@@ -50,6 +61,26 @@
 
   function askCleanup() {
     risk = cleanupRisk(session);
+    cleanupPath = place?.path ?? session.cwd;
+    pathChanged = false;
+    ask("cleanup");
+  }
+
+  /** Opens the clean-up dialog again on what the server found. A changed
+   * worktree drops the risk the dialog showed for the old one: the server
+   * checks the new one before it removes anything. */
+  function askCleanupAgain(conflict: CleanupConflict) {
+    if (conflict.kind === "would_lose_work") {
+      risk = {
+        uncommitted: conflict.uncommitted,
+        unpushed: [],
+        unpushedCommits: conflict.unpushedCommits,
+      };
+    } else {
+      risk = null;
+      cleanupPath = conflict.path;
+      pathChanged = true;
+    }
     ask("cleanup");
   }
 
@@ -64,14 +95,32 @@
           ]
         : []),
       ...at.unpushed.map((branch) => m.live_cleanup_risk_unpushed({ branch })),
+      ...(at.unpushedCommits
+        ? [
+            m.live_cleanup_risk_unpushed_commits({
+              count: at.unpushedCommits,
+              countLabel: formatCount(at.unpushedCommits),
+            }),
+          ]
+        : []),
     ];
   }
 
   async function run(kind: Teardown) {
     confirming = null;
-    const outcome = await liveLifecycle.teardown(session.id, kind);
+    const outcome = await liveLifecycle.teardown(
+      session.id,
+      kind,
+      kind === "cleanup"
+        ? { expected_path: cleanupPath, force: acceptedLoss && risk !== null }
+        : undefined,
+    );
     if (outcome.ok) {
       showFlash(outcome.notice, { tone: "success" });
+      return;
+    }
+    if (outcome.conflict) {
+      askCleanupAgain(outcome.conflict);
       return;
     }
     // A close that failed may still end the session when its tab stays.
@@ -110,10 +159,12 @@
       case "cleanup":
         return {
           title: m.live_cleanup_title(),
-          body: [
-            m.live_cleanup_body({ path: place?.path ?? session.cwd }),
-            ...(place?.branch ? [m.live_cleanup_branch({ branch: place.branch })] : []),
-          ],
+          body: pathChanged
+            ? [m.live_cleanup_path_changed(), m.live_cleanup_body({ path: cleanupPath })]
+            : [
+                m.live_cleanup_body({ path: cleanupPath }),
+                ...(place?.branch ? [m.live_cleanup_branch({ branch: place.branch })] : []),
+              ],
           risk: risk ? riskLines(risk) : [],
           confirm: risk ? m.live_cleanup_confirm_risky() : m.live_cleanup_confirm(),
         };

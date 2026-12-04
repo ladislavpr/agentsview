@@ -1,5 +1,6 @@
 import {
   LiveService,
+  type LiveCleanupRequest,
   type LiveCreateSessionRequest,
   type LivelifecycleCleanupResult,
   type LivelifecycleCloseResult,
@@ -9,6 +10,8 @@ import {
 import { ApiError } from "../api/runtime.js";
 import { m } from "../i18n/index.js";
 import { failureMessage } from "../utils/failure.js";
+import { isRecord } from "../utils/is-record.js";
+import { liveRefusal } from "./liveRefusal.js";
 import { showBuiltinTerminal } from "./sessionTerminal.svelte.js";
 
 /** How long the Live page waits for a session started in a built-in
@@ -18,12 +21,41 @@ export const NEW_SESSION_WAIT_MS = 60_000;
 /** Ending a session from its card, and what happened to its tab. */
 export type Teardown = "close" | "kill" | "cleanup";
 
+/** A clean-up the server refused until the user confirms again: what it
+ * found removing the worktree would lose, or the worktree it would remove
+ * now that the session's is another one than the dialog showed. */
+export type CleanupConflict =
+  | { kind: "would_lose_work"; uncommitted: number; unpushedCommits: number }
+  | { kind: "path_changed"; path: string };
+
 export type TeardownOutcome =
   | { ok: true; notice: string }
-  | { ok: false; error: string; status: number | null };
+  | { ok: false; error: string; status: number | null; conflict?: CleanupConflict };
 
 function status(err: unknown): number | null {
   return err instanceof ApiError ? err.status : null;
+}
+
+function count(body: Record<string, unknown>, key: string): number {
+  const value = body[key];
+  return typeof value === "number" && value > 0 ? value : 0;
+}
+
+/** The confirmation a refused clean-up asks for, if its 409 asks one. */
+export function cleanupConflict(err: unknown): CleanupConflict | null {
+  if (!(err instanceof ApiError) || err.status !== 409 || !isRecord(err.body)) return null;
+  if (err.code === "would_lose_work") {
+    return {
+      kind: "would_lose_work",
+      uncommitted: count(err.body, "uncommitted"),
+      unpushedCommits: count(err.body, "unpushed_commits"),
+    };
+  }
+  const path = err.body.path;
+  if (err.code === "path_changed" && typeof path === "string" && path) {
+    return { kind: "path_changed", path };
+  }
+  return null;
 }
 
 /** What the card says after Close. */
@@ -52,6 +84,8 @@ export function cleanupNotice(result: LivelifecycleCleanupResult): string {
 function teardownError(kind: Teardown, err: unknown): string {
   if (err instanceof ApiError && err.status === 404) return m.live_action_error_gone();
   if (err instanceof ApiError && err.status === 503) return m.live_lifecycle_unavailable();
+  const refusal = liveRefusal(err);
+  if (refusal) return refusal;
   const detail = failureMessage(err);
   switch (kind) {
     case "close":
@@ -70,6 +104,8 @@ export function createError(err: unknown): string {
     if (err.status === 501) return m.live_new_error_unsupported();
     if (err.status === 503) return m.live_lifecycle_unavailable();
   }
+  const refusal = liveRefusal(err);
+  if (refusal) return refusal;
   return m.live_new_error_failed({ detail: failureMessage(err) });
 }
 
@@ -108,7 +144,14 @@ class LiveLifecycle {
     return this.#busy[id] ?? null;
   }
 
-  async teardown(id: string, kind: Teardown): Promise<TeardownOutcome> {
+  /** Ends the session; a clean-up sends what the user confirmed: the
+   * worktree folder the dialog showed, and whether they accepted losing
+   * the work it named. */
+  async teardown(
+    id: string,
+    kind: Teardown,
+    cleanup: LiveCleanupRequest = {},
+  ): Promise<TeardownOutcome> {
     this.#busy[id] = kind;
     try {
       if (kind === "close") {
@@ -119,10 +162,16 @@ class LiveLifecycle {
         await LiveService.postApiV1LiveSessionsByIdKill({ id });
         return { ok: true, notice: m.live_kill_done() };
       }
-      const result = await LiveService.postApiV1LiveSessionsByIdCleanup({ id });
+      const result = await LiveService.postApiV1LiveSessionsByIdCleanup({ id }, cleanup);
       return { ok: true, notice: cleanupNotice(result) };
     } catch (err) {
-      return { ok: false, error: teardownError(kind, err), status: status(err) };
+      const conflict = kind === "cleanup" ? cleanupConflict(err) : null;
+      return {
+        ok: false,
+        error: teardownError(kind, err),
+        status: status(err),
+        ...(conflict ? { conflict } : {}),
+      };
     } finally {
       delete this.#busy[id];
     }
@@ -138,6 +187,8 @@ class LiveLifecycle {
       return null;
     } catch (err) {
       if (err instanceof ApiError && err.status === 503) return m.live_lifecycle_unavailable();
+      const refusal = liveRefusal(err);
+      if (refusal) return refusal;
       return m.live_reattach_failed({ detail: failureMessage(err) });
     } finally {
       delete this.#busy[id];

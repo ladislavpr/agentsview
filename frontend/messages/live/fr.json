@@ -127,6 +127,13 @@
   "live_terminal_not_resumable_description": "Seules les sessions Claude Code de cette machine peuvent être reprises ici.",
   "live_cancel": "Annuler",
   "live_lifecycle_unavailable": "Ce serveur ne peut pas démarrer ni arrêter de sessions sur cette machine.",
+  "live_error_local_only": "Disponible uniquement sur cet ordinateur : ouvrez agentsview à l'adresse localhost sur la machine où il tourne.",
+  "live_error_not_app_worktree": "Ce worktree n'a pas été créé par l'app, il reste donc intact. Supprimez-le vous-même si vous n'en avez plus besoin.",
+  "live_error_recently_started": "Une session a démarré dans ce worktree il y a moins d'une minute, il reste donc intact pour l'instant. Réessayez dans une minute.",
+  "live_error_worktree_in_use": "Une autre session en cours utilise ce worktree, il reste donc intact.",
+  "live_error_branch_exists": "Cette branche existe déjà. Laissez la branche de base vide pour travailler dessus.",
+  "live_error_branch_checked_out": "Cette branche est extraite dans un autre worktree. Choisissez une autre branche ou travaillez dans ce worktree.",
+  "live_error_worktree_has_submodules": "Git ne peut pas supprimer un worktree qui contient des sous-modules. Supprimez-le vous-même.",
   "live_terminal_option_terminal_app": "Terminal",
   "live_work_worktree": "worktree",
   "live_work_worktree_title": "{path} est un worktree lié de {repo}",
@@ -245,6 +252,7 @@
   "live_next_failed": "Impossible d'envoyer la demande : {detail}",
   "live_next_not_idle": "La session est occupée : elle n'accepte une demande qu'inactive à son invite.",
   "live_next_stale": "Cette action ne correspond plus au travail de la session ; il a peut-être changé entre-temps.",
+  "live_next_stale_work": "Le statut de la pull request est en cours d'actualisation. Réessayez dans un instant.",
   "live_new_session": "Nouvelle session",
   "live_new_session_title": "Démarrer une session Claude Code dans un de vos dépôts (N)",
   "live_hint_new": "nouvelle session",
@@ -307,6 +315,17 @@
   "live_cleanup_risk_unpushed": "La branche {branch} a des commits absents de toute pull request ouverte : ils seront perdus si la branche est supprimée.",
   "live_cleanup_risk_ack": "Je comprends que ce travail sera perdu",
   "live_cleanup_confirm_risky": "Nettoyer et perdre ce travail",
+  "live_cleanup_risk_unpushed_commits": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Il contient {countLabel} commit présent sur aucun dépôt distant ni aucune autre branche : il sera perdu.",
+        "countPlural=other": "Il contient {countLabel} commits présents sur aucun dépôt distant ni aucune autre branche : ils seront perdus."
+      }
+    }
+  ],
+  "live_cleanup_path_changed": "Le worktree de la session a changé depuis l'ouverture de cette fenêtre. Confirmez le dossier qui sera supprimé maintenant.",
   "live_close_done_closed": "Session arrêtée et terminal fermé.",
   "live_close_done_left_open": "Session arrêtée. Son terminal reste ouvert : fermez-le vous-même.",
   "live_close_done_none": "Session arrêtée.",
