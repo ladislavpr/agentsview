@@ -3,8 +3,8 @@ package lifecycle
 import (
 	"context"
 	"os"
-	"slices"
 	"os/exec"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
