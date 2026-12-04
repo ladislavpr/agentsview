@@ -4,6 +4,8 @@
 import type { LivelivecfgSettingsDefaultTerminal } from "./livelivecfgSettingsDefaultTerminal.ts";
 
 export interface LivelivecfgSettings {
+  /** Ask in the app before an agent (the MCP server's resume_session tool) resumes a past session; false resumes without asking */
+  ask_before_agent_resume: boolean;
   /** What the open_pr next action types into a session, such as a slash command (/create-pr); empty types the built-in request to push the branch and open a pull request. Line breaks become spaces. */
   create_pr_prompt: string;
   /** Where new sessions open: the built-in terminal, iTerm2, Terminal, or a detached tmux session */

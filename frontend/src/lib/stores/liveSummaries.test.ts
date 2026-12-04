@@ -151,6 +151,7 @@ describe("liveSummaries", () => {
       default_terminal: "builtin",
       summaries: false,
       create_pr_prompt: "",
+      ask_before_agent_resume: true,
     });
     store.watch([{ id: A, last_activity: "t1" }]);
     await flushBatch();

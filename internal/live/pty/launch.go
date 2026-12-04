@@ -159,6 +159,72 @@ func (l *Launcher) Resume(ctx context.Context, sessionID string, opts ResumeOpti
 	return launch, nil
 }
 
+// Folder returns the folder Resume would run the session in, or the error
+// it would refuse with now, without resuming anything.
+func (l *Launcher) Folder(ctx context.Context, sessionID string) (string, error) {
+	if !IsSessionID(sessionID) {
+		return "", ErrInvalidSessionID
+	}
+	l.mu.Lock()
+	r, reserved := l.recent[sessionID]
+	l.mu.Unlock()
+	if reserved && l.now().Sub(r.at) <= resumeGrace {
+		return "", ErrRunning
+	}
+	running, err := l.running(ctx, sessionID)
+	if err != nil {
+		return "", err
+	}
+	if running {
+		return "", ErrRunning
+	}
+	return LocateTranscriptFolder(filepath.Join(l.claudeDir, "projects"), sessionID)
+}
+
+// ResumeElsewhere resumes a session as Resume does, but in a terminal that
+// open opens with the folder and the command's words: a terminal app's tab
+// or a detached tmux session. Nothing tells when that terminal ends, so
+// the session counts as running for the full 30 seconds. It returns the
+// folder the session resumed in.
+func (l *Launcher) ResumeElsewhere(
+	ctx context.Context, sessionID string,
+	open func(ctx context.Context, cwd string, argv []string) error,
+) (string, error) {
+	if !IsSessionID(sessionID) {
+		return "", ErrInvalidSessionID
+	}
+	if !l.reserve(sessionID) {
+		return "", ErrRunning
+	}
+	dir, err := l.resumeElsewhere(ctx, sessionID, open)
+	if err != nil {
+		l.release(sessionID, "")
+		return "", err
+	}
+	return dir, nil
+}
+
+func (l *Launcher) resumeElsewhere(
+	ctx context.Context, sessionID string,
+	open func(ctx context.Context, cwd string, argv []string) error,
+) (string, error) {
+	running, err := l.running(ctx, sessionID)
+	if err != nil {
+		return "", err
+	}
+	if running {
+		return "", ErrRunning
+	}
+	dir, err := LocateTranscriptFolder(filepath.Join(l.claudeDir, "projects"), sessionID)
+	if err != nil {
+		return "", err
+	}
+	if err := open(ctx, dir, []string{l.bin(), "--resume", sessionID}); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
 func (l *Launcher) resume(ctx context.Context, sessionID string, opts ResumeOptions) (Launch, error) {
 	if !opts.ForkSession {
 		running, err := l.running(ctx, sessionID)
@@ -222,11 +288,15 @@ func (l *Launcher) Ended(id string) {
 // command is the Claude Code command line with args, the binary quoted for
 // the shell.
 func (l *Launcher) command(args ...string) string {
-	bin := strings.TrimSpace(l.binary)
-	if bin == "" {
-		bin = "claude"
+	return strings.Join(append([]string{shellWord(l.bin())}, args...), " ")
+}
+
+// bin is the Claude Code executable: the configured one, else claude.
+func (l *Launcher) bin() string {
+	if bin := strings.TrimSpace(l.binary); bin != "" {
+		return bin
 	}
-	return strings.Join(append([]string{shellWord(bin)}, args...), " ")
+	return "claude"
 }
 
 // shellWord quotes s as one shell word, unless it is plainly one already.

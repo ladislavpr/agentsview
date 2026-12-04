@@ -565,7 +565,7 @@ func TestLiveSettingsSaveKeepsSummaries(t *testing.T) {
 	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/summaries", body)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	rec = serveJSON(t, f.handler, http.MethodPut, "/api/v1/live/settings", map[string]any{
-		"repo_roots": []string{}, "worktree_dir": "", "default_terminal": "iterm", "summaries": true, "create_pr_prompt": "",
+		"repo_roots": []string{}, "worktree_dir": "", "default_terminal": "iterm", "summaries": true, "create_pr_prompt": "", "ask_before_agent_resume": true,
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	rec = serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/summaries", body)
@@ -612,18 +612,18 @@ func TestLiveSettings(t *testing.T) {
 
 	rec := serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/settings", nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"repo_roots":[],"worktree_dir":"","default_terminal":"builtin","summaries":false,"create_pr_prompt":""}`, rec.Body.String())
+	assert.JSONEq(t, `{"repo_roots":[],"worktree_dir":"","default_terminal":"builtin","summaries":false,"create_pr_prompt":"","ask_before_agent_resume":true}`, rec.Body.String())
 
 	rec = serveJSON(t, f.handler, http.MethodPut, "/api/v1/live/settings", map[string]any{
 		"repo_roots": []string{" " + root + " ", ""}, "worktree_dir": "", "default_terminal": "tmux", "summaries": true,
-		"create_pr_prompt": " /create-pr\n",
+		"create_pr_prompt": " /create-pr\n", "ask_before_agent_resume": false,
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"repo_roots":["`+root+`"],"worktree_dir":"","default_terminal":"tmux","summaries":true,"create_pr_prompt":"/create-pr"}`, rec.Body.String())
+	assert.JSONEq(t, `{"repo_roots":["`+root+`"],"worktree_dir":"","default_terminal":"tmux","summaries":true,"create_pr_prompt":"/create-pr","ask_before_agent_resume":false}`, rec.Body.String())
 
 	saved, raw, err := livecfg.Read(configPath)
 	require.NoError(t, err)
-	assert.Equal(t, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "tmux", Summaries: true, CreatePRPrompt: "/create-pr"}, saved)
+	assert.Equal(t, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "tmux", Summaries: true, CreatePRPrompt: "/create-pr", AskBeforeAgentResume: false}, saved)
 	rec = serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/settings", nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"create_pr_prompt":"/create-pr"`, "the saved settings are served")
@@ -639,9 +639,9 @@ func TestLiveSettings(t *testing.T) {
 	assert.JSONEq(t, `{"repos":[{"name":"app","path":"`+repo+`"}],"roots_configured":true}`, rec.Body.String())
 
 	for name, body := range map[string]map[string]any{
-		"relative folder":         {"repo_roots": []string{"code"}, "worktree_dir": "", "default_terminal": "builtin", "summaries": false, "create_pr_prompt": ""},
-		"unknown terminal":        {"repo_roots": []string{}, "worktree_dir": "", "default_terminal": "xterm", "summaries": false, "create_pr_prompt": ""},
-		"escape in the PR prompt": {"repo_roots": []string{}, "worktree_dir": "", "default_terminal": "builtin", "summaries": false, "create_pr_prompt": "/create-pr\x1b"},
+		"relative folder":         {"repo_roots": []string{"code"}, "worktree_dir": "", "default_terminal": "builtin", "summaries": false, "create_pr_prompt": "", "ask_before_agent_resume": true},
+		"unknown terminal":        {"repo_roots": []string{}, "worktree_dir": "", "default_terminal": "xterm", "summaries": false, "create_pr_prompt": "", "ask_before_agent_resume": true},
+		"escape in the PR prompt": {"repo_roots": []string{}, "worktree_dir": "", "default_terminal": "builtin", "summaries": false, "create_pr_prompt": "/create-pr\x1b", "ask_before_agent_resume": true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rec := serveJSON(t, f.handler, http.MethodPut, "/api/v1/live/settings", body)

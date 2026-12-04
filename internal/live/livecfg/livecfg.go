@@ -47,12 +47,15 @@ type Settings struct {
 	DefaultTerminal string   `toml:"default_terminal" json:"default_terminal" enum:"builtin,iterm,terminal-app,tmux" doc:"Where new sessions open: the built-in terminal, iTerm2, Terminal, or a detached tmux session"`
 	Summaries       bool     `toml:"summaries" json:"summaries" doc:"Allow session summaries, which run claude -p on a small model and spend tokens"`
 	CreatePRPrompt  string   `toml:"create_pr_prompt" json:"create_pr_prompt" doc:"What the open_pr next action types into a session, such as a slash command (/create-pr); empty types the built-in request to push the branch and open a pull request. Line breaks become spaces."`
+	// AskBeforeAgentResume is true unless the table sets it false: only an
+	// explicit false resumes without asking.
+	AskBeforeAgentResume bool `toml:"ask_before_agent_resume" json:"ask_before_agent_resume" doc:"Ask in the app before an agent (the MCP server's resume_session tool) resumes a past session; false resumes without asking"`
 }
 
 // Defaults are the settings without a [live] table: no repository
-// folders, the built-in terminal, summaries off.
+// folders, the built-in terminal, summaries off, agent resumes asked.
 func Defaults() Settings {
-	return Settings{RepoRoots: []string{}, DefaultTerminal: DefaultTerminal}
+	return Settings{RepoRoots: []string{}, DefaultTerminal: DefaultTerminal, AskBeforeAgentResume: true}
 }
 
 // Path is config.toml in agentsview's data directory.
@@ -74,6 +77,8 @@ func Read(path string) (Settings, map[string]any, error) {
 	var typed struct {
 		Live Settings `toml:"live"`
 	}
+	// Decoding keeps what the table leaves out: the defaults.
+	typed.Live = Defaults()
 	if _, err := toml.Decode(string(data), &typed); err != nil {
 		return Defaults(), nil, fmt.Errorf("livecfg: the [live] table: %w", err)
 	}
@@ -158,6 +163,7 @@ func (s Settings) Table(existing map[string]any) map[string]any {
 	table["repo_roots"] = slices.Clone(s.RepoRoots)
 	table["default_terminal"] = s.DefaultTerminal
 	table["summaries"] = s.Summaries
+	table["ask_before_agent_resume"] = s.AskBeforeAgentResume
 	if s.WorktreeDir == "" {
 		delete(table, "worktree_dir")
 	} else {

@@ -58,6 +58,7 @@ beforeEach(() => {
     default_terminal: "builtin",
     summaries: false,
     create_pr_prompt: "",
+    ask_before_agent_resume: true,
   });
 });
 
@@ -602,6 +603,7 @@ describe("LiveNewSessionDialog", () => {
       default_terminal: "tmux",
       summaries: false,
       create_pr_prompt: "",
+      ask_before_agent_resume: true,
     });
     await settle();
     startButton().click();

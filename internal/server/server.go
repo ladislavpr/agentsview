@@ -81,7 +81,7 @@ type VersionInfo struct {
 // Bump it when a client-visible contract cannot be decoded safely by an older
 // CLI or daemon.
 const (
-	APIVersion = 48
+	APIVersion = 49
 	// SyncPendingAPIVersion reports catch-up in sync status.
 	SyncPendingAPIVersion = 15
 	// UsageWaitAPIVersion supports bounded usage waits and safe refresh retries.
@@ -146,6 +146,7 @@ type Server struct {
 	builtin               *liveBuiltin
 	livePrint             *lifecycle.ExecPrintRunner
 	liveLifecycle         *liveLifecycle
+	liveAgent             *liveAgent
 	syncInterval          *sync.IntervalOverride
 	mux                   *http.ServeMux
 	api                   huma.API

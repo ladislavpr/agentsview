@@ -5948,6 +5948,60 @@ components:
         - state
         - project
       type: object
+    LiveAgentResumeRequest:
+      additionalProperties: false
+      properties:
+        session_id:
+          description: Claude Code session ID (a lowercase UUID) to resume
+          minLength: 1
+          type: string
+      required:
+        - session_id
+      type: object
+    LiveAgentResumeResponse:
+      additionalProperties: false
+      properties:
+        cwd:
+          description: "Folder the session resumed in: where its transcript says it ran"
+          type: string
+        terminal:
+          description: "Where the session resumed: default_terminal of the Live settings"
+          enum:
+            - builtin
+            - iterm
+            - terminal-app
+            - tmux
+          type: string
+        terminal_id:
+          description: The built-in terminal's ID, when it resumed in one
+          type: string
+      required:
+        - terminal
+        - cwd
+      type: object
+    LiveApprovalAnswer:
+      additionalProperties: false
+      properties:
+        allow:
+          description: Allow the request; false declines it
+          type: boolean
+        dont_ask_again:
+          description: "With allow, resume agents' sessions without asking from now on: sets ask_before_agent_resume to false in the Live settings. Ignored without allow."
+          type: boolean
+      required:
+        - allow
+      type: object
+    LiveApprovalsResponse:
+      additionalProperties: false
+      properties:
+        approvals:
+          description: Agent requests waiting for the user's answer, oldest first; at most one waits at a time
+          items:
+            $ref: "#/components/schemas/LiveapprovalPending"
+          type: array
+      required:
+        - approvals
+      type: object
     LiveCleanupRequest:
       additionalProperties: false
       properties:
@@ -6299,6 +6353,31 @@ components:
         - name
         - warnings
       type: object
+    LiveapprovalPending:
+      additionalProperties: false
+      properties:
+        expires_at:
+          description: When the question expires and the resume is refused
+          format: date-time
+          type: string
+        folder:
+          description: Folder the session would resume in
+          type: string
+        id:
+          description: ID to answer the question with
+          type: string
+        session_id:
+          description: Claude Code session ID the agent asks to resume
+          type: string
+        title:
+          description: The session's title from the server's own records (an override, or the archive's name for it); never text of the agent that asks
+          type: string
+      required:
+        - id
+        - session_id
+        - folder
+        - expires_at
+      type: object
     LivelifecycleCleanupResult:
       additionalProperties: false
       properties:
@@ -6406,6 +6485,9 @@ components:
     LivelivecfgSettings:
       additionalProperties: false
       properties:
+        ask_before_agent_resume:
+          description: Ask in the app before an agent (the MCP server's resume_session tool) resumes a past session; false resumes without asking
+          type: boolean
         create_pr_prompt:
           description: What the open_pr next action types into a session, such as a slash command (/create-pr); empty types the built-in request to push the branch and open a pull request. Line breaks become spaces.
           type: string
@@ -6434,6 +6516,7 @@ components:
         - default_terminal
         - summaries
         - create_pr_prompt
+        - ask_before_agent_resume
       type: object
     LiveptyInfo:
       additionalProperties: false
@@ -18113,6 +18196,259 @@ paths:
       summary: Get Kata connection status
       tags:
         - Kata
+  /api/v1/live/agent/resume:
+    post:
+      operationId: post-api-v1-live-agent-resume
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveAgentResumeRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveAgentResumeResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: Resume a past session for an agent, once the user allows it
+      tags:
+        - Live
+  /api/v1/live/approvals:
+    get:
+      operationId: get-api-v1-live-approvals
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveApprovalsResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: List agent requests waiting for the user's answer
+      tags:
+        - Live
+  /api/v1/live/approvals/{id}:
+    post:
+      operationId: post-api-v1-live-approvals-id
+      parameters:
+        - description: ID of the waiting request
+          in: path
+          name: id
+          required: true
+          schema:
+            description: ID of the waiting request
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveApprovalAnswer"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: Answer an agent's request
+      tags:
+        - Live
   /api/v1/live/events:
     get:
       operationId: get-api-v1-live-events

@@ -208,30 +208,50 @@ func (s *Server) humaSaveLiveSettings(
 	if err := s.requireLiveSessions(ctx); err != nil {
 		return nil, err
 	}
+	settings, err := s.updateLiveSettings(func(livecfg.Settings, map[string]any) (livecfg.Settings, error) {
+		return in.Body, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &jsonOutput[livecfg.Settings]{Body: settings}, nil
+}
+
+// updateLiveSettings writes the [live] table of config.toml with the
+// settings change returns from the ones the file holds and its table as
+// read, keeping the keys it does not know, and rebuilds the lifecycle
+// service from them. Errors are API errors: 503 without a data folder,
+// 400 for settings it refuses, 409 for a table it cannot read.
+func (s *Server) updateLiveSettings(
+	change func(current livecfg.Settings, table map[string]any) (livecfg.Settings, error),
+) (livecfg.Settings, error) {
 	dir := s.liveDataDir()
 	if dir == "" {
-		return nil, apiError(http.StatusServiceUnavailable, "the server has no data folder to save settings in")
+		return livecfg.Settings{}, apiError(http.StatusServiceUnavailable, "the server has no data folder to save settings in")
 	}
-	settings := in.Body.Normalize()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, existing, err := livecfg.Read(livecfg.Path(dir))
+	if err != nil {
+		return livecfg.Settings{}, apiError(http.StatusConflict, "the [live] table of config.toml cannot be read; fix or remove it first")
+	}
+	settings, err := change(current, existing)
+	if err != nil {
+		return livecfg.Settings{}, err
+	}
+	settings = settings.Normalize()
 	if err := settings.Validate(); err != nil {
-		return nil, apiError(http.StatusBadRequest, err.Error())
+		return livecfg.Settings{}, apiError(http.StatusBadRequest, err.Error())
 	}
 	svc, err := s.newLifecycleService(s.liveLifecycle, settings)
 	if err != nil {
-		return nil, apiError(http.StatusBadRequest, err.Error())
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, existing, err := livecfg.Read(livecfg.Path(dir))
-	if err != nil {
-		return nil, apiError(http.StatusConflict, "the [live] table of config.toml cannot be read; fix or remove it first")
+		return livecfg.Settings{}, apiError(http.StatusBadRequest, err.Error())
 	}
 	if err := s.cfg.SaveSettings(map[string]any{livecfg.TableName: settings.Table(existing)}); err != nil {
-		return nil, internalError("save live settings", err)
+		return livecfg.Settings{}, internalError("save live settings", err)
 	}
 	s.liveLifecycle.set(svc, settings)
-	return &jsonOutput[livecfg.Settings]{Body: settings}, nil
+	return settings, nil
 }
 
 type liveReposResponse struct {

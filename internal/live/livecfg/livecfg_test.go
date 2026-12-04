@@ -42,7 +42,7 @@ mode = "auto"
 `,
 			want: Settings{
 				RepoRoots: []string{"~/code", "/srv/repos"}, WorktreeDir: "~/worktrees",
-				DefaultTerminal: "iterm", Summaries: true, CreatePRPrompt: "/create-pr",
+				DefaultTerminal: "iterm", Summaries: true, CreatePRPrompt: "/create-pr", AskBeforeAgentResume: true,
 			},
 			wantRaw: map[string]any{
 				"repo_roots": []any{"~/code", "/srv/repos"}, "worktree_dir": "~/worktrees",
@@ -53,14 +53,20 @@ mode = "auto"
 		{
 			name:    "no table",
 			content: "port = 8080\n",
-			want:    Settings{RepoRoots: []string{}, DefaultTerminal: "builtin"},
+			want:    Settings{RepoRoots: []string{}, DefaultTerminal: "builtin", AskBeforeAgentResume: true},
 			wantRaw: map[string]any{},
 		},
 		{
 			name:    "partial table",
 			content: "[live]\nsummaries = true\n",
-			want:    Settings{RepoRoots: []string{}, DefaultTerminal: "builtin", Summaries: true},
+			want:    Settings{RepoRoots: []string{}, DefaultTerminal: "builtin", Summaries: true, AskBeforeAgentResume: true},
 			wantRaw: map[string]any{"summaries": true},
+		},
+		{
+			name:    "agent resumes without asking",
+			content: "[live]\nask_before_agent_resume = false\n",
+			want:    Settings{RepoRoots: []string{}, DefaultTerminal: "builtin"},
+			wantRaw: map[string]any{"ask_before_agent_resume": false},
 		},
 	}
 	for _, tt := range tests {
@@ -76,7 +82,7 @@ mode = "auto"
 func TestReadMissingFile(t *testing.T) {
 	got, raw, err := Read(filepath.Join(t.TempDir(), "config.toml"))
 	require.NoError(t, err)
-	assert.Equal(t, Settings{RepoRoots: []string{}, DefaultTerminal: "builtin"}, got)
+	assert.Equal(t, Settings{RepoRoots: []string{}, DefaultTerminal: "builtin", AskBeforeAgentResume: true}, got)
 	assert.Empty(t, raw)
 }
 
@@ -140,10 +146,11 @@ func TestTableKeepsUnknownKeys(t *testing.T) {
 	got := s.Table(existing)
 
 	assert.Equal(t, map[string]any{
-		"notifications":    false,
-		"repo_roots":       []string{"~/code"},
-		"default_terminal": "tmux",
-		"summaries":        false,
+		"notifications":           false,
+		"repo_roots":              []string{"~/code"},
+		"default_terminal":        "tmux",
+		"summaries":               false,
+		"ask_before_agent_resume": false,
 	}, got)
 	assert.Equal(t, "~/old", existing["worktree_dir"], "the table read is left as it was")
 }

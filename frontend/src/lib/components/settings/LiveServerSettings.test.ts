@@ -23,6 +23,7 @@ const stored: LivelivecfgSettings = {
   default_terminal: "builtin",
   summaries: false,
   create_pr_prompt: "",
+  ask_before_agent_resume: true,
 };
 
 let component: ReturnType<typeof mount> | undefined;
@@ -143,6 +144,7 @@ describe("LiveServerSettings", () => {
       default_terminal: "tmux",
       summaries: true,
       create_pr_prompt: "/mine",
+      ask_before_agent_resume: true,
     });
   });
 

@@ -3,6 +3,10 @@
  */
 import type {
   DeleteApiV1LiveTerminalsByIdPathParameters,
+  LiveAgentResumeRequest,
+  LiveAgentResumeResponse,
+  LiveApprovalAnswer,
+  LiveApprovalsResponse,
   LiveCleanupRequest,
   LiveCreateSessionRequest,
   LiveFocusResponse,
@@ -25,6 +29,7 @@ import type {
   LivelifecycleMeta,
   LivelivecfgSettings,
   LiveptyInfo,
+  PostApiV1LiveApprovalsByIdPathParameters,
   PostApiV1LiveSessionsByIdCleanupPathParameters,
   PostApiV1LiveSessionsByIdClosePathParameters,
   PostApiV1LiveSessionsByIdFocusPathParameters,
@@ -37,8 +42,103 @@ import type {
   PutApiV1LiveSessionsByIdMetaPathParameters,
 } from "../models";
 
-import { orvalRequest } from "../../runtime.ts";
 import { orvalFetch } from "../../runtime.ts";
+import { orvalRequest } from "../../runtime.ts";
+
+export const getPostApiV1LiveAgentResumeUrl = () => {
+  return `/api/v1/live/agent/resume`;
+};
+
+/**
+ * @summary Resume a past session for an agent, once the user allows it
+ */
+export const postApiV1LiveAgentResume = async (
+  liveAgentResumeRequest: LiveAgentResumeRequest,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LiveAgentResumeResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return orvalFetch<LiveAgentResumeResponse>(getPostApiV1LiveAgentResumeUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    body: JSON.stringify(liveAgentResumeRequest),
+  });
+};
+
+export const getGetApiV1LiveApprovalsUrl = () => {
+  return `/api/v1/live/approvals`;
+};
+
+/**
+ * @summary List agent requests waiting for the user's answer
+ */
+export const getApiV1LiveApprovals = async (
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LiveApprovalsResponse> => {
+  return orvalFetch<LiveApprovalsResponse>(getGetApiV1LiveApprovalsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getPostApiV1LiveApprovalsByIdUrl = ({
+  id,
+}: PostApiV1LiveApprovalsByIdPathParameters) => {
+  return `/api/v1/live/approvals/${encodeURIComponent(String(id))}`;
+};
+
+/**
+ * @summary Answer an agent's request
+ */
+export const postApiV1LiveApprovalsById = async (
+  { id }: PostApiV1LiveApprovalsByIdPathParameters,
+  liveApprovalAnswer: LiveApprovalAnswer,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return orvalFetch<void>(getPostApiV1LiveApprovalsByIdUrl({ id }), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
+    body: JSON.stringify(liveApprovalAnswer),
+  });
+};
 
 export const getGetApiV1LiveEventsUrl = () => {
   return `/api/v1/live/events`;
