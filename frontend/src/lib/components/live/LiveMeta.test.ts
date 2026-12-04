@@ -113,6 +113,27 @@ describe("title and description overrides", () => {
     expect(document.querySelector(".live-meta")).toBeNull();
   });
 
+  it("neither saves nor cancels on the keys that confirm or drop an IME candidate", async () => {
+    putMeta.mockImplementation(async (_path, body) => body);
+    render();
+    openEditor();
+    type(input("Title"), "かーと");
+    const ime = { bubbles: true, isComposing: true };
+    input("Title").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ...ime }));
+    input("Title").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", ...ime }));
+    // WebKit reports the confirming Enter as keyCode 229, not composing.
+    input("Title").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true }),
+    );
+    await settle();
+    expect(putMeta).not.toHaveBeenCalled();
+    expect(document.querySelector(".live-meta")).not.toBeNull();
+
+    input("Title").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await settle();
+    expect(putMeta).toHaveBeenCalledWith({ id: session.id }, { title: "かーと", description: "" });
+  });
+
   it("keeps the editor open with the reason when saving fails", async () => {
     putMeta.mockRejectedValue(new ApiError(400, "title is longer than 200 characters"));
     render();

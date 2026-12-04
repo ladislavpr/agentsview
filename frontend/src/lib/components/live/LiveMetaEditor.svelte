@@ -3,6 +3,7 @@
   import { untrack } from "svelte";
   import type { LiveSession } from "../../api/generated/index";
   import { m } from "../../i18n/index.js";
+  import { isComposingKey } from "../../search/find-input.js";
   import {
     META_DESCRIPTION_MAX,
     META_TITLE_MAX,
@@ -48,6 +49,8 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
+    // Enter and Escape also confirm or drop an IME candidate.
+    if (isComposingKey(event)) return;
     if (event.key === "Enter") {
       event.preventDefault();
       void save();
