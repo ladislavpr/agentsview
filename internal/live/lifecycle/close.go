@@ -157,11 +157,15 @@ var pidPair = regexp.MustCompile(`^(\d+)\s+(\d+)$`)
 
 // processesOnTTY maps each process on tty to its parent; nil when ps
 // could not tell. ps exits 1, printing nothing, when the tty is gone:
-// that is an empty map.
+// that is an empty map. Any other failure (a timeout, a ps that could not
+// run) is nil, so no tab is closed on a guess.
 func (s *Service) processesOnTTY(ctx context.Context, tty string) map[int]int {
 	out, err := s.output(ctx, commandTimeout, "ps", "-t", strings.TrimPrefix(tty, "/dev/"), "-o", "pid=,ppid=")
-	if err != nil && ctx.Err() != nil {
-		return nil
+	if err != nil {
+		exit, ok := errors.AsType[exitCoder](err)
+		if !ok || exit.ExitCode() != 1 || strings.TrimSpace(string(out)) != "" {
+			return nil
+		}
 	}
 	procs := map[int]int{}
 	for line := range strings.SplitSeq(string(out), "\n") {
@@ -244,4 +248,11 @@ func normalizeTTY(tty string) string {
 		return tty
 	}
 	return "/dev/" + tty
+}
+
+// exitCoder is an error that tells a command's exit status, as
+// *exec.ExitError does.
+type exitCoder interface {
+	error
+	ExitCode() int
 }

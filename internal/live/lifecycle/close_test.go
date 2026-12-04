@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"os"
+	"slices"
 	"os/exec"
 	"syscall"
 	"testing"
@@ -15,23 +16,29 @@ import (
 )
 
 func TestProcessEnderEnd(t *testing.T) {
+	// claude for the check before SIGTERM and the 30 of the grace period,
+	// then gone after SIGKILL.
+	killed := append(slices.Repeat([]bool{true}, 31), false)
 	for _, tt := range []struct {
 		name       string
 		claude     []bool
+		starts     []string
 		signalErr  map[Signal]error
 		wantErr    error
 		wantSignal []Signal
 		wantChecks int
 	}{
-		{"not claude: nothing is signalled", []bool{false}, nil, ErrNotClaude, nil, 1},
-		{"exits after SIGTERM", []bool{true, true, false}, nil, nil, []Signal{SignalTerm}, 3},
+		{"not claude: nothing is signalled", []bool{false}, nil, nil, ErrNotClaude, nil, 1},
+		{"exits after SIGTERM", []bool{true, true, false}, nil, nil, nil, []Signal{SignalTerm}, 3},
+		{"ignores SIGTERM: killed", killed, nil, nil, nil, []Signal{SignalTerm, SignalKill}, 32},
 		// 1 check before, 30 during the grace period, 10 after SIGKILL.
-		{"ignores SIGTERM: killed", []bool{true}, nil, nil, []Signal{SignalTerm, SignalKill}, 41},
-		{"gone before SIGTERM", []bool{true}, map[Signal]error{SignalTerm: os.ErrProcessDone}, nil, []Signal{SignalTerm}, 1},
-		{"gone before SIGKILL", []bool{true}, map[Signal]error{SignalKill: syscall.ESRCH}, nil, []Signal{SignalTerm, SignalKill}, 31},
+		{"survives SIGKILL", []bool{true}, nil, nil, ErrStillRunning, []Signal{SignalTerm, SignalKill}, 41},
+		{"its ID taken by another claude: not killed", []bool{true}, []string{"t0", "t0", "t1"}, nil, nil, []Signal{SignalTerm}, 3},
+		{"gone before SIGTERM", []bool{true}, nil, map[Signal]error{SignalTerm: os.ErrProcessDone}, nil, []Signal{SignalTerm}, 1},
+		{"gone before SIGKILL", []bool{true}, nil, map[Signal]error{SignalKill: syscall.ESRCH}, nil, []Signal{SignalTerm, SignalKill}, 31},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			checker := &scriptedChecker{answers: tt.claude}
+			checker := &scriptedChecker{answers: tt.claude, starts: tt.starts}
 			signaller := &recordingSignaller{err: tt.signalErr}
 			e := newProcessEnder(checker, signaller)
 			var slept time.Duration
@@ -73,13 +80,13 @@ func TestPSChecker(t *testing.T) {
 		name string
 		out  string
 		err  error
-		want bool
+		want Process
 	}{
-		{"claude", "claude\n", nil, true},
-		{"claude by path", "/Users/x/.local/bin/claude\n", nil, true},
-		{"another program", "node\n", nil, false},
-		{"Claude desktop app", "Claude\n", nil, false},
-		{"no such process", "", &exec.ExitError{}, false},
+		{"claude", "Thu Dec  4 10:00:00 2026     claude\n", nil, Process{Claude: true, Start: "Thu Dec 4 10:00:00 2026"}},
+		{"claude by path", "Thu Dec  4 10:00:00 2026     /Users/x/my tools/claude\n", nil, Process{Claude: true, Start: "Thu Dec 4 10:00:00 2026"}},
+		{"another program", "Fri Dec  5 09:00:00 2026     node\n", nil, Process{Start: "Fri Dec 5 09:00:00 2026"}},
+		{"Claude desktop app", "Thu Dec  4 10:00:00 2026     Claude\n", nil, Process{Start: "Thu Dec 4 10:00:00 2026"}},
+		{"no such process", "", exitStatus(1), Process{}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var args []string
@@ -87,10 +94,10 @@ func TestPSChecker(t *testing.T) {
 				args = append([]string{name}, a...)
 				return []byte(tt.out), tt.err
 			}}
-			got, err := c.IsClaude(t.Context(), 4242)
+			got, err := c.Identify(t.Context(), 4242)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
-			assert.Equal(t, []string{"ps", "-o", "comm=", "-p", "4242"}, args)
+			assert.Equal(t, []string{"ps", "-o", "lstart=", "-o", "comm=", "-p", "4242"}, args)
 		})
 	}
 }
@@ -152,7 +159,8 @@ func psTab(tty string, before, after string) *recorder {
 				return []byte(before), nil
 			}
 			if after == "" {
-				return nil, &exec.ExitError{}
+				// ps says so when the tty is gone.
+				return nil, exitStatus(1)
 			}
 			return []byte(after), nil
 		}
@@ -307,4 +315,43 @@ func TestCloseWithoutCloserEndsTheSession(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, CloseResult{Terminal: TerminalNone}, result)
 	assert.Equal(t, []Signal{SignalTerm}, signaller.sent)
+}
+
+func TestCloseKeepsBuiltinTerminalWhenPSFails(t *testing.T) {
+	for name, failure := range map[string]error{
+		"ps fails otherwise":         exitStatus(2),
+		"ps exits 1 printing output": exitStatus(1),
+		"ps does not run":            exec.ErrNotFound,
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			rec := &recorder{handle: func(name string, args []string) ([]byte, error) {
+				switch {
+				case name == "ps" && args[0] == "-o":
+					return []byte("ttys009\n"), nil
+				case name == "ps" && args[0] == "-t":
+					calls++
+					if calls == 1 {
+						return []byte("1000 77\n"), nil
+					}
+					if failure == exitStatus(1) {
+						return []byte("1000 77\n"), failure
+					}
+					return nil, failure
+				}
+				return nil, exitStatus(1)
+			}}
+			closer := &fakeCloser{}
+			svc := newTestService(t, Config{
+				Sessions: &fakeSessions{sessions: []live.Session{runningSession(live.TerminalAppBuiltin)}},
+				Closer:   closer,
+			}, rec)
+
+			result, err := svc.Close(t.Context(), "s1")
+			require.NoError(t, err)
+
+			assert.Equal(t, CloseResult{Terminal: TerminalLeftOpen}, result)
+			assert.Empty(t, closer.targets)
+		})
+	}
 }

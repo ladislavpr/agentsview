@@ -80,10 +80,13 @@ func (w *lifecycleWorld) run(_ context.Context, name string, args ...string) ([]
 	return nil, nil
 }
 
-func (w *lifecycleWorld) IsClaude(_ context.Context, pid int) (bool, error) {
+func (w *lifecycleWorld) Identify(_ context.Context, pid int) (lifecycle.Process, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.running[pid], nil
+	if !w.running[pid] {
+		return lifecycle.Process{}, nil
+	}
+	return lifecycle.Process{Claude: true, Start: "Thu Dec  4 10:00:00 2026"}, nil
 }
 
 func (w *lifecycleWorld) Signal(pid int, sig lifecycle.Signal) error {

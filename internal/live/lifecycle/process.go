@@ -40,30 +40,49 @@ type Signaller interface {
 	Signal(pid int, sig Signal) error
 }
 
-// ProcessChecker tells whether a process runs claude right now.
-type ProcessChecker interface {
-	IsClaude(ctx context.Context, pid int) (bool, error)
+// ErrStillRunning reports a claude process that SIGKILL did not end in
+// time.
+var ErrStillRunning = errors.New("the claude process did not end")
+
+// Process is what ps says about a process ID now.
+type Process struct {
+	// Claude reports that it runs claude.
+	Claude bool
+	// Start is its start time as ps prints it; another process that gets
+	// the same ID later has another. Empty when no process has the ID.
+	Start string
 }
 
-// psChecker asks ps for the process's command.
+// ProcessChecker tells what runs as a process ID right now.
+type ProcessChecker interface {
+	Identify(ctx context.Context, pid int) (Process, error)
+}
+
+// psChecker asks ps for the process's start time and command.
 type psChecker struct{ run live.Runner }
 
-func (c psChecker) IsClaude(ctx context.Context, pid int) (bool, error) {
+func (c psChecker) Identify(ctx context.Context, pid int) (Process, error) {
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
-	out, err := c.run(ctx, "ps", "-o", "comm=", "-p", strconv.Itoa(pid))
+	out, err := c.run(ctx, "ps", "-o", "lstart=", "-o", "comm=", "-p", strconv.Itoa(pid))
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return false, ctxErr
+			return Process{}, ctxErr
 		}
 		// ps exits 1 when no such process runs.
-		return false, nil
+		return Process{}, nil
 	}
-	comm := strings.TrimSpace(string(out))
+	// lstart is five words, such as "Thu Dec  4 10:00:00 2026"; the
+	// command (a path, maybe with spaces) follows.
+	fields := strings.Fields(string(out))
+	if len(fields) < 6 {
+		return Process{}, nil
+	}
+	comm := strings.Join(fields[5:], " ")
 	if i := strings.LastIndex(comm, "/"); i >= 0 {
 		comm = comm[i+1:]
 	}
-	return comm == "claude", nil
+	return Process{Claude: comm == "claude", Start: strings.Join(fields[:5], " ")}, nil
 }
 
 // osSignaller signals real processes.
@@ -95,19 +114,23 @@ func newProcessEnder(procs ProcessChecker, signal Signaller) *processEnder {
 	return &processEnder{procs: procs, signal: signal, sleep: sleepContext}
 }
 
-// end sends SIGTERM to pid and, when it still runs claude after the grace
-// period, SIGKILL. It refuses with ErrNotClaude, signalling nothing, when
-// pid is not a claude process; each signal goes only to a process that was
-// claude just before.
+// end sends SIGTERM to pid and, when the same claude process still runs
+// after the grace period, SIGKILL. It refuses with ErrNotClaude, signalling
+// nothing, when pid is not a claude process. The process is told apart by
+// its start time: each signal goes only to the process found first, as
+// checked just before, never to one that got its ID since. Only the
+// process is signalled, not its process group, which in a terminal may be
+// the shell's. When SIGKILL did not end it in time, end reports
+// ErrStillRunning.
 func (e *processEnder) end(ctx context.Context, pid int) error {
 	if pid <= 0 {
 		return ErrNotClaude
 	}
-	claude, err := e.procs.IsClaude(ctx, pid)
+	p, err := e.procs.Identify(ctx, pid)
 	if err != nil {
 		return err
 	}
-	if !claude {
+	if !p.Claude {
 		return ErrNotClaude
 	}
 	if err := e.signal.Signal(pid, SignalTerm); err != nil {
@@ -116,31 +139,39 @@ func (e *processEnder) end(ctx context.Context, pid int) error {
 		}
 		return fmt.Errorf("lifecycle: end process: %w", err)
 	}
-	gone, err := e.waitGone(ctx, pid, termGrace)
+	gone, err := e.waitGone(ctx, pid, p.Start, termGrace)
 	if err != nil || gone {
 		return err
 	}
+	// waitGone's last check found the same process an instant ago.
 	if err := e.signal.Signal(pid, SignalKill); err != nil {
 		if processGone(err) {
 			return nil
 		}
 		return fmt.Errorf("lifecycle: kill process: %w", err)
 	}
-	_, err = e.waitGone(ctx, pid, killWait)
-	return err
+	gone, err = e.waitGone(ctx, pid, p.Start, killWait)
+	if err != nil {
+		return err
+	}
+	if !gone {
+		return ErrStillRunning
+	}
+	return nil
 }
 
-// waitGone polls until pid no longer runs claude, for at most limit.
-func (e *processEnder) waitGone(ctx context.Context, pid int, limit time.Duration) (bool, error) {
+// waitGone polls until pid is no longer the claude process that started
+// at start, for at most limit.
+func (e *processEnder) waitGone(ctx context.Context, pid int, start string, limit time.Duration) (bool, error) {
 	for waited := time.Duration(0); waited < limit; waited += exitPoll {
 		if err := e.sleep(ctx, exitPoll); err != nil {
 			return false, err
 		}
-		claude, err := e.procs.IsClaude(ctx, pid)
+		p, err := e.procs.Identify(ctx, pid)
 		if err != nil {
 			return false, err
 		}
-		if !claude {
+		if !p.Claude || p.Start != start {
 			return true, nil
 		}
 	}

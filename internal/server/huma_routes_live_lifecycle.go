@@ -515,6 +515,7 @@ var liveLifecycleStatuses = []struct {
 	{lifecycle.ErrInvalidIDs, http.StatusBadRequest},
 	{lifecycle.ErrNotFound, http.StatusNotFound},
 	{lifecycle.ErrEnded, http.StatusConflict},
+	{lifecycle.ErrStillRunning, http.StatusConflict},
 	{lifecycle.ErrMainCheckout, http.StatusConflict},
 	{lifecycle.ErrNotWorktree, http.StatusConflict},
 	{lifecycle.ErrWorktreeInUse, http.StatusConflict},

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -75,17 +76,30 @@ func (f *fakeCloser) CloseTerminal(_ context.Context, t TerminalTarget) (bool, e
 	return true, nil
 }
 
-// scriptedChecker answers IsClaude from a script; the last answer repeats.
+// scriptedChecker answers Identify from a script: whether the process is
+// claude, and its start time ("t0" unless starts says otherwise). The last
+// answer repeats.
 type scriptedChecker struct {
 	answers []bool
+	starts  []string
 	asked   int
 }
 
-func (c *scriptedChecker) IsClaude(context.Context, int) (bool, error) {
-	i := min(c.asked, len(c.answers)-1)
+func (c *scriptedChecker) Identify(context.Context, int) (Process, error) {
+	i := c.asked
 	c.asked++
-	return c.answers[i], nil
+	start := "t0"
+	if len(c.starts) > 0 {
+		start = c.starts[min(i, len(c.starts)-1)]
+	}
+	return Process{Claude: c.answers[min(i, len(c.answers)-1)], Start: start}, nil
 }
+
+// exitStatus is a command's failure with an exit status.
+type exitStatus int
+
+func (e exitStatus) Error() string { return "exit status " + strconv.Itoa(int(e)) }
+func (e exitStatus) ExitCode() int { return int(e) }
 
 // recordingSignaller records signals and returns err for each; onSignal,
 // when set, runs as each arrives.
