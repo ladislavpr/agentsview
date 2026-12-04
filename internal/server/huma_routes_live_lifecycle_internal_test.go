@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -668,4 +669,24 @@ func TestLiveLifecycleRoutesUnavailableOutsideLocalDaemon(t *testing.T) {
 		})
 	}
 	assert.Empty(t, w.sent())
+}
+
+func TestLiveLifecycleErrorCodes(t *testing.T) {
+	for _, tt := range []struct {
+		err  error
+		code string
+	}{
+		{lifecycle.ErrBranchCheckedOut, "branch_checked_out"},
+		{lifecycle.ErrSubmodules, "worktree_has_submodules"},
+		{lifecycle.ErrBranchExists, "branch_exists"},
+		{lifecycle.ErrNotAppWorktree, "not_app_worktree"},
+		{lifecycle.ErrPathTaken, ""},
+	} {
+		got := liveLifecycleError("start session", fmt.Errorf("lifecycle: step: %w", tt.err))
+		var apiErr *apiResponseError
+		require.ErrorAs(t, got, &apiErr)
+		assert.Equal(t, http.StatusConflict, apiErr.Status, tt.err.Error())
+		assert.Equal(t, tt.code, apiErr.Code)
+		assert.Equal(t, tt.err.Error(), apiErr.Message, "no wrapping, no paths")
+	}
 }

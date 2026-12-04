@@ -334,3 +334,29 @@ func TestCreateRefusesBaseForExistingBranch(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, ok)
 }
+
+func TestCreateRefusesBranchCheckedOutElsewhere(t *testing.T) {
+	f := newCreateFixture(t, Config{})
+
+	_, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Branch: "main", Terminal: TerminalApp})
+
+	require.ErrorIs(t, err, ErrBranchCheckedOut)
+	assert.Empty(t, f.launcher.plans)
+	_, ok, err := f.svc.records.get(filepath.Join(f.root, "app-main"))
+	require.NoError(t, err)
+	assert.False(t, ok, "nothing was made, so nothing is recorded")
+}
+
+func TestGitUserError(t *testing.T) {
+	for _, tt := range []struct {
+		stderr string
+		want   error
+	}{
+		{"fatal: 'main' is already used by worktree at '/src/app'\n", ErrBranchCheckedOut},
+		{"fatal: 'main' is already checked out at '/src/app'\n", ErrBranchCheckedOut},
+		{"fatal: working trees containing submodules cannot be moved or removed\n", ErrSubmodules},
+		{"fatal: not a git repository\n", nil},
+	} {
+		assert.Equal(t, tt.want, gitUserError(tt.stderr), tt.stderr)
+	}
+}

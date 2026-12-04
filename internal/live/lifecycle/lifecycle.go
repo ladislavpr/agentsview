@@ -21,6 +21,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"strings"
 	"time"
 
 	"go.kenn.io/agentsview/internal/live"
@@ -33,6 +35,12 @@ var (
 	ErrEnded = errors.New("the session has ended")
 	// ErrNotClaude reports a process that is not (or no longer) claude.
 	ErrNotClaude = errors.New("the process is not a claude process")
+	// ErrBranchCheckedOut reports a branch another worktree has checked
+	// out: git checks a branch out in one worktree at a time.
+	ErrBranchCheckedOut = errors.New("the branch is checked out in another worktree")
+	// ErrSubmodules reports a worktree git will not remove because it
+	// holds submodules.
+	ErrSubmodules = errors.New("git cannot remove a worktree that holds submodules; remove it yourself")
 )
 
 const (
@@ -199,14 +207,43 @@ func (s *Service) output(ctx context.Context, timeout time.Duration, name string
 	return s.run(ctx, name, args...)
 }
 
-// git runs git in dir. Its error names the git subcommand only: the
-// arguments hold paths.
+// git runs git in dir. A failure the user can fix (gitUserErrors) is that
+// error; any other names the git subcommand only, since the arguments and
+// git's message hold paths.
 func (s *Service) git(ctx context.Context, timeout time.Duration, dir string, args ...string) ([]byte, error) {
 	out, err := s.output(ctx, timeout, s.gitBin, append([]string{"-C", dir}, args...)...)
 	if err != nil {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			if known := gitUserError(string(exit.Stderr)); known != nil {
+				return out, known
+			}
+		}
 		return out, fmt.Errorf("lifecycle: git %s: %w", args[0], err)
 	}
 	return out, nil
+}
+
+// gitUserErrors map what git prints for failures the user can fix to
+// errors that say so without git's paths.
+var gitUserErrors = []struct {
+	marker string
+	err    error
+}{
+	// git 2.42 and later; earlier ones said "is already checked out at".
+	{"is already used by worktree at", ErrBranchCheckedOut},
+	{"is already checked out at", ErrBranchCheckedOut},
+	{"working trees containing submodules cannot be moved or removed", ErrSubmodules},
+}
+
+// gitUserError returns the error for git's standard error output, nil for
+// a failure no entry of gitUserErrors names.
+func gitUserError(stderr string) error {
+	for _, known := range gitUserErrors {
+		if strings.Contains(stderr, known.marker) {
+			return known.err
+		}
+	}
+	return nil
 }
 
 // tmuxCandidates are checked before PATH: a server started from the Dock or

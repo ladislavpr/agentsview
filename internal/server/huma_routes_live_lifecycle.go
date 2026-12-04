@@ -530,6 +530,8 @@ var liveLifecycleStatuses = []struct {
 	{lifecycle.ErrRecentlyStarted, http.StatusConflict},
 	{lifecycle.ErrRecordsUnreadable, http.StatusConflict},
 	{lifecycle.ErrBranchExists, http.StatusConflict},
+	{lifecycle.ErrBranchCheckedOut, http.StatusConflict},
+	{lifecycle.ErrSubmodules, http.StatusConflict},
 	{terminal.ErrInvalidCommand, http.StatusConflict},
 	{pty.ErrBadFolder, http.StatusConflict},
 	{terminal.ErrUnsupported, http.StatusNotImplemented},
@@ -540,10 +542,12 @@ var liveLifecycleStatuses = []struct {
 // liveLifecycleCodes name the errors a client acts on differently from
 // the others.
 var liveLifecycleCodes = map[error]string{
-	lifecycle.ErrNotAppWorktree:  "not_app_worktree",
-	lifecycle.ErrRecentlyStarted: "recently_started",
-	lifecycle.ErrWorktreeInUse:   "worktree_in_use",
-	lifecycle.ErrBranchExists:    "branch_exists",
+	lifecycle.ErrNotAppWorktree:   "not_app_worktree",
+	lifecycle.ErrRecentlyStarted:  "recently_started",
+	lifecycle.ErrWorktreeInUse:    "worktree_in_use",
+	lifecycle.ErrBranchExists:     "branch_exists",
+	lifecycle.ErrBranchCheckedOut: "branch_checked_out",
+	lifecycle.ErrSubmodules:       "worktree_has_submodules",
 }
 
 // liveLifecycleError answers a known error with its status, code and its
