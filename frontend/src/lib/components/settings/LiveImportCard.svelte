@@ -18,7 +18,8 @@
 
   /**
    * Agent Session Control: a one-time import of the earlier app's
-   * settings, shown while its files are on this machine. It previews what
+   * settings, shown while its files are on this machine and an import would
+   * change something here. It previews what
    * the import would do (the server's dry run), imports on request, keeps
    * the earlier app's browser-side preferences in this browser, and then
    * shows what it imported and what it left out. The server only reads
@@ -50,7 +51,7 @@
     error = null;
     try {
       const answer = await LiveService.postApiV1LiveImportLegacy();
-      const prefs = browserPrefsPatch(answer.browser_prefs, livePrefs.current);
+      const prefs = browserPrefsPatch(answer.browser_prefs, livePrefs.current, livePrefs.stored);
       livePrefs.merge(prefs);
       result = { answer, prefs };
       onimported();
@@ -62,8 +63,17 @@
   }
 
   const shown = $derived(result?.answer ?? preview);
+  // The card stays away once an import would change nothing here: the
+  // earlier app's files stay on the machine, but there is nothing to offer.
+  const offered = $derived(
+    preview !== null && importChangesSomething(preview, livePrefs.current, livePrefs.stored),
+  );
   const prefs = $derived(
-    result ? result.prefs : preview ? browserPrefsPatch(preview.browser_prefs, livePrefs.current) : {},
+    result
+      ? result.prefs
+      : preview
+        ? browserPrefsPatch(preview.browser_prefs, livePrefs.current, livePrefs.stored)
+        : {},
   );
   const changes = $derived(
     shown
@@ -93,7 +103,7 @@
   );
 </script>
 
-{#if shown?.available}
+{#if result || (preview?.available && offered)}
   <Card level="inset" title={m.settings_live_import_title()}>
     <div class="live-import" data-testid="live-import">
       {#if !result}
@@ -112,7 +122,7 @@
         </div>
       {:else}
         <p class="live-import__hint" role="status">
-          {result ? m.settings_live_import_nothing_done() : m.settings_live_import_nothing()}
+          {m.settings_live_import_nothing_done()}
         </p>
       {/if}
       {#if skipped.length > 0}
@@ -136,7 +146,7 @@
       {/if}
       {#if result}
         <p class="live-import__hint" role="status">{m.settings_live_import_finished()}</p>
-      {:else if preview && importChangesSomething(preview, livePrefs.current)}
+      {:else}
         <div>
           <Button
             size="sm"

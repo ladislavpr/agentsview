@@ -3,14 +3,18 @@ import { m } from "../../i18n/index.js";
 import type { LivePrefs } from "../../stores/livePrefs.svelte.js";
 
 /** The earlier app's browser-side settings as this app's Live preferences:
- * only the ones that differ from `current`. */
+ * only the ones this browser has not set (`stored`), and of those only
+ * the ones that differ from `current`. A preference set here wins. */
 export function browserPrefsPatch(
   prefs: LivelegacyBrowserPrefs,
   current: LivePrefs,
+  stored: Partial<LivePrefs>,
 ): Partial<LivePrefs> {
   const patch: Partial<LivePrefs> = {};
   const take = (key: keyof LivePrefs, value: boolean | undefined) => {
-    if (value !== undefined && value !== current[key]) patch[key] = value;
+    if (value !== undefined && stored[key] === undefined && value !== current[key]) {
+      patch[key] = value;
+    }
   };
   take("notifications", prefs.notifications);
   take("sound", prefs.notification_sound);
@@ -24,11 +28,15 @@ export function browserPrefsPatch(
 export const STALE_THRESHOLD_KEY = "staleThresholdMinutes";
 
 /** Whether importing would change anything here. */
-export function importChangesSomething(answer: LiveImportResponse, current: LivePrefs): boolean {
+export function importChangesSomething(
+  answer: LiveImportResponse,
+  current: LivePrefs,
+  stored: Partial<LivePrefs>,
+): boolean {
   return (
     answer.imported.settings.length > 0 ||
     answer.imported.titles > 0 ||
-    Object.keys(browserPrefsPatch(answer.browser_prefs, current)).length > 0
+    Object.keys(browserPrefsPatch(answer.browser_prefs, current, stored)).length > 0
   );
 }
 

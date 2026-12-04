@@ -418,7 +418,6 @@
   "settings_live_import_description": "La app anterior de Agent Session Control dejó sus ajustes en este equipo. Al importar se copian aquí y sus archivos quedan como están. Los ajustes que esta app ya tiene conservan sus valores.",
   "settings_live_import_would": "La importación establece",
   "settings_live_import_done": "Importado",
-  "settings_live_import_nothing": "No queda nada por importar: esta app ya tiene estos ajustes.",
   "settings_live_import_nothing_done": "No se importó nada: esta app ya tenía estos ajustes.",
   "settings_live_import_skipped": "Omitido",
   "settings_live_import_finished": "Importación terminada. El formulario de abajo muestra los ajustes importados.",

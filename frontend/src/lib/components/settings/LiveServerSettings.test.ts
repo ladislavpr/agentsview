@@ -279,7 +279,7 @@ describe("LiveServerSettings: import from the earlier app", () => {
 
   beforeEach(() => {
     localStorage.clear();
-    livePrefs.current = { notifications: true, sound: true, alwaysNotify: false, showHints: true };
+    livePrefs.stored = {};
   });
 
   function card(): HTMLElement | null {
@@ -330,10 +330,9 @@ describe("LiveServerSettings: import from the earlier app", () => {
     button("Import").click();
     await settle();
     expect(runImport).toHaveBeenCalledTimes(1);
+    // Only what differs is kept; the rest follows this app's defaults.
     expect(JSON.parse(localStorage.getItem(LIVE_PREFS_KEY)!)).toEqual({
       notifications: false,
-      sound: true,
-      alwaysNotify: false,
       showHints: false,
     });
     expect(getSettings).toHaveBeenCalledTimes(2);
@@ -350,7 +349,7 @@ describe("LiveServerSettings: import from the earlier app", () => {
     expect([...card()!.querySelectorAll("button")]).toHaveLength(0);
   });
 
-  it("offers no import when everything is here already", async () => {
+  it("shows no card once an import would change nothing here", async () => {
     getSettings.mockResolvedValue(stored);
     previewImport.mockResolvedValue({
       available: true,
@@ -359,10 +358,49 @@ describe("LiveServerSettings: import from the earlier app", () => {
       browser_prefs: { notifications: true, show_keyboard_hints: true },
     });
     await render();
-    expect(card()!.textContent).toContain(
-      "Nothing left to import: this app already has these settings.",
-    );
-    expect([...card()!.querySelectorAll("button")]).toHaveLength(0);
+    expect(previewImport).toHaveBeenCalledTimes(1);
+    expect(card()).toBeNull();
+  });
+
+  it("leaves the preferences this browser has set as they are", async () => {
+    livePrefs.set("notifications", true);
+    livePrefs.set("showHints", false);
+    getSettings.mockResolvedValue(stored);
+    previewImport.mockResolvedValue({
+      available: true,
+      imported: { settings: [], titles: 0 },
+      skipped: [],
+      browser_prefs: { notifications: false, show_keyboard_hints: true, always_notify: true },
+    });
+    runImport.mockResolvedValue({
+      available: true,
+      imported: { settings: [], titles: 0 },
+      skipped: [],
+      browser_prefs: { notifications: false, show_keyboard_hints: true, always_notify: true },
+    });
+    await render();
+    expect(items("live-import-changes")).toEqual(["Notify also while this window is in front"]);
+
+    button("Import").click();
+    await settle();
+    expect(JSON.parse(localStorage.getItem(LIVE_PREFS_KEY)!)).toEqual({
+      notifications: true,
+      showHints: false,
+      alwaysNotify: true,
+    });
+  });
+
+  it("offers nothing when the only differences are preferences set here", async () => {
+    livePrefs.set("notifications", true);
+    getSettings.mockResolvedValue(stored);
+    previewImport.mockResolvedValue({
+      available: true,
+      imported: { settings: [], titles: 0 },
+      skipped: [],
+      browser_prefs: { notifications: false },
+    });
+    await render();
+    expect(card()).toBeNull();
   });
 
   it("says why the import failed and keeps the preferences", async () => {

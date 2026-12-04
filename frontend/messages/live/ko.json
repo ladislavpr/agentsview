@@ -418,7 +418,6 @@
   "settings_live_import_description": "이전 Agent Session Control 앱이 이 컴퓨터에 설정을 남겨 두었습니다. 가져오면 설정을 이곳에 복사하고 원래 파일은 그대로 둡니다. 이 앱에 이미 있는 설정은 값을 유지합니다.",
   "settings_live_import_would": "가져오면 설정되는 항목",
   "settings_live_import_done": "가져온 항목",
-  "settings_live_import_nothing": "가져올 항목이 없습니다. 이 앱에 이미 이 설정이 있습니다.",
   "settings_live_import_nothing_done": "가져온 항목이 없습니다. 이 앱에 이미 이 설정이 있었습니다.",
   "settings_live_import_skipped": "제외된 항목",
   "settings_live_import_finished": "가져오기를 마쳤습니다. 아래 양식에 가져온 설정이 표시됩니다.",

@@ -418,7 +418,6 @@
   "settings_live_import_description": "Əvvəlki Agent Session Control tətbiqi ayarlarını bu kompüterdə qoyub. İdxal onları bura köçürür, faylları isə olduğu kimi saxlayır. Bu tətbiqdə artıq olan ayarlar öz dəyərlərini saxlayır.",
   "settings_live_import_would": "İdxal bunları təyin edir",
   "settings_live_import_done": "İdxal edildi",
-  "settings_live_import_nothing": "İdxal ediləcək bir şey yoxdur: bu tətbiqdə artıq bu ayarlar var.",
   "settings_live_import_nothing_done": "Heç nə idxal edilmədi: bu tətbiqdə artıq bu ayarlar var idi.",
   "settings_live_import_skipped": "Kənarda qaldı",
   "settings_live_import_finished": "İdxal başa çatdı. Aşağıdakı forma idxal edilmiş ayarları göstərir.",

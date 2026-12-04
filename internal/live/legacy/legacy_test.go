@@ -47,7 +47,7 @@ func TestPlanMapsTheEarlierSettings(t *testing.T) {
   "terminalApp": "iterm",
   "createPrPrompt": " /create-pr ",
   "askBeforeAgentResume": false,
-  "notifications": true,
+  "notifications": false,
   "notificationSound": false,
   "alwaysNotify": true,
   "showKeyboardHints": false,
@@ -74,7 +74,7 @@ func TestPlanMapsTheEarlierSettings(t *testing.T) {
 		{Key: "editor", Reason: ReasonNotCarriedOver},
 	}, p.Skipped)
 	assert.Equal(t, BrowserPrefs{
-		Notifications: new(true), NotificationSound: new(false), AlwaysNotify: new(true),
+		Notifications: new(false), NotificationSound: new(false), AlwaysNotify: new(true),
 		ShowKeyboardHints: new(false), StaleThresholdMinutes: new(45),
 	}, p.Browser)
 	assert.Equal(t, []string{"/Users/me/code", "~/src"}, current.RepoRoots, "the current settings are left as they were")
@@ -100,7 +100,7 @@ func TestPlanSkips(t *testing.T) {
 		},
 		{
 			name:        "values the Live settings set win",
-			config:      `{"terminalApp": "terminal-app", "createPrPrompt": "/pr", "askBeforeAgentResume": false}`,
+			config:      `{"terminalApp": "iterm", "createPrPrompt": "/pr", "askBeforeAgentResume": false}`,
 			table:       map[string]any{"default_terminal": "builtin", "create_pr_prompt": "/mine", "ask_before_agent_resume": true},
 			wantSkipped: []Skip{{Key: "askBeforeAgentResume", Reason: ReasonAlreadySet}, {Key: "createPrPrompt", Reason: ReasonAlreadySet}, {Key: "terminalApp", Reason: ReasonAlreadySet}},
 		},
@@ -128,6 +128,30 @@ func TestPlanSkips(t *testing.T) {
 			name:        "tmux",
 			config:      `{"terminalApp": "tmux"}`,
 			wantChanged: []string{"default_terminal"},
+		},
+		{
+			name: "the earlier app's defaults, as it saved them",
+			config: `{"terminalApp": "terminal-app", "terminalUseTmux": false, "askBeforeAgentResume": true,
+				"notifications": true, "notificationSound": true, "alwaysNotify": false, "showKeyboardHints": true,
+				"staleThresholdMinutes": 90}`,
+			wantSkipped: []Skip{
+				{Key: "alwaysNotify", Reason: ReasonDefault}, {Key: "notificationSound", Reason: ReasonDefault},
+				{Key: "notifications", Reason: ReasonDefault}, {Key: "showKeyboardHints", Reason: ReasonDefault},
+				{Key: "staleThresholdMinutes", Reason: ReasonDefault}, {Key: "terminalApp", Reason: ReasonDefault},
+				{Key: "terminalUseTmux", Reason: ReasonDefault},
+			},
+		},
+		{
+			name:        "sessions in tmux open in tmux, whatever the terminal app",
+			config:      `{"terminalApp": "iterm", "terminalUseTmux": true}`,
+			wantChanged: []string{"default_terminal"},
+			wantSkipped: []Skip{{Key: "terminalApp", Reason: ReasonNotCarriedOver}},
+		},
+		{
+			name:        "tmux where the Live settings set a terminal",
+			config:      `{"terminalApp": "terminal-app", "terminalUseTmux": true}`,
+			table:       map[string]any{"default_terminal": "iterm"},
+			wantSkipped: []Skip{{Key: "terminalApp", Reason: ReasonNotCarriedOver}, {Key: "terminalUseTmux", Reason: ReasonAlreadySet}},
 		},
 	}
 	for _, tt := range tests {

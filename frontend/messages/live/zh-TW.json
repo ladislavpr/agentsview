@@ -418,7 +418,6 @@
   "settings_live_import_description": "早期的 Agent Session Control 應用程式在這台電腦上留下了設定。匯入會將它們複製到這裡，並保持其檔案不變。本應用程式已有的設定保留原值。",
   "settings_live_import_would": "匯入將設定",
   "settings_live_import_done": "已匯入",
-  "settings_live_import_nothing": "沒有可匯入的內容：本應用程式已有這些設定。",
   "settings_live_import_nothing_done": "未匯入任何內容：本應用程式已有這些設定。",
   "settings_live_import_skipped": "未匯入",
   "settings_live_import_finished": "匯入完成。下方表單顯示匯入的設定。",

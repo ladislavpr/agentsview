@@ -54,8 +54,21 @@ const (
 	ReasonFull = "full"
 )
 
-// earlierCreatePRPrompt is the earlier app's default create-PR prompt.
-const earlierCreatePRPrompt = "Please commit all your changes with a descriptive commit message, push the branch to origin, and create a pull request. Include a clear title and description of what changed and why."
+// The earlier app's defaults (DEFAULT_CONFIG in its src/lib/config.ts). It
+// saved its whole configuration, defaults included, so a default says
+// nothing about what the user chose: the import leaves defaults out rather
+// than let them replace this app's own.
+const (
+	earlierCreatePRPrompt        = "Please commit all your changes with a descriptive commit message, push the branch to origin, and create a pull request. Include a clear title and description of what changed and why."
+	earlierTerminalApp           = "terminal-app"
+	earlierAskBeforeAgentResume  = true
+	earlierNotifications         = true
+	earlierNotificationSound     = true
+	earlierAlwaysNotify          = false
+	earlierShowKeyboardHints     = true
+	earlierStaleThresholdMinutes = 90
+	earlierTerminalUseTmux       = false
+)
 
 // maxStaleThresholdMinutes bounds the stale threshold taken over: a week.
 const maxStaleThresholdMinutes = 7 * 24 * 60
@@ -169,11 +182,18 @@ type Plan struct {
 // Plan maps the files over the current Live settings and the [live] table
 // they were read from: a key the table sets keeps its value, repository
 // folders are added to the table's, and the earlier app's defaults that
-// differ from this app's are left out.
+// differ from this app's are left out, browser prefs among them.
 func (f Files) Plan(current livecfg.Settings, table map[string]any) Plan {
 	p := Plan{Settings: current, Meta: f.meta, Skipped: slices.Clone(f.skipped), metaInvalid: f.metaInvalid}
 	p.Settings.RepoRoots = slices.Clone(current.RepoRoots)
 	skip := func(key, reason string) { p.Skipped = append(p.Skipped, Skip{Key: key, Reason: reason}) }
+	// The earlier app ran its sessions in tmux inside its terminal app:
+	// here they open as detached tmux sessions, and the terminal app is not
+	// taken over.
+	var useTmux bool
+	if raw, ok := f.config["terminalUseTmux"]; ok {
+		_ = json.Unmarshal(raw, &useTmux) // the loop reports a value that is not a bool
+	}
 	for _, key := range slices.Sorted(maps.Keys(f.config)) {
 		raw := f.config[key]
 		switch key {
@@ -206,10 +226,24 @@ func (f Files) Plan(current livecfg.Settings, table map[string]any) Plan {
 			switch {
 			case json.Unmarshal(raw, &app) != nil:
 				skip(key, ReasonInvalid)
+			case useTmux:
+				skip(key, ReasonNotCarriedOver)
+			case app == earlierTerminalApp && app != p.Settings.DefaultTerminal:
+				skip(key, ReasonDefault)
 			case !slices.Contains(livecfg.Terminals, app):
 				skip(key, ReasonUnsupportedTerminal)
 			default:
 				setting(&p, table, key, "default_terminal", &p.Settings.DefaultTerminal, app)
+			}
+		case "terminalUseTmux":
+			var on bool
+			switch {
+			case json.Unmarshal(raw, &on) != nil:
+				skip(key, ReasonInvalid)
+			case on == earlierTerminalUseTmux:
+				skip(key, ReasonDefault)
+			default:
+				setting(&p, table, key, "default_terminal", &p.Settings.DefaultTerminal, "tmux")
 			}
 		case "createPrPrompt":
 			var prompt string
@@ -231,26 +265,32 @@ func (f Files) Plan(current livecfg.Settings, table map[string]any) Plan {
 			}
 		case "askBeforeAgentResume":
 			var ask bool
-			if json.Unmarshal(raw, &ask) != nil {
+			switch {
+			case json.Unmarshal(raw, &ask) != nil:
 				skip(key, ReasonInvalid)
-				continue
+			case ask == earlierAskBeforeAgentResume && ask != p.Settings.AskBeforeAgentResume:
+				skip(key, ReasonDefault)
+			default:
+				setting(&p, table, key, "ask_before_agent_resume", &p.Settings.AskBeforeAgentResume, ask)
 			}
-			setting(&p, table, key, "ask_before_agent_resume", &p.Settings.AskBeforeAgentResume, ask)
 		case "notifications":
-			p.Browser.Notifications = browserBool(raw, key, skip)
+			p.Browser.Notifications = browserBool(raw, key, earlierNotifications, skip)
 		case "notificationSound":
-			p.Browser.NotificationSound = browserBool(raw, key, skip)
+			p.Browser.NotificationSound = browserBool(raw, key, earlierNotificationSound, skip)
 		case "alwaysNotify":
-			p.Browser.AlwaysNotify = browserBool(raw, key, skip)
+			p.Browser.AlwaysNotify = browserBool(raw, key, earlierAlwaysNotify, skip)
 		case "showKeyboardHints":
-			p.Browser.ShowKeyboardHints = browserBool(raw, key, skip)
+			p.Browser.ShowKeyboardHints = browserBool(raw, key, earlierShowKeyboardHints, skip)
 		case "staleThresholdMinutes":
 			var minutes int
-			if json.Unmarshal(raw, &minutes) != nil || minutes < 1 || minutes > maxStaleThresholdMinutes {
+			switch {
+			case json.Unmarshal(raw, &minutes) != nil || minutes < 1 || minutes > maxStaleThresholdMinutes:
 				skip(key, ReasonInvalid)
-				continue
+			case minutes == earlierStaleThresholdMinutes:
+				skip(key, ReasonDefault)
+			default:
+				p.Browser.StaleThresholdMinutes = &minutes
 			}
-			p.Browser.StaleThresholdMinutes = &minutes
 		default:
 			skip(key, ReasonNotCarriedOver)
 		}
@@ -275,10 +315,16 @@ func (p *Plan) MetaSkipped(r lifecycle.MetaImport) {
 	}
 }
 
-func browserBool(raw jsontext.Value, key string, skip func(key, reason string)) *bool {
+// browserBool is a browser pref's value, or nil when it is not a bool or
+// is the earlier app's default.
+func browserBool(raw jsontext.Value, key string, earlierDefault bool, skip func(key, reason string)) *bool {
 	var v bool
 	if json.Unmarshal(raw, &v) != nil {
 		skip(key, ReasonInvalid)
+		return nil
+	}
+	if v == earlierDefault {
+		skip(key, ReasonDefault)
 		return nil
 	}
 	return &v

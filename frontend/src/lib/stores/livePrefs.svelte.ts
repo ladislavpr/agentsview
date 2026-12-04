@@ -26,25 +26,30 @@ const DEFAULTS: LivePrefs = {
   showHints: true,
 };
 
-function load(): LivePrefs {
-  if (typeof localStorage === "undefined") return { ...DEFAULTS };
+/** The preferences this browser keeps; a key it does not keep follows
+ * the default. */
+function loadStored(): Partial<LivePrefs> {
+  const prefs: Partial<LivePrefs> = {};
+  if (typeof localStorage === "undefined") return prefs;
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(LIVE_PREFS_KEY) ?? "{}");
-    const prefs = { ...DEFAULTS };
     if (stored !== null && typeof stored === "object") {
       for (const key of Object.keys(DEFAULTS) as (keyof LivePrefs)[]) {
         const value = (stored as Record<string, unknown>)[key];
         if (typeof value === "boolean") prefs[key] = value;
       }
     }
-    return prefs;
   } catch {
-    return { ...DEFAULTS };
+    // An unreadable entry keeps nothing: the defaults apply.
   }
+  return prefs;
 }
 
 class LivePrefsStore {
-  current: LivePrefs = $state(load());
+  /** The preferences set in this browser, and only those. */
+  stored: Partial<LivePrefs> = $state(loadStored());
+  /** Every preference: the ones set here, else the defaults. */
+  current: LivePrefs = $derived({ ...DEFAULTS, ...this.stored });
 
   set<K extends keyof LivePrefs>(key: K, value: LivePrefs[K]) {
     this.merge({ [key]: value });
@@ -52,9 +57,9 @@ class LivePrefsStore {
 
   /** Sets several preferences at once. */
   merge(patch: Partial<LivePrefs>) {
-    this.current = { ...this.current, ...patch };
+    this.stored = { ...this.stored, ...patch };
     if (typeof localStorage !== "undefined") {
-      localStorage.setItem(LIVE_PREFS_KEY, JSON.stringify(this.current));
+      localStorage.setItem(LIVE_PREFS_KEY, JSON.stringify(this.stored));
     }
   }
 }
