@@ -3,8 +3,10 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"go.kenn.io/agentsview/internal/live"
@@ -19,7 +21,56 @@ var (
 	ErrNotWorktree = errors.New("the session's folder is not a git worktree")
 	// ErrWorktreeInUse reports a worktree another running session uses.
 	ErrWorktreeInUse = errors.New("another running session uses this worktree")
+	// ErrNotAppWorktree reports a worktree the app did not make: it is
+	// the user's to remove.
+	ErrNotAppWorktree = errors.New("the app did not make this worktree; remove it yourself")
+	// ErrRecentlyStarted reports a worktree a session started in less
+	// than a minute ago, which the live scan may not show yet.
+	ErrRecentlyStarted = errors.New("a session started in this worktree less than a minute ago")
+	// ErrRecordsUnreadable reports a record of the app's worktrees that
+	// cannot be read; nothing is removed then.
+	ErrRecordsUnreadable = errors.New("the record of the app's worktrees cannot be read")
+	// ErrPathChanged reports a worktree other than the one the user
+	// confirmed; *PathChangedError carries the current one.
+	ErrPathChanged = errors.New("the session's worktree is not the one confirmed")
+	// ErrWouldLoseWork reports a worktree with uncommitted changes or
+	// commits no remote or other branch has; *LostWorkError counts them.
+	ErrWouldLoseWork = errors.New("cleaning up would lose uncommitted changes or unpushed commits")
 )
+
+// PathChangedError is ErrPathChanged with the worktree Cleanup would
+// remove.
+type PathChangedError struct{ Path string }
+
+func (e *PathChangedError) Error() string        { return ErrPathChanged.Error() }
+func (e *PathChangedError) Is(target error) bool { return target == ErrPathChanged }
+
+// LostWork counts what removing a worktree (and deleting its branch) would
+// lose.
+type LostWork struct {
+	// Uncommitted counts changed and untracked files.
+	Uncommitted int `json:"uncommitted"`
+	// UnpushedCommits counts commits on no remote and no branch that
+	// stays.
+	UnpushedCommits int `json:"unpushed_commits"`
+}
+
+// LostWorkError is ErrWouldLoseWork with the counts.
+type LostWorkError struct{ LostWork }
+
+func (e *LostWorkError) Error() string        { return ErrWouldLoseWork.Error() }
+func (e *LostWorkError) Is(target error) bool { return target == ErrWouldLoseWork }
+
+// CleanupRequest is what the user confirmed.
+type CleanupRequest struct {
+	// ExpectedPath is the worktree the user agreed to remove; Cleanup
+	// refuses with ErrPathChanged when the session's worktree is another
+	// one. Empty skips the check.
+	ExpectedPath string
+	// Force removes the worktree and deletes the branch even when that
+	// loses uncommitted changes or unpushed commits.
+	Force bool
+}
 
 // CleanupResult tells what Cleanup removed.
 type CleanupResult struct {
@@ -28,19 +79,22 @@ type CleanupResult struct {
 	Terminal string `json:"terminal" enum:"none,closed,left_open"`
 	// Branch is the worktree's branch; empty when it was detached.
 	Branch string `json:"branch,omitempty"`
-	// BranchDeleted reports that the local branch was deleted. A branch
-	// is deleted only when the worktree's folder carries the name the app
-	// gives it (<repo>-<branch>), so a worktree made by hand keeps its
-	// branch.
+	// BranchDeleted reports that the local branch was deleted. Only a
+	// branch the app created along with the worktree is deleted, and only
+	// while the worktree still has it checked out.
 	BranchDeleted bool `json:"branch_deleted"`
 }
 
-// Cleanup removes the worktree a session runs in and its local branch.
-// It refuses a main checkout, a folder outside the configured roots and a
-// worktree another running session uses; all checks run before anything
-// ends or is removed. A running session is closed first. The worktree is
-// removed with --force: uncommitted changes in it are lost.
-func (s *Service) Cleanup(ctx context.Context, id string) (CleanupResult, error) {
+// Cleanup removes a worktree the app made for a session, and the branch
+// when the app made that too. It refuses a main checkout, a folder outside
+// the configured roots, a worktree the app did not make, one other than
+// req.ExpectedPath, one a running session uses or started in within the
+// last minute and, unless req.Force, one whose removal would lose
+// uncommitted changes or unpushed commits; all checks run before anything
+// ends or is removed. A running session is closed first, and the checks
+// for other sessions and lost work run again, on a fresh scan, right
+// before the removal. Create and Cleanup take turns per worktree.
+func (s *Service) Cleanup(ctx context.Context, id string, req CleanupRequest) (CleanupResult, error) {
 	sess, err := s.lookup(ctx, id)
 	if err != nil {
 		return CleanupResult{}, err
@@ -55,15 +109,44 @@ func (s *Service) Cleanup(ctx context.Context, id string) (CleanupResult, error)
 	if !s.roots.holdsWorktree(top) {
 		return CleanupResult{}, ErrOutsideRoots
 	}
+	if req.ExpectedPath != "" && (!plainPath(req.ExpectedPath) || !samePath(req.ExpectedPath, top)) {
+		return CleanupResult{}, &PathChangedError{Path: top}
+	}
+	done, err := s.records.take(ctx, top)
+	if err != nil {
+		return CleanupResult{}, err
+	}
+	defer done()
 	main, entry, err := s.findMainRepo(ctx, top)
 	if err != nil {
 		return CleanupResult{}, err
 	}
-	if err := s.checkNoOtherSession(ctx, sess.ID, top); err != nil {
+	rec, ok, err := s.records.get(top)
+	if err != nil {
 		return CleanupResult{}, err
 	}
+	if !ok {
+		return CleanupResult{}, ErrNotAppWorktree
+	}
+	if s.records.startedRecently(top) {
+		return CleanupResult{}, ErrRecentlyStarted
+	}
+	snap, err := s.sessions.Snapshot(ctx)
+	if err != nil {
+		return CleanupResult{}, fmt.Errorf("lifecycle: live sessions: %w", err)
+	}
+	if usedByOther(snap.Sessions, sess.PID, top) {
+		return CleanupResult{}, ErrWorktreeInUse
+	}
+	branch := strings.TrimPrefix(entry.branch, "refs/heads/")
+	deleteBranch := rec.BranchCreated && branch != "" && branch == rec.Branch
+	if !req.Force {
+		if err := s.checkNoLostWork(ctx, main, top, branch, deleteBranch); err != nil {
+			return CleanupResult{}, err
+		}
+	}
 
-	result := CleanupResult{Terminal: TerminalNone, Branch: strings.TrimPrefix(entry.branch, "refs/heads/")}
+	result := CleanupResult{Terminal: TerminalNone, Branch: branch}
 	if sess.Status != live.StatusFinished {
 		closed, err := s.closeSession(ctx, sess)
 		switch {
@@ -73,6 +156,23 @@ func (s *Service) Cleanup(ctx context.Context, id string) (CleanupResult, error)
 			return CleanupResult{}, err
 		default:
 			result.Terminal = closed.Terminal
+		}
+	}
+
+	// The snapshot may be seconds old, and closing took seconds more: a
+	// session that started in the worktree meanwhile shows only in a
+	// fresh scan.
+	fresh, err := s.fresh.Snapshot(ctx)
+	if err != nil {
+		return result, fmt.Errorf("lifecycle: live sessions: %w", err)
+	}
+	if usedByOther(fresh.Sessions, sess.PID, top) {
+		return result, ErrWorktreeInUse
+	}
+	if !req.Force {
+		// The session may have written more before it ended.
+		if err := s.checkNoLostWork(ctx, main, top, branch, deleteBranch); err != nil {
+			return result, err
 		}
 	}
 
@@ -86,11 +186,68 @@ func (s *Service) Cleanup(ctx context.Context, id string) (CleanupResult, error)
 	if _, err := s.git(ctx, commandTimeout, main, "worktree", "prune"); err != nil {
 		return result, err
 	}
-	if result.Branch != "" && worktreeDirName(main, result.Branch) == filepath.Base(top) {
-		_, err := s.git(ctx, commandTimeout, main, "branch", "-D", "--", result.Branch)
+	if deleteBranch {
+		_, err := s.git(ctx, commandTimeout, main, "branch", "-D", "--", branch)
 		result.BranchDeleted = err == nil
 	}
+	if err := s.records.put(top, nil); err != nil {
+		return result, err
+	}
 	return result, nil
+}
+
+// checkNoLostWork refuses with a *LostWorkError when removing top, and
+// deleting branch when deleteBranch, would lose files or commits.
+func (s *Service) checkNoLostWork(ctx context.Context, main, top, branch string, deleteBranch bool) error {
+	lost, err := s.lostWork(ctx, main, top, branch, deleteBranch)
+	if err != nil {
+		return err
+	}
+	if lost.Uncommitted > 0 || lost.UnpushedCommits > 0 {
+		return &LostWorkError{LostWork: lost}
+	}
+	return nil
+}
+
+// lostWork counts the changed and untracked files in top and the commits
+// of its HEAD that no remote-tracking branch and no local branch that
+// stays has. A worktree folder deleted by hand has no files left; its
+// branch's commits count when the branch is to be deleted.
+func (s *Service) lostWork(ctx context.Context, main, top, branch string, deleteBranch bool) (LostWork, error) {
+	var lost LostWork
+	dir, rev := top, "HEAD"
+	if pathExists(top) {
+		out, err := s.git(ctx, commandTimeout, top, "status", "--porcelain")
+		if err != nil {
+			return LostWork{}, err
+		}
+		for line := range strings.SplitSeq(string(out), "\n") {
+			if strings.TrimSpace(line) != "" {
+				lost.Uncommitted++
+			}
+		}
+	} else if deleteBranch {
+		dir, rev = main, "refs/heads/"+branch
+	} else {
+		return lost, nil
+	}
+	args := []string{"rev-list", "--count", rev, "--not", "--remotes"}
+	if deleteBranch {
+		// The branch to be deleted keeps nothing. Branch names come from
+		// Create, which allows no glob characters.
+		args = append(args, "--exclude="+branch)
+	}
+	args = append(args, "--branches")
+	out, err := s.git(ctx, commandTimeout, dir, args...)
+	if err != nil {
+		return LostWork{}, err
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil {
+		return LostWork{}, fmt.Errorf("lifecycle: git rev-list: %w", err)
+	}
+	lost.UnpushedCommits = n
+	return lost, nil
 }
 
 // worktreeTop returns the top folder of the checkout dir is in. A folder
@@ -181,22 +338,41 @@ func pathExists(path string) bool {
 	return err == nil
 }
 
-// checkNoOtherSession refuses a worktree another running session works
-// in.
-func (s *Service) checkNoOtherSession(ctx context.Context, id, top string) error {
-	snap, err := s.sessions.Snapshot(ctx)
-	if err != nil {
-		return err
-	}
-	for _, other := range snap.Sessions {
-		if other.ID == id || other.Status == live.StatusFinished || other.Cwd == "" {
+// usedByOther reports whether a running session other than process pid
+// works in top: its folder is in top, or its work (as the live snapshot
+// read it) has a repository or changes there. Sessions are told apart by
+// process, not ID: two processes may resume one session.
+func usedByOther(sessions []live.Session, pid int, top string) bool {
+	for _, other := range sessions {
+		if other.PID == pid || other.Status == live.StatusFinished {
 			continue
 		}
-		if within(canonical(other.Cwd), top, true) {
-			return ErrWorktreeInUse
+		for _, dir := range sessionFolders(other) {
+			if dir != "" && within(canonical(dir), top, true) {
+				return true
+			}
 		}
 	}
-	return nil
+	return false
+}
+
+// sessionFolders lists the folders a session works in: its working
+// directory and the repositories of its work.
+func sessionFolders(sess live.Session) []string {
+	folders := []string{sess.Cwd}
+	if w := sess.Work; w != nil {
+		folders = append(folders, w.Root)
+		for _, r := range w.Repos {
+			folders = append(folders, r.Path)
+		}
+		for _, c := range w.Changes {
+			folders = append(folders, c.Path)
+		}
+		for _, u := range w.Unpushed {
+			folders = append(folders, u.Path)
+		}
+	}
+	return folders
 }
 
 // holdsWorktree reports whether path (canonical) is strictly inside a

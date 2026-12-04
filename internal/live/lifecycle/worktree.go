@@ -17,6 +17,9 @@ var (
 	// ErrPathTaken reports a worktree folder that already exists but is
 	// not this repository's worktree of the branch.
 	ErrPathTaken = errors.New("the worktree folder already exists and is not this branch's worktree")
+	// ErrBranchExists reports a base branch given for a branch that
+	// exists already: the branch would not start from it.
+	ErrBranchExists = errors.New("the branch exists already; leave the base branch empty to work on it")
 	// ErrFolderNotPlain reports a folder whose path holds control or
 	// invisible formatting characters.
 	ErrFolderNotPlain = errors.New("the folder is not a plain absolute path")
@@ -104,10 +107,13 @@ func (s *Service) worktrees(ctx context.Context, repo string) ([]worktree, error
 	return parseWorktrees(string(out)), nil
 }
 
-// ensureWorktree returns the worktree of branch for repo, creating it with
-// a new branch (from base, or HEAD when base is empty) or, when the branch
-// exists, by checking it out. An existing folder is reused only when it is
-// this repository's worktree of the branch. created reports a new
+// ensureWorktree returns the worktree of branch for repo. An existing
+// folder is reused only when it is this repository's worktree of the
+// branch. Otherwise the worktree is created: on a new branch (from base,
+// or HEAD when base is empty), or on the branch when it exists and no base
+// was given; a base for a branch that exists is refused, since it would be
+// ignored. A created worktree is recorded first, so that Cleanup may
+// remove it later, and with it a branch made here. created reports a new
 // worktree.
 func (s *Service) ensureWorktree(ctx context.Context, repo, branch, base string) (path string, created bool, err error) {
 	path = s.worktreePath(repo, branch)
@@ -123,20 +129,27 @@ func (s *Service) ensureWorktree(ctx context.Context, repo, branch, base string)
 		}
 		return "", false, ErrPathTaken
 	}
+	_, showErr := s.git(ctx, commandTimeout, repo, "show-ref", "--verify", "--quiet", "refs/heads/"+branch)
+	exists := showErr == nil
+	if exists && base != "" {
+		return "", false, ErrBranchExists
+	}
+	key := canonical(path)
+	if err := s.records.put(key, &worktreeRecord{Branch: branch, BranchCreated: !exists}); err != nil {
+		return "", false, err
+	}
 	// "--" ends the options, so no path is read as one.
-	args := []string{"worktree", "add", "-b", branch, "--", path}
-	if base != "" {
-		args = append(args, base)
+	args := []string{"worktree", "add", "--", path, branch}
+	if !exists {
+		args = []string{"worktree", "add", "-b", branch, "--", path}
+		if base != "" {
+			args = append(args, base)
+		}
 	}
-	_, addErr := s.git(ctx, worktreeTimeout, repo, args...)
-	if addErr == nil {
-		return path, true, nil
-	}
-	// The branch may exist already: check it out instead.
-	if _, err := s.git(ctx, commandTimeout, repo, "show-ref", "--verify", "--quiet", "refs/heads/"+branch); err != nil {
-		return "", false, addErr
-	}
-	if _, err := s.git(ctx, worktreeTimeout, repo, "worktree", "add", "--", path, branch); err != nil {
+	if _, err := s.git(ctx, worktreeTimeout, repo, args...); err != nil {
+		// Nothing was made. A record left behind by a failed write names
+		// a folder that does not exist; it matters to no Cleanup.
+		_ = s.records.put(key, nil)
 		return "", false, err
 	}
 	return path, true, nil

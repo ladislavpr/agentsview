@@ -20,8 +20,15 @@ import (
 
 // liveLifecycle holds the service that starts, ends and cleans up
 // sessions, built from the [live] settings; saving the settings rebuilds
-// it.
+// it. What the service keeps (summaries, overrides, the worktrees it made
+// and their turns) is built once here and shared by every rebuild, so a
+// save neither forgets it nor lets two services act on one worktree.
 type liveLifecycle struct {
+	summarizer *lifecycle.Summarizer
+	// meta is nil without a data dir.
+	meta      *lifecycle.MetaStore
+	worktrees *lifecycle.WorktreeRecords
+
 	mu       sync.RWMutex
 	svc      *lifecycle.Service
 	settings livecfg.Settings
@@ -63,26 +70,33 @@ func (s *Server) liveDataDir() string {
 	return s.cfg.DataDir
 }
 
-// newLifecycleService builds the lifecycle service for settings. Summaries
-// run only when the settings allow them.
-func (s *Server) newLifecycleService(settings livecfg.Settings) (*lifecycle.Service, error) {
-	cfg := lifecycle.Config{
+// newLifecycleService builds the lifecycle service for settings over l's
+// shared parts. The summaries route runs summaries only when the settings
+// allow them.
+func (s *Server) newLifecycleService(l *liveLifecycle, settings livecfg.Settings) (*lifecycle.Service, error) {
+	return lifecycle.New(lifecycle.Config{
 		Roots:        settings.RepoRoots,
 		WorktreeBase: settings.WorktreeDir,
 		Sessions:     serverLiveSessions{s},
 		Launcher:     liveLauncher{s},
 		Closer:       liveLauncher{s},
-		DataDir:      s.liveDataDir(),
-	}
-	if settings.Summaries {
-		cfg.Print = s.livePrint
-	}
-	return lifecycle.New(cfg)
+		Summarizer:   l.summarizer,
+		Meta:         l.meta,
+		Worktrees:    l.worktrees,
+		Fresh:        liveFreshScan{s},
+	})
 }
 
 // loadLiveLifecycle reads the [live] settings and builds the service. A
 // table it cannot use is logged and the defaults apply.
 func (s *Server) loadLiveLifecycle() *liveLifecycle {
+	l := &liveLifecycle{
+		summarizer: lifecycle.NewSummarizer(s.livePrint),
+		worktrees:  lifecycle.NewWorktreeRecords(s.liveDataDir()),
+	}
+	if dir := s.liveDataDir(); dir != "" {
+		l.meta = lifecycle.NewMetaStore(dir)
+	}
 	settings := livecfg.Defaults()
 	if dir := s.liveDataDir(); dir != "" {
 		read, _, err := livecfg.Read(livecfg.Path(dir))
@@ -92,16 +106,15 @@ func (s *Server) loadLiveLifecycle() *liveLifecycle {
 			settings = read
 		}
 	}
-	svc, err := s.newLifecycleService(settings)
+	svc, err := s.newLifecycleService(l, settings)
 	if err != nil {
 		log.Printf("live settings: %v; using the defaults", err)
 		settings = livecfg.Defaults()
-		if svc, err = s.newLifecycleService(settings); err != nil {
+		if svc, err = s.newLifecycleService(l, settings); err != nil {
 			// Only a missing home folder fails with the defaults.
 			log.Printf("live sessions: %v", err)
 		}
 	}
-	l := &liveLifecycle{}
 	l.set(svc, settings)
 	return l
 }
@@ -199,7 +212,7 @@ func (s *Server) humaSaveLiveSettings(
 	if err := settings.Validate(); err != nil {
 		return nil, apiError(http.StatusBadRequest, err.Error())
 	}
-	svc, err := s.newLifecycleService(settings)
+	svc, err := s.newLifecycleService(s.liveLifecycle, settings)
 	if err != nil {
 		return nil, apiError(http.StatusBadRequest, err.Error())
 	}
@@ -318,18 +331,61 @@ func (s *Server) humaLiveKillSession(ctx context.Context, in *liveSessionInput) 
 	return &noContentOutput{Status: http.StatusNoContent}, nil
 }
 
+type liveCleanupRequest struct {
+	ExpectedPath string `json:"expected_path,omitempty" doc:"The worktree folder the user confirmed removing; 409 path_changed, with the folder the server would remove, when the session's worktree is another one. Send it: without it the check is skipped."`
+	Force        bool   `json:"force,omitempty" doc:"Remove the worktree (and delete the branch) even when uncommitted changes or unpushed commits would be lost; without it that is 409 would_lose_work with their counts"`
+}
+
+type liveCleanupInput struct {
+	ID   string `path:"id" doc:"Live session ID"`
+	Body *liveCleanupRequest
+}
+
 func (s *Server) humaLiveCleanupSession(
-	ctx context.Context, in *liveSessionInput,
+	ctx context.Context, in *liveCleanupInput,
 ) (*jsonOutput[lifecycle.CleanupResult], error) {
 	svc, _, err := s.lifecycleService(ctx)
 	if err != nil {
 		return nil, err
 	}
-	result, err := svc.Cleanup(ctx, in.ID)
+	var req lifecycle.CleanupRequest
+	if in.Body != nil {
+		req = lifecycle.CleanupRequest{ExpectedPath: in.Body.ExpectedPath, Force: in.Body.Force}
+	}
+	result, err := svc.Cleanup(ctx, in.ID, req)
 	if err != nil {
-		return nil, liveLifecycleError("clean up session", err)
+		return nil, liveCleanupError(err)
 	}
 	return &jsonOutput[lifecycle.CleanupResult]{Body: result}, nil
+}
+
+// liveCleanupConflict is a 409 of the cleanup route that tells the client
+// what to confirm: the worktree the server would remove (path_changed),
+// or what removing it would lose (would_lose_work).
+type liveCleanupConflict struct {
+	Code            string `json:"code"`
+	Message         string `json:"error"`
+	Path            string `json:"path,omitempty"`
+	Uncommitted     *int   `json:"uncommitted,omitempty"`
+	UnpushedCommits *int   `json:"unpushed_commits,omitempty"`
+}
+
+func (e *liveCleanupConflict) Error() string  { return e.Message }
+func (e *liveCleanupConflict) GetStatus() int { return http.StatusConflict }
+
+func liveCleanupError(err error) error {
+	if lost, ok := errors.AsType[*lifecycle.LostWorkError](err); ok {
+		return &liveCleanupConflict{
+			Code:            "would_lose_work",
+			Message:         lifecycle.ErrWouldLoseWork.Error(),
+			Uncommitted:     &lost.Uncommitted,
+			UnpushedCommits: &lost.UnpushedCommits,
+		}
+	}
+	if changed, ok := errors.AsType[*lifecycle.PathChangedError](err); ok {
+		return &liveCleanupConflict{Code: "path_changed", Message: lifecycle.ErrPathChanged.Error(), Path: changed.Path}
+	}
+	return liveLifecycleError("clean up session", err)
 }
 
 type liveReattachRequest struct {
@@ -403,7 +459,7 @@ func (s *Server) humaLiveMeta(ctx context.Context, _ *emptyInput) (*jsonOutput[l
 	if err != nil {
 		return nil, err
 	}
-	if s.liveDataDir() == "" {
+	if svc.Meta() == nil {
 		return &jsonOutput[liveMetaResponse]{Body: liveMetaResponse{Meta: map[string]lifecycle.Meta{}}}, nil
 	}
 	meta, err := svc.Meta().All(ctx)
@@ -431,7 +487,7 @@ func (s *Server) humaSetLiveMeta(ctx context.Context, in *liveMetaInput) (*jsonO
 	if err != nil {
 		return nil, err
 	}
-	if s.liveDataDir() == "" {
+	if svc.Meta() == nil {
 		return nil, apiError(http.StatusServiceUnavailable, "the server has no data folder to keep overrides in")
 	}
 	meta, err := svc.Meta().Set(ctx, in.ID, lifecycle.MetaUpdate{Title: in.Body.Title, Description: in.Body.Description})
@@ -470,6 +526,10 @@ var liveLifecycleStatuses = []struct {
 	{lifecycle.ErrInvalidTmuxName, http.StatusConflict},
 	{lifecycle.ErrTooManyOverrides, http.StatusConflict},
 	{lifecycle.ErrMetaUnreadable, http.StatusConflict},
+	{lifecycle.ErrNotAppWorktree, http.StatusConflict},
+	{lifecycle.ErrRecentlyStarted, http.StatusConflict},
+	{lifecycle.ErrRecordsUnreadable, http.StatusConflict},
+	{lifecycle.ErrBranchExists, http.StatusConflict},
 	{terminal.ErrInvalidCommand, http.StatusConflict},
 	{pty.ErrBadFolder, http.StatusConflict},
 	{terminal.ErrUnsupported, http.StatusNotImplemented},
@@ -477,14 +537,34 @@ var liveLifecycleStatuses = []struct {
 	{pty.ErrShuttingDown, http.StatusServiceUnavailable},
 }
 
-// liveLifecycleError answers a known error with its status and its own
-// message, without the wrapping that names the step; anything else is a
-// 500 whose cause is only logged.
+// liveLifecycleCodes name the errors a client acts on differently from
+// the others.
+var liveLifecycleCodes = map[error]string{
+	lifecycle.ErrNotAppWorktree:  "not_app_worktree",
+	lifecycle.ErrRecentlyStarted: "recently_started",
+	lifecycle.ErrWorktreeInUse:   "worktree_in_use",
+	lifecycle.ErrBranchExists:    "branch_exists",
+}
+
+// liveLifecycleError answers a known error with its status, code and its
+// own message, without the wrapping that names the step; anything else is
+// a 500 whose cause is only logged.
 func liveLifecycleError(name string, err error) error {
 	for _, known := range liveLifecycleStatuses {
 		if errors.Is(err, known.err) {
+			if code := liveLifecycleCodes[known.err]; code != "" {
+				return apiErrorWithCode(known.status, code, known.err.Error())
+			}
 			return apiError(known.status, known.err.Error())
 		}
 	}
 	return internalError("live "+name, err)
+}
+
+// liveFreshScan scans the running sessions now, past the monitor's cached
+// snapshot, for the last check before a worktree is removed.
+type liveFreshScan struct{ s *Server }
+
+func (l liveFreshScan) Snapshot(ctx context.Context) (live.Snapshot, error) {
+	return l.s.builtin.source.Scan(ctx)
 }

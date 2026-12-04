@@ -60,8 +60,12 @@ type Config struct {
 	// Home is the home folder "~" expands to; os.UserHomeDir when empty.
 	Home string
 
-	// Sessions is where sessions are looked up.
+	// Sessions is where sessions are looked up: a recent snapshot, such
+	// as the live monitor's, which may be seconds old.
 	Sessions Sessions
+	// Fresh scans the running sessions now, for the last check before a
+	// worktree is removed; Sessions when nil.
+	Fresh Sessions
 	// Run runs git, ps and tmux; the real executables when nil.
 	Run live.Runner
 	// GitBin and TmuxBin name the executables; "git" and the first tmux
@@ -78,17 +82,22 @@ type Config struct {
 	// Signal signals processes; os.Process.Signal when nil.
 	Signal Signaller
 
-	// Print runs `claude -p` for summaries (*ExecPrintRunner); summaries
-	// fail with ErrSummariesOff when nil.
-	Print PrintRunner
-	// DataDir holds live-meta.json, the title and description
-	// overrides.
-	DataDir string
+	// Summarizer summarizes sessions; summaries fail with
+	// ErrSummariesOff when nil. Meta keeps the title and description
+	// overrides. Both keep state, so the caller owns them once and passes
+	// the same ones to every Service it builds.
+	Summarizer *Summarizer
+	Meta       *MetaStore
+	// Worktrees records the worktrees Create makes, which alone Cleanup
+	// removes, and gives each worktree's Create and Cleanup turns; kept in
+	// memory when nil. State like Meta: one per data dir.
+	Worktrees *WorktreeRecords
 }
 
 // Service is the façade the server calls.
 type Service struct {
 	sessions  Sessions
+	fresh     Sessions
 	run       live.Runner
 	gitBin    string
 	tmuxBin   string
@@ -99,6 +108,7 @@ type Service struct {
 	ender     *processEnder
 	summaries *Summarizer
 	meta      *MetaStore
+	records   *WorktreeRecords
 }
 
 // New returns a Service. Roots that are not absolute after "~" expansion
@@ -135,8 +145,21 @@ func New(cfg Config) (*Service, error) {
 	if signal == nil {
 		signal = osSignaller{}
 	}
+	fresh := cfg.Fresh
+	if fresh == nil {
+		fresh = cfg.Sessions
+	}
+	records := cfg.Worktrees
+	if records == nil {
+		records = NewWorktreeRecords("")
+	}
+	summaries := cfg.Summarizer
+	if summaries == nil {
+		summaries = NewSummarizer(nil)
+	}
 	return &Service{
 		sessions:  cfg.Sessions,
+		fresh:     fresh,
 		run:       run,
 		gitBin:    gitBin,
 		tmuxBin:   tmuxBin,
@@ -145,12 +168,14 @@ func New(cfg Config) (*Service, error) {
 		launcher:  cfg.Launcher,
 		closer:    cfg.Closer,
 		ender:     newProcessEnder(processes, signal),
-		summaries: NewSummarizer(cfg.Print),
-		meta:      NewMetaStore(cfg.DataDir),
+		summaries: summaries,
+		meta:      cfg.Meta,
+		records:   records,
 	}, nil
 }
 
-// Meta returns the title and description overrides.
+// Meta returns the title and description overrides; nil when the Service
+// keeps none.
 func (s *Service) Meta() *MetaStore { return s.meta }
 
 // lookup finds a session in the live snapshot.

@@ -1,14 +1,17 @@
 package lifecycle
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"go.kenn.io/agentsview/internal/live"
+	"go.kenn.io/agentsview/internal/live/work"
 )
 
 // cleanupFixture is a root holding repository "app" and the session
@@ -42,48 +45,65 @@ func newCleanupFixture(t *testing.T, repoName string, sessions ...live.Session) 
 	return f
 }
 
-// session returns a session with ID s1 working in cwd.
+// sessionIn returns a session with ID s1 working in cwd.
 func sessionIn(cwd string, status live.Status) live.Session {
 	return live.Session{ID: "s1", PID: 1000, Cwd: cwd, Status: status}
 }
 
-// addWorktree adds a worktree of a new branch at path.
+// addWorktree adds a worktree of a new branch at path, as made by hand.
 func (f *cleanupFixture) addWorktree(t *testing.T, branch, path string) string {
 	t.Helper()
 	gitIn(t, f.repo, "worktree", "add", "-q", "-b", branch, path)
 	return path
 }
 
-// setSessions replaces the live snapshot.
+// appWorktree adds a worktree of a new branch at path and records it as
+// Create does when it makes both.
+func (f *cleanupFixture) appWorktree(t *testing.T, branch, path string) string {
+	t.Helper()
+	f.addWorktree(t, branch, path)
+	require.NoError(t, f.svc.records.put(path, &worktreeRecord{Branch: branch, BranchCreated: true}))
+	return path
+}
+
+// setSessions replaces the live snapshot, fresh scans included.
 func (f *cleanupFixture) setSessions(sessions ...live.Session) {
 	f.svc.sessions = &fakeSessions{sessions: sessions}
+	f.svc.fresh = f.svc.sessions
+}
+
+func worktreeList(t *testing.T, repo string) string {
+	t.Helper()
+	return gitIn(t, repo, "worktree", "list", "--porcelain")
 }
 
 func TestCleanupRemovesWorktreeAndBranch(t *testing.T) {
 	f := newCleanupFixture(t, "app")
-	wt := f.addWorktree(t, "feature/x", filepath.Join(f.root, "app-feature-x"))
-	require.NoError(t, os.WriteFile(filepath.Join(wt, "dirty.txt"), []byte("x"), 0o600))
+	wt := f.appWorktree(t, "feature/x", filepath.Join(f.root, "app-feature-x"))
 	f.setSessions(sessionIn(wt, live.StatusIdle))
 
-	result, err := f.svc.Cleanup(t.Context(), "s1")
+	result, err := f.svc.Cleanup(t.Context(), "s1", CleanupRequest{ExpectedPath: wt})
 	require.NoError(t, err)
 
 	assert.Equal(t, CleanupResult{Terminal: TerminalNone, Branch: "feature/x", BranchDeleted: true}, result)
 	assert.Equal(t, []Signal{SignalTerm}, f.signaller.sent)
 	assert.False(t, exists(wt))
 	assert.False(t, branchExists(t, f.repo, "feature/x"))
-	assert.Equal(t, "worktree "+f.repo, firstLine(gitIn(t, f.repo, "worktree", "list", "--porcelain")))
+	assert.Equal(t, "worktree "+f.repo, firstLine(worktreeList(t, f.repo)))
 	assert.True(t, exists(f.repo))
+	_, recorded, err := f.svc.records.get(wt)
+	require.NoError(t, err)
+	assert.False(t, recorded, "the record goes with the worktree")
 }
 
 func TestCleanupFromSubfolderOfWorktree(t *testing.T) {
 	f := newCleanupFixture(t, "app")
-	wt := f.addWorktree(t, "x", filepath.Join(f.root, "app-x"))
+	wt := f.appWorktree(t, "x", filepath.Join(f.root, "app-x"))
 	sub := filepath.Join(wt, "pkg")
 	require.NoError(t, os.MkdirAll(sub, 0o755))
 	f.setSessions(sessionIn(sub, live.StatusFinished))
 
-	result, err := f.svc.Cleanup(t.Context(), "s1")
+	result, err := f.svc.Cleanup(t.Context(), "s1", CleanupRequest{})
 	require.NoError(t, err)
 
 	assert.True(t, result.BranchDeleted)
@@ -91,33 +111,144 @@ func TestCleanupFromSubfolderOfWorktree(t *testing.T) {
 	assert.Empty(t, f.signaller.sent, "a finished session is not signalled")
 }
 
-func TestCleanupKeepsBranchOfHandMadeWorktree(t *testing.T) {
+func TestCleanupKeepsBranchItDidNotCreate(t *testing.T) {
 	f := newCleanupFixture(t, "app")
-	wt := f.addWorktree(t, "shared", filepath.Join(f.root, "scratch"))
+	gitIn(t, f.repo, "branch", "shared")
+	wt := filepath.Join(f.root, "app-shared")
+	gitIn(t, f.repo, "worktree", "add", "-q", wt, "shared")
+	gitIn(t, wt, "commit", "-q", "--allow-empty", "-m", "kept on the branch")
+	require.NoError(t, f.svc.records.put(wt, &worktreeRecord{Branch: "shared"}))
 	f.setSessions(sessionIn(wt, live.StatusFinished))
 
-	result, err := f.svc.Cleanup(t.Context(), "s1")
-	require.NoError(t, err)
+	result, err := f.svc.Cleanup(t.Context(), "s1", CleanupRequest{})
+	require.NoError(t, err, "the commit stays on the branch: nothing is lost")
 
 	assert.Equal(t, CleanupResult{Terminal: TerminalNone, Branch: "shared"}, result)
 	assert.False(t, exists(wt))
 	assert.True(t, branchExists(t, f.repo, "shared"))
 }
 
+func TestCleanupKeepsBranchSwitchedTo(t *testing.T) {
+	f := newCleanupFixture(t, "app")
+	wt := f.appWorktree(t, "made", filepath.Join(f.root, "app-made"))
+	gitIn(t, wt, "checkout", "-q", "-b", "mine")
+	f.setSessions(sessionIn(wt, live.StatusFinished))
+
+	result, err := f.svc.Cleanup(t.Context(), "s1", CleanupRequest{})
+	require.NoError(t, err)
+
+	assert.Equal(t, CleanupResult{Terminal: TerminalNone, Branch: "mine"}, result)
+	assert.True(t, branchExists(t, f.repo, "mine"), "only the branch the app made is deleted")
+}
+
 func TestCleanupOfDeletedWorktreeFindsRepoByName(t *testing.T) {
 	// "my" is a decoy: the main repository of my-app-feat is my-app.
 	f := newCleanupFixture(t, "my-app")
 	initRepo(t, filepath.Join(f.root, "my"))
-	wt := f.addWorktree(t, "feat", filepath.Join(f.root, "my-app-feat"))
+	wt := f.appWorktree(t, "feat", filepath.Join(f.root, "my-app-feat"))
 	require.NoError(t, os.RemoveAll(wt))
 	f.setSessions(sessionIn(wt, live.StatusFinished))
 
-	result, err := f.svc.Cleanup(t.Context(), "s1")
+	result, err := f.svc.Cleanup(t.Context(), "s1", CleanupRequest{})
 	require.NoError(t, err)
 
 	assert.Equal(t, CleanupResult{Terminal: TerminalNone, Branch: "feat", BranchDeleted: true}, result)
 	assert.False(t, branchExists(t, f.repo, "feat"))
-	assert.NotContains(t, gitIn(t, f.repo, "worktree", "list", "--porcelain"), "my-app-feat")
+	assert.NotContains(t, worktreeList(t, f.repo), "my-app-feat")
+}
+
+func TestCleanupRefusesToLoseWork(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		setup func(t *testing.T, f *cleanupFixture, wt string)
+		want  LostWork
+		// branchStays: the worktree no longer has the branch checked out,
+		// so it is not deleted.
+		branchStays bool
+	}{
+		{"uncommitted and untracked files", func(t *testing.T, _ *cleanupFixture, wt string) {
+			t.Helper()
+			require.NoError(t, os.WriteFile(filepath.Join(wt, "a.txt"), []byte("a"), 0o600))
+			require.NoError(t, os.WriteFile(filepath.Join(wt, "b.txt"), []byte("b"), 0o600))
+		}, LostWork{Uncommitted: 2}, false},
+		{"commits only on the branch", func(t *testing.T, _ *cleanupFixture, wt string) {
+			t.Helper()
+			gitIn(t, wt, "commit", "-q", "--allow-empty", "-m", "one")
+			gitIn(t, wt, "commit", "-q", "--allow-empty", "-m", "two")
+		}, LostWork{UnpushedCommits: 2}, false},
+		{"commits only on the branch of a deleted folder", func(t *testing.T, _ *cleanupFixture, wt string) {
+			t.Helper()
+			gitIn(t, wt, "commit", "-q", "--allow-empty", "-m", "one")
+			require.NoError(t, os.RemoveAll(wt))
+		}, LostWork{UnpushedCommits: 1}, false},
+		{"commits on a detached HEAD", func(t *testing.T, _ *cleanupFixture, wt string) {
+			t.Helper()
+			gitIn(t, wt, "checkout", "-q", "--detach")
+			gitIn(t, wt, "commit", "-q", "--allow-empty", "-m", "loose")
+		}, LostWork{UnpushedCommits: 1}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newCleanupFixture(t, "app")
+			wt := f.appWorktree(t, "x", filepath.Join(f.root, "app-x"))
+			tt.setup(t, f, wt)
+			f.setSessions(sessionIn(wt, live.StatusIdle))
+			before := worktreeList(t, f.repo)
+
+			_, err := f.svc.Cleanup(t.Context(), "s1", CleanupRequest{})
+
+			var lost *LostWorkError
+			require.ErrorAs(t, err, &lost)
+			require.ErrorIs(t, err, ErrWouldLoseWork)
+			assert.Equal(t, tt.want, lost.LostWork)
+			assert.Empty(t, f.signaller.sent, "the session runs on")
+			assert.Equal(t, before, worktreeList(t, f.repo))
+			assert.True(t, branchExists(t, f.repo, "x"))
+
+			_, err = f.svc.Cleanup(t.Context(), "s1", CleanupRequest{Force: true})
+			require.NoError(t, err)
+			assert.False(t, exists(wt))
+			assert.Equal(t, tt.branchStays, branchExists(t, f.repo, "x"), "only the checked-out branch goes")
+		})
+	}
+}
+
+func TestCleanupLosesNothingKeptElsewhere(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		setup func(t *testing.T, f *cleanupFixture, wt string)
+	}{
+		{"commits pushed to a remote", func(t *testing.T, f *cleanupFixture, wt string) {
+			t.Helper()
+			remote := filepath.Join(tempRoot(t), "remote.git")
+			gitIn(t, f.root, "init", "-q", "--bare", remote)
+			gitIn(t, f.repo, "remote", "add", "origin", remote)
+			gitIn(t, wt, "commit", "-q", "--allow-empty", "-m", "pushed")
+			gitIn(t, wt, "push", "-q", "origin", "x")
+		}},
+		{"commits merged into another branch", func(t *testing.T, f *cleanupFixture, wt string) {
+			t.Helper()
+			gitIn(t, wt, "commit", "-q", "--allow-empty", "-m", "merged")
+			gitIn(t, f.repo, "merge", "-q", "--ff-only", "x")
+		}},
+		{"ignored files", func(t *testing.T, f *cleanupFixture, wt string) {
+			t.Helper()
+			require.NoError(t, os.WriteFile(filepath.Join(f.repo, ".git", "info", "exclude"), []byte("build.log\n"), 0o600))
+			require.NoError(t, os.WriteFile(filepath.Join(wt, "build.log"), []byte("x"), 0o600))
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newCleanupFixture(t, "app")
+			wt := f.appWorktree(t, "x", filepath.Join(f.root, "app-x"))
+			tt.setup(t, f, wt)
+			f.setSessions(sessionIn(wt, live.StatusIdle))
+
+			result, err := f.svc.Cleanup(t.Context(), "s1", CleanupRequest{})
+			require.NoError(t, err)
+
+			assert.True(t, result.BranchDeleted)
+			assert.False(t, exists(wt))
+		})
+	}
 }
 
 func TestCleanupRefusals(t *testing.T) {
@@ -137,7 +268,7 @@ func TestCleanupRefusals(t *testing.T) {
 		}, ErrMainCheckout},
 		{"worktree outside the roots", func(t *testing.T, f *cleanupFixture) (string, []live.Session) {
 			t.Helper()
-			return f.addWorktree(t, "out", filepath.Join(tempRoot(t), "app-out")), nil
+			return f.appWorktree(t, "out", filepath.Join(tempRoot(t), "app-out")), nil
 		}, ErrOutsideRoots},
 		{"folder that is no checkout", func(t *testing.T, f *cleanupFixture) (string, []live.Session) {
 			t.Helper()
@@ -145,13 +276,44 @@ func TestCleanupRefusals(t *testing.T) {
 			require.NoError(t, os.MkdirAll(dir, 0o755))
 			return dir, nil
 		}, ErrNotWorktree},
-		{"gone folder of no repository", func(_ *testing.T, f *cleanupFixture) (string, []live.Session) {
-			return filepath.Join(f.root, "other-x"), nil
+		{"gone folder of no repository", func(t *testing.T, f *cleanupFixture) (string, []live.Session) {
+			t.Helper()
+			dir := filepath.Join(f.root, "other-x")
+			require.NoError(t, f.svc.records.put(dir, &worktreeRecord{Branch: "x", BranchCreated: true}))
+			return dir, nil
 		}, ErrNotWorktree},
+		{"worktree the app did not make", func(t *testing.T, f *cleanupFixture) (string, []live.Session) {
+			t.Helper()
+			return f.addWorktree(t, "mine", filepath.Join(f.root, "app-mine")), nil
+		}, ErrNotAppWorktree},
 		{"another session works there", func(t *testing.T, f *cleanupFixture) (string, []live.Session) {
 			t.Helper()
-			wt := f.addWorktree(t, "busy", filepath.Join(f.root, "app-busy"))
+			wt := f.appWorktree(t, "busy", filepath.Join(f.root, "app-busy"))
 			other := live.Session{ID: "s2", PID: 2000, Cwd: filepath.Join(wt, "sub"), Status: live.StatusWorking}
+			return wt, []live.Session{other}
+		}, ErrWorktreeInUse},
+		{"another process of the same session works there", func(t *testing.T, f *cleanupFixture) (string, []live.Session) {
+			t.Helper()
+			wt := f.appWorktree(t, "twice", filepath.Join(f.root, "app-twice"))
+			resumed := live.Session{ID: "s1", PID: 2000, Cwd: wt, Status: live.StatusIdle}
+			return wt, []live.Session{resumed}
+		}, ErrWorktreeInUse},
+		{"another session changed files there", func(t *testing.T, f *cleanupFixture) (string, []live.Session) {
+			t.Helper()
+			wt := f.appWorktree(t, "edited", filepath.Join(f.root, "app-edited"))
+			other := live.Session{ID: "s2", PID: 2000, Cwd: f.repo, Status: live.StatusWorking, Work: &work.SessionWork{
+				Root:    f.repo,
+				Changes: []work.RepoChanges{{Path: wt, Name: "app-edited", OwnFiles: []string{"a.go"}}},
+			}}
+			return wt, []live.Session{other}
+		}, ErrWorktreeInUse},
+		{"another session worked in its repository", func(t *testing.T, f *cleanupFixture) (string, []live.Session) {
+			t.Helper()
+			wt := f.appWorktree(t, "visited", filepath.Join(f.root, "app-visited"))
+			other := live.Session{ID: "s2", PID: 2000, Cwd: f.repo, Status: live.StatusWorking, Work: &work.SessionWork{
+				Root:  f.repo,
+				Repos: []work.RepoRef{{Path: wt, Name: "app-visited", Branch: "visited"}},
+			}}
 			return wt, []live.Session{other}
 		}, ErrWorktreeInUse},
 		{"control character in the folder", func(_ *testing.T, f *cleanupFixture) (string, []live.Session) {
@@ -162,28 +324,169 @@ func TestCleanupRefusals(t *testing.T) {
 			f := newCleanupFixture(t, "app")
 			cwd, others := tt.setup(t, f)
 			f.setSessions(append([]live.Session{sessionIn(cwd, live.StatusIdle)}, others...)...)
-			before := gitIn(t, f.repo, "worktree", "list", "--porcelain")
+			before := worktreeList(t, f.repo)
 
-			_, err := f.svc.Cleanup(t.Context(), "s1")
+			_, err := f.svc.Cleanup(t.Context(), "s1", CleanupRequest{Force: true})
 
 			require.ErrorIs(t, err, tt.want)
 			assert.Empty(t, f.signaller.sent, "nothing is ended before every check passed")
-			assert.Equal(t, before, gitIn(t, f.repo, "worktree", "list", "--porcelain"))
+			assert.Equal(t, before, worktreeList(t, f.repo))
 		})
 	}
 }
 
+func TestCleanupRefusesAnotherPathThanConfirmed(t *testing.T) {
+	f := newCleanupFixture(t, "app")
+	wt := f.appWorktree(t, "x", filepath.Join(f.root, "app-x"))
+	f.setSessions(sessionIn(wt, live.StatusIdle))
+
+	_, err := f.svc.Cleanup(t.Context(), "s1", CleanupRequest{ExpectedPath: filepath.Join(f.root, "app-y")})
+
+	var changed *PathChangedError
+	require.ErrorAs(t, err, &changed)
+	require.ErrorIs(t, err, ErrPathChanged)
+	assert.Equal(t, wt, changed.Path)
+	assert.Empty(t, f.signaller.sent)
+	assert.True(t, exists(wt))
+}
+
+func TestCleanupChecksAFreshScanBeforeRemoving(t *testing.T) {
+	f := newCleanupFixture(t, "app")
+	wt := f.appWorktree(t, "x", filepath.Join(f.root, "app-x"))
+	f.setSessions(sessionIn(wt, live.StatusIdle))
+	// A session started in the worktree after the snapshot was taken.
+	f.svc.fresh = &fakeSessions{sessions: []live.Session{
+		{ID: "new", PID: 3000, Cwd: wt, Status: live.StatusWorking},
+	}}
+
+	_, err := f.svc.Cleanup(t.Context(), "s1", CleanupRequest{})
+
+	require.ErrorIs(t, err, ErrWorktreeInUse)
+	assert.True(t, exists(wt))
+	assert.True(t, branchExists(t, f.repo, "x"))
+}
+
+func TestCleanupChecksLostWorkAgainAfterTheSessionEnded(t *testing.T) {
+	f := newCleanupFixture(t, "app")
+	wt := f.appWorktree(t, "x", filepath.Join(f.root, "app-x"))
+	f.setSessions(sessionIn(wt, live.StatusIdle))
+	// The session writes a file as it ends.
+	f.signaller.onSignal = func() {
+		_ = os.WriteFile(filepath.Join(wt, "last.txt"), []byte("x"), 0o600)
+	}
+
+	_, err := f.svc.Cleanup(t.Context(), "s1", CleanupRequest{})
+
+	require.ErrorIs(t, err, ErrWouldLoseWork)
+	assert.True(t, exists(filepath.Join(wt, "last.txt")))
+}
+
 func TestCleanupIgnoresFinishedSessionInWorktree(t *testing.T) {
 	f := newCleanupFixture(t, "app")
-	wt := f.addWorktree(t, "x", filepath.Join(f.root, "app-x"))
+	wt := f.appWorktree(t, "x", filepath.Join(f.root, "app-x"))
 	f.setSessions(
 		sessionIn(wt, live.StatusIdle),
 		live.Session{ID: "old", PID: 3000, Cwd: wt, Status: live.StatusFinished},
 	)
 
-	_, err := f.svc.Cleanup(t.Context(), "s1")
+	_, err := f.svc.Cleanup(t.Context(), "s1", CleanupRequest{})
 	require.NoError(t, err)
 	assert.False(t, exists(wt))
+}
+
+func TestCleanupOfWorktreeCreateMade(t *testing.T) {
+	isolateGit(t)
+	root, dataDir := tempRoot(t), tempRoot(t)
+	repo := initRepo(t, filepath.Join(root, "app"))
+	newService := func(sessions Sessions) *Service {
+		return newTestService(t, Config{
+			Roots:     []string{root},
+			Sessions:  sessions,
+			Launcher:  &fakeLauncher{},
+			Worktrees: NewWorktreeRecords(dataDir),
+		}, noTTY())
+	}
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	sessions := &fakeSessions{}
+	svc := newService(sessions)
+	svc.records.now = func() time.Time { return now }
+
+	created, err := svc.Create(t.Context(), CreateRequest{RepoPath: repo, Branch: "feat", Terminal: TerminalApp})
+	require.NoError(t, err)
+	info, err := os.Stat(filepath.Join(dataDir, "live-worktrees.json"))
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+
+	// The session shows; another one started there a moment ago may
+	// not yet.
+	sessions.sessions = []live.Session{{ID: "s1", PID: 1000, Cwd: created.Path, Status: live.StatusIdle}}
+	_, err = svc.Cleanup(t.Context(), "s1", CleanupRequest{})
+	require.ErrorIs(t, err, ErrRecentlyStarted)
+
+	now = now.Add(launchQuiet)
+	_, err = svc.Cleanup(t.Context(), "s1", CleanupRequest{})
+	require.NoError(t, err)
+	assert.False(t, exists(created.Path))
+	assert.False(t, branchExists(t, repo, "feat"))
+
+	// A restarted server reads the records from the data dir.
+	created, err = svc.Create(t.Context(), CreateRequest{RepoPath: repo, Branch: "again", Terminal: TerminalApp})
+	require.NoError(t, err)
+	restarted := newService(&fakeSessions{sessions: []live.Session{{ID: "s2", PID: 2000, Cwd: created.Path, Status: live.StatusIdle}}})
+	result, err := restarted.Cleanup(t.Context(), "s2", CleanupRequest{})
+	require.NoError(t, err)
+	assert.True(t, result.BranchDeleted)
+}
+
+func TestCleanupRefusesUnreadableRecords(t *testing.T) {
+	isolateGit(t)
+	root, dataDir := tempRoot(t), tempRoot(t)
+	repo := initRepo(t, filepath.Join(root, "app"))
+	wt := filepath.Join(root, "app-x")
+	gitIn(t, repo, "worktree", "add", "-q", "-b", "x", wt)
+	require.NoError(t, os.WriteFile(filepath.Join(dataDir, "live-worktrees.json"), []byte("{not json"), 0o600))
+	svc := newTestService(t, Config{
+		Roots:     []string{root},
+		Sessions:  &fakeSessions{sessions: []live.Session{sessionIn(wt, live.StatusFinished)}},
+		Worktrees: NewWorktreeRecords(dataDir),
+	}, noTTY())
+
+	_, err := svc.Cleanup(t.Context(), "s1", CleanupRequest{Force: true})
+
+	require.ErrorIs(t, err, ErrRecordsUnreadable)
+	assert.True(t, exists(wt))
+}
+
+func TestCreateAndCleanupTakeTurnsPerWorktree(t *testing.T) {
+	f := newCleanupFixture(t, "app")
+	wt := f.appWorktree(t, "x", filepath.Join(f.root, "app-x"))
+	f.svc.launcher = &fakeLauncher{}
+	done, err := f.svc.records.take(t.Context(), wt)
+	require.NoError(t, err)
+
+	// Create waits while another action has the worktree's turn.
+	created := make(chan error, 1)
+	go func() {
+		_, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Branch: "x", Terminal: TerminalApp})
+		created <- err
+	}()
+	assert.Never(t, func() bool { return len(created) > 0 }, 300*time.Millisecond, 10*time.Millisecond)
+	done()
+	require.NoError(t, <-created)
+
+	// So does Cleanup; here its folder is gone, so it runs no git before.
+	require.NoError(t, os.RemoveAll(wt))
+	f.setSessions(sessionIn(wt, live.StatusFinished))
+	done, err = f.svc.records.take(t.Context(), wt)
+	require.NoError(t, err)
+	defer done()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = f.svc.Cleanup(ctx, "s1", CleanupRequest{})
+	require.ErrorIs(t, err, context.Canceled)
+	_, recorded, err := f.svc.records.get(wt)
+	require.NoError(t, err)
+	assert.True(t, recorded)
 }
 
 func TestMainFromGitFile(t *testing.T) {

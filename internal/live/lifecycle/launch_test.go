@@ -294,3 +294,43 @@ func TestCreateInTmux(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateRecordsTheWorktreesItMakes(t *testing.T) {
+	f := newCreateFixture(t, Config{})
+	gitIn(t, f.repo, "branch", "existing")
+	byHand := filepath.Join(f.root, "app-by-hand")
+	gitIn(t, f.repo, "worktree", "add", "-q", "-b", "by-hand", byHand)
+
+	for _, tt := range []struct {
+		branch string
+		want   *worktreeRecord
+	}{
+		{"fresh", &worktreeRecord{Branch: "fresh", BranchCreated: true}},
+		{"existing", &worktreeRecord{Branch: "existing"}},
+		{"by-hand", nil},
+	} {
+		created, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Branch: tt.branch, Terminal: TerminalApp})
+		require.NoError(t, err, tt.branch)
+		rec, ok, err := f.svc.records.get(created.Path)
+		require.NoError(t, err)
+		if tt.want == nil {
+			assert.False(t, ok, "a worktree made by hand is not the app's")
+			continue
+		}
+		assert.Equal(t, *tt.want, rec, tt.branch)
+	}
+}
+
+func TestCreateRefusesBaseForExistingBranch(t *testing.T) {
+	f := newCreateFixture(t, Config{})
+	gitIn(t, f.repo, "branch", "existing")
+
+	_, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Branch: "existing", BaseBranch: "main", Terminal: TerminalApp})
+
+	require.ErrorIs(t, err, ErrBranchExists)
+	assert.False(t, exists(filepath.Join(f.root, "app-existing")))
+	assert.Empty(t, f.launcher.plans)
+	_, ok, err := f.svc.records.get(filepath.Join(f.root, "app-existing"))
+	require.NoError(t, err)
+	assert.False(t, ok)
+}

@@ -168,6 +168,18 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error
 		return Created{}, err
 	}
 	created := Created{Path: repo}
+	folder := repo
+	if req.Branch != "" {
+		folder = s.worktreePath(repo, req.Branch)
+	}
+	// Cleanup waits while a session starts in its worktree, and refuses
+	// for a minute after: the new claude shows in the live scan only
+	// once it registered.
+	done, err := s.records.take(ctx, canonical(folder))
+	if err != nil {
+		return Created{}, err
+	}
+	defer done()
 	if req.Branch != "" {
 		path, fresh, err := s.ensureWorktree(ctx, repo, req.Branch, req.BaseBranch)
 		if err != nil {
@@ -201,6 +213,7 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error
 				return Created{}, fmt.Errorf("lifecycle: tmux new-window: %w", err)
 			}
 			created.TmuxWindow = true
+			s.records.started(canonical(created.Path))
 			return created, nil
 		}
 		plan.Argv = append([]string{s.tmuxBin, "new-session", "-s", name, "-c", created.Path}, claudeArgv...)
@@ -210,5 +223,6 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error
 		return Created{}, fmt.Errorf("lifecycle: open terminal: %w", err)
 	}
 	created.TerminalID = launched.TerminalID
+	s.records.started(canonical(created.Path))
 	return created, nil
 }

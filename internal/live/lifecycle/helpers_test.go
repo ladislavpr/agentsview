@@ -87,14 +87,19 @@ func (c *scriptedChecker) IsClaude(context.Context, int) (bool, error) {
 	return c.answers[i], nil
 }
 
-// recordingSignaller records signals and returns err for each.
+// recordingSignaller records signals and returns err for each; onSignal,
+// when set, runs as each arrives.
 type recordingSignaller struct {
-	sent []Signal
-	err  map[Signal]error
+	sent     []Signal
+	err      map[Signal]error
+	onSignal func()
 }
 
 func (s *recordingSignaller) Signal(_ int, sig Signal) error {
 	s.sent = append(s.sent, sig)
+	if s.onSignal != nil {
+		s.onSignal()
+	}
 	return s.err[sig]
 }
 

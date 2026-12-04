@@ -442,7 +442,7 @@ func TestServiceSummaries(t *testing.T) {
 	b := transcriptSession(t, "b")
 	b.TranscriptPath = ""
 	sessions := &fakeSessions{sessions: []live.Session{a, b}}
-	svc := newTestService(t, Config{Sessions: sessions, Print: run}, &recorder{})
+	svc := newTestService(t, Config{Sessions: sessions, Summarizer: NewSummarizer(run)}, &recorder{})
 
 	results, err := svc.Summaries(t.Context(), []string{"a", "b", "a", "unknown"})
 	require.NoError(t, err)
@@ -464,7 +464,7 @@ func TestServiceSummaries(t *testing.T) {
 }
 
 func TestServiceSummariesRefusesBadIDLists(t *testing.T) {
-	svc := newTestService(t, Config{Print: &fakePrint{}}, &recorder{})
+	svc := newTestService(t, Config{Summarizer: NewSummarizer(&fakePrint{})}, &recorder{})
 	_, err := svc.Summaries(t.Context(), nil)
 	require.ErrorIs(t, err, ErrInvalidIDs)
 	_, err = svc.Summaries(t.Context(), make([]string, MaxSummaryIDs+1))

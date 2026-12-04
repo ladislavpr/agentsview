@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -124,10 +125,14 @@ func (p *fakePrint) RunPrint(context.Context, []string, string) ([]byte, error) 
 }
 
 // useLifecycle replaces the server's lifecycle service and terminal
-// controller with ones that run nothing outside the test.
+// controller with ones that run nothing outside the test. print, when
+// set, answers the server's summaries from then on.
 func useLifecycle(t *testing.T, srv *Server, w *lifecycleWorld, settings livecfg.Settings, print lifecycle.PrintRunner) {
 	t.Helper()
 	srv.liveTerminal = terminal.New(terminal.Config{Sessions: srv.live, Run: w.run})
+	if print != nil {
+		srv.liveLifecycle.summarizer = lifecycle.NewSummarizer(print)
+	}
 	cfg := lifecycle.Config{
 		Roots:        settings.RepoRoots,
 		WorktreeBase: settings.WorktreeDir,
@@ -140,10 +145,9 @@ func useLifecycle(t *testing.T, srv *Server, w *lifecycleWorld, settings livecfg
 		Closer:       liveLauncher{srv},
 		Processes:    w,
 		Signal:       w,
-		DataDir:      srv.liveDataDir(),
-	}
-	if settings.Summaries {
-		cfg.Print = print
+		Summarizer:   srv.liveLifecycle.summarizer,
+		Meta:         srv.liveLifecycle.meta,
+		Worktrees:    srv.liveLifecycle.worktrees,
 	}
 	svc, err := lifecycle.New(cfg)
 	require.NoError(t, err)
@@ -325,6 +329,121 @@ func TestLiveKillSessionLeavesItsTab(t *testing.T) {
 	assert.Empty(t, w.commands("tmux"))
 }
 
+// gitWorktreeOfApp makes a repository with a worktree on branch x, and
+// records it in dataDir as one the app made. git runs with no user or
+// system configuration.
+func gitWorktreeOfApp(t *testing.T, dataDir string) (root, worktree string) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	require.NoError(t, os.WriteFile(global, nil, 0o600))
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	for _, name := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
+		t.Setenv(name, "Test")
+	}
+	for _, name := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(name, "test@example.com")
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	repo := filepath.Join(root, "app")
+	worktree = filepath.Join(root, "app-x")
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main", repo},
+		{"-C", repo, "commit", "-q", "--allow-empty", "-m", "init"},
+		{"-C", repo, "worktree", "add", "-q", "-b", "x", worktree},
+	} {
+		out, err := exec.CommandContext(t.Context(), "git", args...).CombinedOutput()
+		require.NoError(t, err, string(out))
+	}
+	records := `{"` + worktree + `":{"branch":"x","branch_created":true}}`
+	require.NoError(t, os.WriteFile(filepath.Join(dataDir, "live-worktrees.json"), []byte(records), 0o600))
+	return root, worktree
+}
+
+func TestLiveCleanupSession(t *testing.T) {
+	dataDir := t.TempDir()
+	root, wt := gitWorktreeOfApp(t, dataDir)
+	require.NoError(t, os.WriteFile(filepath.Join(wt, "notes.txt"), []byte("draft"), 0o600))
+	session := liveTestSession(live.StatusIdle)
+	session.Cwd = wt
+	src := &liveTestSource{}
+	src.set(session)
+	f := newLiveFixture(t, src)
+	w := newLifecycleWorld(101)
+	useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "builtin"}, nil)
+	svc, err := lifecycle.New(lifecycle.Config{
+		Roots:    []string{root},
+		Home:     t.TempDir(),
+		Sessions: serverLiveSessions{f.srv},
+		// git is real; ps, tmux and osascript answer from the world.
+		Run: func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			if name == "git" {
+				return exec.CommandContext(ctx, name, args...).Output()
+			}
+			return w.run(ctx, name, args...)
+		},
+		Closer:    liveLauncher{f.srv},
+		Processes: w,
+		Signal:    w,
+		Worktrees: lifecycle.NewWorktreeRecords(dataDir),
+	})
+	require.NoError(t, err)
+	f.srv.liveLifecycle.set(svc, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "builtin"})
+	path := "/api/v1/live/sessions/" + session.ID + "/cleanup"
+
+	rec := serveJSON(t, f.handler, http.MethodPost, path, map[string]any{"expected_path": filepath.Join(root, "app-y")})
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"code":"path_changed","error":"the session's worktree is not the one confirmed","path":"`+wt+`"}`, rec.Body.String())
+
+	rec = serveJSON(t, f.handler, http.MethodPost, path, map[string]any{"expected_path": wt})
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"code":"would_lose_work","error":"cleaning up would lose uncommitted changes or unpushed commits","uncommitted":1,"unpushed_commits":0}`, rec.Body.String())
+	assert.Empty(t, w.sent(), "the session runs on")
+	_, err = os.Stat(wt)
+	require.NoError(t, err)
+
+	rec = serveJSON(t, f.handler, http.MethodPost, path, map[string]any{"expected_path": wt, "force": true})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"terminal":"left_open","branch":"x","branch_deleted":true}`, rec.Body.String())
+	assert.Equal(t, []string{"TERM 101"}, w.sent())
+	_, err = os.Stat(wt)
+	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestLiveCleanupRefusesWorktreeMadeByHand(t *testing.T) {
+	root, wt := gitWorktreeOfApp(t, t.TempDir())
+	session := liveTestSession(live.StatusIdle)
+	session.Cwd = wt
+	src := &liveTestSource{}
+	src.set(session)
+	f := newLiveFixture(t, src)
+	w := newLifecycleWorld(101)
+	// The server's own records, in its data dir, do not hold the worktree.
+	useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "builtin"}, nil)
+	svc, err := lifecycle.New(lifecycle.Config{
+		Roots:     []string{root},
+		Home:      t.TempDir(),
+		Sessions:  serverLiveSessions{f.srv},
+		Processes: w,
+		Signal:    w,
+		Worktrees: f.srv.liveLifecycle.worktrees,
+	})
+	require.NoError(t, err)
+	f.srv.liveLifecycle.set(svc, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "builtin"})
+
+	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions/"+session.ID+"/cleanup", nil)
+
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"code":"not_app_worktree"`)
+	assert.Empty(t, w.sent())
+	_, err = os.Stat(wt)
+	require.NoError(t, err)
+}
+
 func TestLiveSessionActionErrors(t *testing.T) {
 	const id = "aaaaaaaa-0000-4000-8000-000000000001"
 	tests := []struct {
@@ -420,6 +539,38 @@ func TestLiveSummaries(t *testing.T) {
 		rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/summaries", map[string]any{"ids": []string{}})
 		assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	})
+}
+
+func TestLiveSettingsSaveKeepsSummaries(t *testing.T) {
+	session := liveTestSession(live.StatusIdle)
+	transcript := filepath.Join(t.TempDir(), "s.jsonl")
+	require.NoError(t, os.WriteFile(transcript, []byte(
+		`{"type":"user","message":{"role":"user","content":"Add a dark mode toggle"}}`+"\n"), 0o600))
+	session.TranscriptPath = transcript
+	src := &liveTestSource{}
+	src.set(session)
+	f := newLiveFixture(t, src)
+	// A claude that cannot start: a service that made a summarizer of its
+	// own on the save would answer with its error.
+	f.srv.livePrint = &lifecycle.ExecPrintRunner{Bin: filepath.Join(t.TempDir(), "missing-claude")}
+	print := &fakePrint{}
+	settings := livecfg.Settings{RepoRoots: []string{}, DefaultTerminal: "builtin", Summaries: true}
+	useLifecycle(t, f.srv, newLifecycleWorld(), settings, print)
+	body := map[string]any{"ids": []string{session.ID}}
+
+	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/summaries", body)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rec = serveJSON(t, f.handler, http.MethodPut, "/api/v1/live/settings", map[string]any{
+		"repo_roots": []string{}, "worktree_dir": "", "default_terminal": "iterm", "summaries": true, "create_pr_prompt": "",
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rec = serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/summaries", body)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	result := decodeBody[liveSummariesResponse](t, rec.Body.Bytes()).Summaries[session.ID]
+	require.NotNil(t, result.Summary, result.Error)
+	assert.Equal(t, "Adding the dark mode toggle.", result.Summary.Text)
+	assert.Equal(t, 1, print.calls, "the summary made before the save is still kept")
 }
 
 func TestLiveMeta(t *testing.T) {
