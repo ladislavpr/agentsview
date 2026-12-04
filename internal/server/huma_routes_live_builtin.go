@@ -3,51 +3,96 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"go.kenn.io/agentsview/internal/db"
 	"go.kenn.io/agentsview/internal/live"
 	"go.kenn.io/agentsview/internal/live/pty"
+	"go.kenn.io/agentsview/internal/parser"
 )
 
 // builtinOpenerID is the resume opener that resumes a Claude Code session
 // in a built-in terminal.
 const builtinOpenerID = "builtin"
 
+// builtinShutdownGrace is how long the built-in terminals get to end at
+// shutdown, alongside the HTTP server's, before what ignores the hangup is
+// killed.
+const builtinShutdownGrace = 2 * time.Second
+
 // liveBuiltin holds the built-in terminals the server runs.
 type liveBuiltin struct {
 	host     *pty.Host
 	launcher *pty.Launcher
-	// source scans the running sessions at shutdown, when the live
-	// monitor's lifetime has already ended.
+	// source scans the running sessions; the live monitor reads it through
+	// recorded.
 	source live.Source
-	// records is the file that keeps the sessions to resume at the next
-	// start; empty without a data dir, when nothing is kept.
-	records string
+	// records keeps the sessions to resume at the next start; nil without
+	// a data dir, when nothing is kept.
+	records *pty.Records
 	// resume reopens a recorded session; the launcher's Resume.
-	resume func(ctx context.Context, sessionID string, opts pty.ResumeOptions) (pty.Info, error)
+	resume func(ctx context.Context, sessionID string, opts pty.ResumeOptions) (pty.Launch, error)
 }
 
 // newLiveBuiltin creates the built-in terminal host from cfg. A terminal
 // that runs holds off the idle exit.
 func (s *Server) newLiveBuiltin(claudeDir string, cfg pty.Config) *liveBuiltin {
-	cfg.BeginWork = s.idle.BeginWork
-	host := pty.New(cfg)
-	b := &liveBuiltin{
-		host:     host,
-		launcher: pty.NewLauncher(host, claudeDir, serverLiveSessions{s}),
-		source:   live.NewDefaultSource(claudeDir, host, s.liveOwnProcesses()),
-	}
-	b.resume = b.launcher.Resume
+	b := &liveBuiltin{}
 	if s.dataDir != "" {
-		b.records = filepath.Join(s.dataDir, pty.RecordsFileName)
+		records, err := pty.LoadRecords(filepath.Join(s.dataDir, pty.RecordsFileName))
+		if err != nil {
+			log.Printf("built-in terminals: %v", err)
+		}
+		b.records = records
 	}
+	cfg.BeginWork = s.idle.BeginWork
+	cfg.Ended = func(id string) {
+		b.records.Ended(id)
+		b.launcher.Ended(id)
+	}
+	b.host = pty.New(cfg)
+	b.launcher = pty.NewLauncher(pty.LauncherConfig{
+		Host:      b.host,
+		ClaudeDir: claudeDir,
+		Binary:    s.cfg.Agent[string(parser.AgentClaude)].Binary,
+		Sessions:  serverLiveSessions{s},
+		Records:   b.records,
+	})
+	b.source = live.NewDefaultSource(claudeDir, b.host, s.liveOwnProcesses())
+	b.resume = b.launcher.Resume
 	return b
+}
+
+// recorded is src, whose scans keep the record of the sessions in built-in
+// terminals current: a session started there, or one that changed its ID,
+// is recorded once a scan finds it.
+func (b *liveBuiltin) recorded(src live.Source) live.Source {
+	return recordingSource{Source: src, records: b.records}
+}
+
+type recordingSource struct {
+	live.Source
+	records *pty.Records
+}
+
+func (r recordingSource) Scan(ctx context.Context) (live.Snapshot, error) {
+	snap, err := r.Source.Scan(ctx)
+	if err != nil {
+		return snap, err
+	}
+	for _, s := range snap.Sessions {
+		if s.Terminal.App == live.TerminalAppBuiltin && s.Terminal.ID != "" {
+			r.records.Track(s.Terminal.ID, s.ID)
+		}
+	}
+	return snap, nil
 }
 
 const liveTerminalSocketPath = "/api/v1/live/terminals/{id}/socket"
@@ -124,35 +169,35 @@ func (s *Server) humaLiveTerminals(ctx context.Context, _ *emptyInput) (*jsonOut
 func (s *Server) humaOpenLiveTerminal(
 	ctx context.Context, in *liveOpenTerminalInput,
 ) (*createdOutput[pty.Info], error) {
-	if err := s.requireLiveSessions(ctx); err != nil {
+	if err := s.requireLiveControl(ctx); err != nil {
 		return nil, err
 	}
 	var (
-		info pty.Info
-		err  error
+		launch pty.Launch
+		err    error
 	)
 	switch in.Body.Command {
 	case "claude":
 		if in.Body.Cwd == "" {
 			return nil, apiError(http.StatusBadRequest, "cwd is required to start a session")
 		}
-		info, err = s.builtin.launcher.Start(ctx, in.Body.Cwd)
+		launch, err = s.builtin.launcher.Start(ctx, in.Body.Cwd)
 		if errors.Is(err, pty.ErrFolderNotPlain) {
 			return nil, apiError(http.StatusBadRequest, pty.ErrBadFolder.Error())
 		}
 	case "resume":
-		info, err = s.builtin.launcher.Resume(ctx, in.Body.SessionID, pty.ResumeOptions{})
+		launch, err = s.builtin.launcher.Resume(ctx, in.Body.SessionID, pty.ResumeOptions{})
 	default:
 		return nil, apiError(http.StatusBadRequest, "command must be claude or resume")
 	}
 	if err != nil {
 		return nil, liveBuiltinError("open terminal", err)
 	}
-	return &createdOutput[pty.Info]{Status: http.StatusCreated, Body: info}, nil
+	return &createdOutput[pty.Info]{Status: http.StatusCreated, Body: launch.Info}, nil
 }
 
 func (s *Server) humaCloseLiveTerminal(ctx context.Context, in *liveTerminalInput) (*noContentOutput, error) {
-	if err := s.requireLiveSessions(ctx); err != nil {
+	if err := s.requireLiveControl(ctx); err != nil {
 		return nil, err
 	}
 	if !s.builtin.host.Close(in.ID) {
@@ -163,8 +208,10 @@ func (s *Server) humaCloseLiveTerminal(ctx context.Context, in *liveTerminalInpu
 
 // humaResumeBuiltin is the builtin resume opener: it resumes a Claude Code
 // session in a built-in terminal, in the folder its transcript belongs to.
+// The response shows the command the terminal runs and where, not the one
+// the other openers would have run.
 func (s *Server) humaResumeBuiltin(
-	ctx context.Context, session *db.Session, rawID, responseCmd string, req resumeRequest,
+	ctx context.Context, session *db.Session, rawID, _ string, req resumeRequest,
 ) (*jsonOutput[resumeResponse], error) {
 	if session.Agent != "claude" {
 		return nil, apiError(http.StatusBadRequest, "built-in terminals only resume Claude sessions")
@@ -172,7 +219,7 @@ func (s *Server) humaResumeBuiltin(
 	if err := s.requireLiveControl(ctx); err != nil {
 		return nil, err
 	}
-	info, err := s.builtin.launcher.Resume(ctx, rawID, pty.ResumeOptions{
+	launch, err := s.builtin.launcher.Resume(ctx, rawID, pty.ResumeOptions{
 		SkipPermissions: req.SkipPermissions,
 		ForkSession:     req.ForkSession,
 	})
@@ -182,9 +229,9 @@ func (s *Server) humaResumeBuiltin(
 	return &jsonOutput[resumeResponse]{Body: resumeResponse{
 		Launched:   true,
 		Terminal:   "Built-in terminal",
-		TerminalID: info.ID,
-		Command:    responseCmd,
-		Cwd:        info.Cwd,
+		TerminalID: launch.ID,
+		Command:    commandWithDir(launch.Command, launch.Cwd),
+		Cwd:        launch.Cwd,
 	}}, nil
 }
 
@@ -210,33 +257,31 @@ func liveBuiltinError(name string, err error) error {
 	}
 }
 
-// shutdownBuiltinTerminals records the Claude Code sessions still running
-// in built-in terminals, to resume them at the next start, then closes
-// every terminal. It scans with the shutdown's ctx: the live monitor's
-// lifetime has ended by now.
+// shutdownBuiltinTerminals closes every built-in terminal. The record of
+// their sessions is current already, and stays for the next start. The
+// terminals get builtinShutdownGrace of ctx; what ignores the hangup is
+// killed then.
 func (s *Server) shutdownBuiltinTerminals(ctx context.Context) error {
 	b := s.builtin
 	if b == nil {
 		return nil
 	}
-	if b.records != "" && anyRunning(b.host.List()) {
-		snap, err := b.source.Scan(ctx)
-		if err != nil {
-			log.Printf("built-in terminals: scan at shutdown: %v", err)
-		} else if plan := pty.PlanQuit(snap, b.host.IsRunning); len(plan.Sessions) > 0 {
-			if err := pty.SaveRecords(b.records, plan.Sessions); err != nil {
-				log.Printf("built-in terminals: %v", err)
-			} else {
-				log.Printf("built-in terminals: recorded %d sessions to resume at the next start", len(plan.Sessions))
-			}
-		}
+	ctx, cancel := context.WithTimeout(ctx, builtinShutdownGrace)
+	defer cancel()
+	if err := b.host.Shutdown(ctx); err != nil {
+		return fmt.Errorf("built-in terminals: %w", err)
 	}
-	return b.host.Shutdown(ctx)
+	return nil
 }
 
-func anyRunning(terminals []pty.Info) bool {
-	for _, t := range terminals {
-		if !t.Exited {
+// resumeFailedForGood reports whether a recorded session's resume failed
+// for a reason the next start would meet again; it is not kept.
+func resumeFailedForGood(err error) bool {
+	for _, target := range []error{
+		pty.ErrInvalidSessionID, pty.ErrRunning, pty.ErrNoTranscript, pty.ErrUnknownFolder,
+		pty.ErrFolderNotPlain, pty.ErrFolderGone, pty.ErrUnsupported,
+	} {
+		if errors.Is(err, target) {
 			return true
 		}
 	}
@@ -244,27 +289,33 @@ func anyRunning(terminals []pty.Info) bool {
 }
 
 // ReopenBuiltinTerminals resumes, each once, the Claude Code sessions that
-// ran in built-in terminals when the server last stopped, and deletes
-// their record. Call it once, when a real daemon has started listening.
+// ran in built-in terminals when the server last stopped, with the flags
+// they ran with. A session whose resume failed for a passing reason (the
+// server stopping, a scan or a pty that failed) stays for the next start.
+// Call it once, when a real daemon has started listening.
 func (s *Server) ReopenBuiltinTerminals(ctx context.Context) {
 	b := s.builtin
-	if b == nil || b.records == "" || s.requireLiveSessions(ctx) != nil {
+	if b == nil || s.requireLiveSessions(ctx) != nil {
 		return
 	}
-	ids, err := pty.TakeRecords(b.records)
-	if err != nil {
-		log.Printf("built-in terminals: %v", err)
-	}
-	if len(ids) == 0 {
+	records := b.records.Take()
+	if len(records) == 0 {
 		return
 	}
-	reopened := 0
-	for _, id := range ids {
-		if _, err := b.resume(ctx, id, pty.ResumeOptions{}); err != nil {
+	reopened, kept := 0, 0
+	for _, rec := range records {
+		_, err := b.resume(ctx, rec.SessionID, pty.ResumeOptions{SkipPermissions: rec.SkipPermissions})
+		switch {
+		case err == nil:
+			reopened++
+		case resumeFailedForGood(err):
 			log.Printf("built-in terminals: resume a recorded session: %v", err)
+		default:
+			log.Printf("built-in terminals: resume a recorded session, kept for the next start: %v", err)
+			kept++
 			continue
 		}
-		reopened++
+		b.records.Settle(rec.SessionID)
 	}
-	log.Printf("built-in terminals: reopened %d of %d recorded sessions", reopened, len(ids))
+	log.Printf("built-in terminals: reopened %d of %d recorded sessions, %d kept", reopened, len(records), kept)
 }

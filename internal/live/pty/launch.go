@@ -1,8 +1,6 @@
 package pty
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -11,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 	"unicode"
@@ -58,6 +57,23 @@ type Sessions interface {
 // opener opens terminals; *Host is one.
 type opener interface {
 	Open(ctx context.Context, req OpenRequest) (Info, error)
+	IsRunning(id string) bool
+}
+
+// LauncherConfig configures a Launcher.
+type LauncherConfig struct {
+	// Host runs the terminals.
+	Host *Host
+	// ClaudeDir is Claude Code's configuration directory; transcripts are
+	// under ClaudeDir/projects.
+	ClaudeDir string
+	// Binary is the Claude Code executable the terminals run; "claude",
+	// found on the shell's PATH, when empty.
+	Binary string
+	// Sessions tells what runs.
+	Sessions Sessions
+	// Records, when set, keeps each resumed session for the next start.
+	Records *Records
 }
 
 // Launcher starts Claude Code in built-in terminals: a new session in a
@@ -67,22 +83,32 @@ type opener interface {
 type Launcher struct {
 	terminals opener
 	claudeDir string
+	binary    string
 	sessions  Sessions
+	records   *Records
 	now       func() time.Time
 
 	mu     sync.Mutex
-	recent map[string]time.Time
+	recent map[string]reservation
 }
 
-// NewLauncher returns a Launcher that opens terminals on host, finds
-// transcripts under claudeDir/projects, and asks sessions what runs.
-func NewLauncher(host *Host, claudeDir string, sessions Sessions) *Launcher {
+// reservation marks a session being resumed, or resumed at, in the
+// terminal named once it opened.
+type reservation struct {
+	at       time.Time
+	terminal string
+}
+
+// NewLauncher returns a Launcher.
+func NewLauncher(cfg LauncherConfig) *Launcher {
 	return &Launcher{
-		terminals: host,
-		claudeDir: claudeDir,
-		sessions:  sessions,
+		terminals: cfg.Host,
+		claudeDir: cfg.ClaudeDir,
+		binary:    cfg.Binary,
+		sessions:  cfg.Sessions,
+		records:   cfg.Records,
 		now:       time.Now,
-		recent:    map[string]time.Time{},
+		recent:    map[string]reservation{},
 	}
 }
 
@@ -94,80 +120,156 @@ type ResumeOptions struct {
 	ForkSession bool
 }
 
-// Resume runs `claude --resume <id>` in a new terminal, in the folder the
-// session's transcript belongs to. It refuses a session that runs or was
-// resumed in the last 30 seconds, unless it forks the session.
-func (l *Launcher) Resume(ctx context.Context, sessionID string, opts ResumeOptions) (Info, error) {
-	if !IsSessionID(sessionID) {
-		return Info{}, ErrInvalidSessionID
-	}
-	if !opts.ForkSession {
-		if !l.reserve(sessionID) {
-			return Info{}, ErrRunning
-		}
-		info, err := l.resume(ctx, sessionID, opts)
-		if err != nil {
-			l.release(sessionID)
-		}
-		return info, err
-	}
-	return l.resume(ctx, sessionID, opts)
+// Launch is a terminal the launcher opened and the command it runs.
+type Launch struct {
+	Info
+	// Command is the command the terminal's shell runs, in Info.Cwd.
+	Command string
 }
 
-func (l *Launcher) resume(ctx context.Context, sessionID string, opts ResumeOptions) (Info, error) {
+// Resume runs `claude --resume <id>` in a new terminal, in the folder the
+// session's transcript belongs to. It refuses a session that runs or was
+// resumed in the last 30 seconds, while its terminal runs, unless it forks
+// the session.
+func (l *Launcher) Resume(ctx context.Context, sessionID string, opts ResumeOptions) (Launch, error) {
+	if !IsSessionID(sessionID) {
+		return Launch{}, ErrInvalidSessionID
+	}
+	if opts.ForkSession {
+		return l.resume(ctx, sessionID, opts)
+	}
+	if !l.reserve(sessionID) {
+		return Launch{}, ErrRunning
+	}
+	launch, err := l.resume(ctx, sessionID, opts)
+	if err != nil {
+		l.release(sessionID, "")
+		return launch, err
+	}
+	l.mu.Lock()
+	if r, ok := l.recent[sessionID]; ok {
+		r.terminal = launch.ID
+		l.recent[sessionID] = r
+	}
+	l.mu.Unlock()
+	if !l.terminals.IsRunning(launch.ID) {
+		// It ended before the terminal was noted: Ended came too early.
+		l.release(sessionID, launch.ID)
+	}
+	return launch, nil
+}
+
+func (l *Launcher) resume(ctx context.Context, sessionID string, opts ResumeOptions) (Launch, error) {
 	if !opts.ForkSession {
 		running, err := l.running(ctx, sessionID)
 		if err != nil {
-			return Info{}, err
+			return Launch{}, err
 		}
 		if running {
-			return Info{}, ErrRunning
+			return Launch{}, ErrRunning
 		}
 	}
 	dir, err := LocateTranscriptFolder(filepath.Join(l.claudeDir, "projects"), sessionID)
 	if err != nil {
-		return Info{}, err
+		return Launch{}, err
 	}
-	command := "claude --resume " + sessionID
+	args := []string{"--resume", sessionID}
 	if opts.SkipPermissions {
-		command += " --dangerously-skip-permissions"
+		args = append(args, "--dangerously-skip-permissions")
 	}
 	if opts.ForkSession {
-		command += " --fork-session"
+		args = append(args, "--fork-session")
 	}
-	return l.terminals.Open(ctx, OpenRequest{Command: command, Cwd: dir, Title: filepath.Base(dir)})
+	command := l.command(args...)
+	info, err := l.terminals.Open(ctx, OpenRequest{Command: command, Cwd: dir, Title: filepath.Base(dir)})
+	if err != nil {
+		return Launch{}, err
+	}
+	rec := Record{SessionID: sessionID, SkipPermissions: opts.SkipPermissions}
+	if opts.ForkSession {
+		// The fork's own ID is not known yet; the live scan names it.
+		rec.SessionID = ""
+	}
+	l.records.Opened(info.ID, rec)
+	return Launch{Info: info, Command: command}, nil
 }
 
 // Start runs a new Claude Code session in a new terminal in cwd.
-func (l *Launcher) Start(ctx context.Context, cwd string) (Info, error) {
+func (l *Launcher) Start(ctx context.Context, cwd string) (Launch, error) {
 	if !plainPath(cwd) {
-		return Info{}, ErrFolderNotPlain
+		return Launch{}, ErrFolderNotPlain
 	}
-	return l.terminals.Open(ctx, OpenRequest{Command: "claude", Cwd: cwd, Title: filepath.Base(cwd)})
+	command := l.command()
+	info, err := l.terminals.Open(ctx, OpenRequest{Command: command, Cwd: cwd, Title: filepath.Base(cwd)})
+	if err != nil {
+		return Launch{}, err
+	}
+	return Launch{Info: info, Command: command}, nil
+}
+
+// Ended lets a session resumed in the terminal id be resumed again at once:
+// the terminal ended, so nothing runs it.
+func (l *Launcher) Ended(id string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for sessionID, r := range l.recent {
+		if r.terminal == id {
+			delete(l.recent, sessionID)
+		}
+	}
+}
+
+// command is the Claude Code command line with args, the binary quoted for
+// the shell.
+func (l *Launcher) command(args ...string) string {
+	bin := strings.TrimSpace(l.binary)
+	if bin == "" {
+		bin = "claude"
+	}
+	return strings.Join(append([]string{shellWord(bin)}, args...), " ")
+}
+
+// shellWord quotes s as one shell word, unless it is plainly one already.
+func shellWord(s string) string {
+	plain := s != "" && s[0] != '-'
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-+:@%", r)) {
+			plain = false
+			break
+		}
+	}
+	if plain {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // reserve marks a session as being resumed, unless it was resumed within
-// resumeGrace.
+// resumeGrace and its terminal has not ended since.
 func (l *Launcher) reserve(sessionID string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	for id, at := range l.recent {
-		if now.Sub(at) > resumeGrace {
+	for id, r := range l.recent {
+		if now.Sub(r.at) > resumeGrace {
 			delete(l.recent, id)
 		}
 	}
 	if _, ok := l.recent[sessionID]; ok {
 		return false
 	}
-	l.recent[sessionID] = now
+	l.recent[sessionID] = reservation{at: now}
 	return true
 }
 
-func (l *Launcher) release(sessionID string) {
+// release drops a session's reservation if it is still the one of terminal
+// (empty: not opened yet).
+func (l *Launcher) release(sessionID, terminal string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.recent, sessionID)
+	if r, ok := l.recent[sessionID]; ok && r.terminal == terminal {
+		delete(l.recent, sessionID)
+	}
 }
 
 func (l *Launcher) running(ctx context.Context, sessionID string) (bool, error) {
@@ -187,7 +289,8 @@ func (l *Launcher) running(ctx context.Context, sessionID string) (bool, error) 
 // in. Claude Code looks for the transcript under
 // <projectsDir>/<the folder, encoded>/, and moves it there when a session
 // enters a worktree. So: find the newest transcript of the session, then
-// the last folder it recorded whose encoding names its directory.
+// the last folder it recorded whose encoding names its directory and that
+// still exists.
 func LocateTranscriptFolder(projectsDir, sessionID string) (string, error) {
 	entries, err := os.ReadDir(projectsDir)
 	if err != nil {
@@ -221,47 +324,101 @@ func LocateTranscriptFolder(projectsDir, sessionID string) (string, error) {
 	if !plainPath(dir) {
 		return "", ErrFolderNotPlain
 	}
-	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+	if !isDir(dir) {
 		return "", fmt.Errorf("%w: %s", ErrFolderGone, dir)
 	}
 	return dir, nil
 }
 
-var (
-	cwdField   = []byte(`"cwd":`)
-	cwdPattern = regexp.MustCompile(`"cwd":("(?:[^"\\]|\\.)*")`)
+const (
+	// transcriptChunk is how much of a transcript is read at a time, from
+	// the end back.
+	transcriptChunk = 64 << 10
+	// maxCwdField bounds a "cwd" field, quotes and escapes included; one
+	// that crosses a chunk boundary is found whole if it is shorter.
+	maxCwdField = 16 << 10
+	// shortenedProjectName is the length Claude Code cuts a longer folder
+	// name to before it appends a hash of the whole path.
+	shortenedProjectName = 200
 )
 
-// lastRecordedCwd returns the last "cwd" the transcript records whose
-// project folder name is project, reading one line at a time.
+var cwdPattern = regexp.MustCompile(`"cwd":("(?:[^"\\]|\\.)*")`)
+
+// lastRecordedCwd returns the newest "cwd" the transcript records that
+// names its project folder, project, and is a directory; the newest that
+// names it when none is a directory any more, so the caller reports which
+// folder is gone. A cwd whose encoding is the folder name exactly is
+// preferred over one that only matches the part of a long name Claude Code
+// kept. It reads the transcript from the end back, a chunk at a time, so a
+// long transcript costs no more memory than a short one.
 func lastRecordedCwd(path, project string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", ErrNoTranscript
 	}
 	defer f.Close()
-	r := bufio.NewReader(f)
-	found := ""
-	for {
-		line, err := r.ReadBytes('\n')
-		if bytes.Contains(line, cwdField) {
-			for _, m := range cwdPattern.FindAllSubmatch(line, -1) {
-				var cwd string
-				if json.Unmarshal(m[1], &cwd) != nil {
-					continue
+	st, err := f.Stat()
+	if err != nil {
+		return "", fmt.Errorf("pty: read transcript: %w", err)
+	}
+	var newestExact, newestShortened, shortened string
+	buf := make([]byte, transcriptChunk+maxCwdField)
+	// tail is the start of the region read before: the bytes after the
+	// current chunk, so a field across the boundary is seen whole.
+	var tail []byte
+	for end := st.Size(); end > 0; {
+		start := max(0, end-transcriptChunk)
+		n := int(end - start)
+		if _, err := f.ReadAt(buf[:n], start); err != nil && !errors.Is(err, io.EOF) {
+			return "", fmt.Errorf("pty: read transcript: %w", err)
+		}
+		copy(buf[n:], tail)
+		window := buf[:n+len(tail)]
+		matches := cwdPattern.FindAllSubmatchIndex(window, -1)
+		for i := len(matches) - 1; i >= 0; i-- {
+			m := matches[i]
+			if m[0] >= n {
+				// It starts in the tail: seen with the chunk before.
+				continue
+			}
+			var cwd string
+			if json.Unmarshal(window[m[2]:m[3]], &cwd) != nil {
+				continue
+			}
+			switch name := live.ProjectDirName(cwd); {
+			case name == project:
+				if isDir(cwd) {
+					return cwd, nil
 				}
-				if live.ProjectDirName(cwd) == project {
-					found = cwd
+				if newestExact == "" {
+					newestExact = cwd
+				}
+			case len(project) > shortenedProjectName && len(name) > shortenedProjectName &&
+				name[:shortenedProjectName] == project[:shortenedProjectName]:
+				if shortened == "" && isDir(cwd) {
+					shortened = cwd
+				}
+				if newestShortened == "" {
+					newestShortened = cwd
 				}
 			}
 		}
-		if errors.Is(err, io.EOF) {
-			return found, nil
-		}
-		if err != nil {
-			return "", fmt.Errorf("pty: read transcript: %w", err)
-		}
+		tail = append(tail[:0], window[:min(len(window), maxCwdField)]...)
+		end = start
 	}
+	switch {
+	case shortened != "":
+		return shortened, nil
+	case newestExact != "":
+		return newestExact, nil
+	default:
+		return newestShortened, nil
+	}
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 // plainPath reports whether dir is an absolute path of valid UTF-8 without

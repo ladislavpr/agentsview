@@ -6,7 +6,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/v2"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -80,9 +84,9 @@ func newBuiltinFixture(t *testing.T, opts ...func(*config.Config)) *builtinFixtu
 		})
 	})
 	src := &liveTestSource{}
-	srv.live = live.NewMonitor(t.Context(), src,
+	// The monitor reads the source as the server's does, keeping the record.
+	srv.live = live.NewMonitor(t.Context(), srv.builtin.recorded(src),
 		live.WithClock(func() time.Time { return time.Now().Add(time.Hour) }))
-	srv.builtin.source = src
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), socketHangGuard)
 		defer cancel()
@@ -261,10 +265,15 @@ func TestLiveBuiltinTerminalLifecycle(t *testing.T) {
 }
 
 func TestLiveBuiltinResumeOpener(t *testing.T) {
-	f := newBuiltinFixture(t)
+	const claude = "/opt/claude tools/claude"
+	f := newBuiltinFixture(t, func(c *config.Config) {
+		c.Agent = map[string]config.AgentConfig{"claude": {Binary: claude}}
+	})
 	cwd := t.TempDir()
 	f.writeTranscript(t, builtinTestSessionID, cwd)
-	dbtest.SeedSession(t, f.db, builtinTestSessionID, "alpha")
+	// The archive remembers another folder than the transcript does.
+	elsewhere := t.TempDir()
+	dbtest.SeedSession(t, f.db, builtinTestSessionID, "alpha", func(s *db.Session) { s.Cwd = elsewhere })
 	dbtest.SeedSession(t, f.db, "codex:other", "alpha", func(s *db.Session) { s.Agent = "codex" })
 	path := "/api/v1/sessions/" + builtinTestSessionID + "/resume"
 
@@ -275,8 +284,9 @@ func TestLiveBuiltinResumeOpener(t *testing.T) {
 	assert.True(t, resp.Launched)
 	assert.NotEmpty(t, resp.TerminalID)
 	assert.Equal(t, cwd, resp.Cwd)
-	waitTerminalOutput(t, f.srv.builtin.host, resp.TerminalID,
-		"ran: claude --resume "+builtinTestSessionID+" --dangerously-skip-permissions")
+	ran := "'" + claude + "' --resume " + builtinTestSessionID + " --dangerously-skip-permissions"
+	assert.Equal(t, "cd '"+cwd+"' && "+ran, resp.Command, "what the terminal runs, and where")
+	waitTerminalOutput(t, f.srv.builtin.host, resp.TerminalID, "ran: "+ran)
 
 	// Resumed a moment ago: the UI shows that terminal instead.
 	status, data = f.do(t, http.MethodPost, path, map[string]any{"opener_id": "builtin"})
@@ -286,41 +296,75 @@ func TestLiveBuiltinResumeOpener(t *testing.T) {
 	status, data = f.do(t, http.MethodPost, "/api/v1/sessions/codex:other/resume", map[string]any{"opener_id": "builtin"})
 	assert.Equal(t, http.StatusBadRequest, status, string(data))
 	assert.Len(t, f.srv.builtin.host.List(), 1)
+
+	// Once its terminal is closed, the session resumes again at once.
+	status, data = f.do(t, http.MethodDelete, "/api/v1/live/terminals/"+resp.TerminalID, nil)
+	require.Equal(t, http.StatusNoContent, status, string(data))
+	require.Eventually(t, func() bool {
+		status, _ := f.do(t, http.MethodPost, path, map[string]any{"opener_id": "builtin"})
+		return status == http.StatusOK
+	}, socketHangGuard, 20*time.Millisecond)
 }
 
-func TestLiveBuiltinShutdownRecordsAndNextStartReopens(t *testing.T) {
+// readRecords returns the record file's content, or "" without one.
+func readRecords(t *testing.T, dataDir string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dataDir, pty.RecordsFileName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return ""
+	}
+	require.NoError(t, err)
+	return string(data)
+}
+
+// TestLiveBuiltinRecordIsCurrentWithoutAShutdown: the record follows the
+// terminals, so a crash or SIGKILL loses no session.
+func TestLiveBuiltinRecordIsCurrentWithoutAShutdown(t *testing.T) {
+	const started = "cccccccc-0000-4000-8000-000000000003"
 	f := newBuiltinFixture(t)
-	running := f.open(t, map[string]string{"command": "claude", "cwd": t.TempDir()})
-	inBuiltin := liveTestSession(live.StatusWorking)
-	inBuiltin.ID = builtinTestSessionID
-	inBuiltin.Terminal = live.Terminal{App: live.TerminalAppBuiltin, TTY: running.TTY, ID: running.ID}
-	elsewhere := liveTestSession(live.StatusWorking)
-	f.src.set(inBuiltin, elsewhere)
+	f.writeTranscript(t, builtinTestSessionID, t.TempDir())
+	dbtest.SeedSession(t, f.db, builtinTestSessionID, "alpha")
+
+	status, data := f.do(t, http.MethodPost, "/api/v1/sessions/"+builtinTestSessionID+"/resume",
+		map[string]any{"opener_id": "builtin", "skip_permissions": true})
+	require.Equal(t, http.StatusOK, status, string(data))
+	resumed := `{"session_id":"` + builtinTestSessionID + `","skip_permissions":true}`
+	assert.Equal(t, "["+resumed+"]", readRecords(t, f.dataDir), "recorded as the terminal opens")
+
+	// A new session is recorded once a scan finds it in its terminal.
+	info := f.open(t, map[string]string{"command": "claude", "cwd": t.TempDir()})
+	session := liveTestSession(live.StatusWorking)
+	session.ID = started
+	session.Terminal = live.Terminal{App: live.TerminalAppBuiltin, TTY: info.TTY, ID: info.ID}
+	f.src.set(session)
+	_, err := f.srv.live.Snapshot(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "["+resumed+`,{"session_id":"`+started+`"}]`, readRecords(t, f.dataDir))
+
+	// A closed terminal's session is dropped once its command exited.
+	status, data = f.do(t, http.MethodDelete, "/api/v1/live/terminals/"+info.ID, nil)
+	require.Equal(t, http.StatusNoContent, status, string(data))
+	require.Eventually(t, func() bool { return readRecords(t, f.dataDir) == "["+resumed+"]" },
+		socketHangGuard, 20*time.Millisecond)
+	_, err = f.srv.live.Snapshot(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "["+resumed+"]", readRecords(t, f.dataDir), "a scan of the gone terminal adds nothing")
+}
+
+func TestLiveBuiltinShutdownKeepsTheRecord(t *testing.T) {
+	f := newBuiltinFixture(t)
+	f.writeTranscript(t, builtinTestSessionID, t.TempDir())
+	info := f.open(t, map[string]string{"command": "resume", "session_id": builtinTestSessionID})
+	waitTerminalOutput(t, f.srv.builtin.host, info.ID, "ran: claude --resume")
 
 	ctx, cancel := context.WithTimeout(t.Context(), socketHangGuard)
 	defer cancel()
 	require.NoError(t, f.srv.Shutdown(ctx))
 	assert.Empty(t, f.srv.builtin.host.List())
-	records := filepath.Join(f.dataDir, pty.RecordsFileName)
-	info, err := os.Stat(records)
+	assert.Equal(t, `[{"session_id":"`+builtinTestSessionID+`"}]`, readRecords(t, f.dataDir))
+	stat, err := os.Stat(filepath.Join(f.dataDir, pty.RecordsFileName))
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
-
-	// The next server resumes each recorded session once.
-	next := newBuiltinFixture(t)
-	recorded, err := os.ReadFile(records)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(next.dataDir, pty.RecordsFileName), recorded, 0o600))
-	var resumed []string
-	next.srv.builtin.resume = func(_ context.Context, id string, opts pty.ResumeOptions) (pty.Info, error) {
-		assert.Equal(t, pty.ResumeOptions{}, opts)
-		resumed = append(resumed, id)
-		return pty.Info{}, nil
-	}
-	next.srv.ReopenBuiltinTerminals(t.Context())
-	next.srv.ReopenBuiltinTerminals(t.Context())
-	assert.Equal(t, []string{builtinTestSessionID}, resumed)
-	assert.NoFileExists(t, filepath.Join(next.dataDir, pty.RecordsFileName))
+	assert.Equal(t, os.FileMode(0o600), stat.Mode().Perm())
 }
 
 func TestLiveBuiltinShutdownWithoutTerminalsKeepsNoRecord(t *testing.T) {
@@ -328,6 +372,62 @@ func TestLiveBuiltinShutdownWithoutTerminalsKeepsNoRecord(t *testing.T) {
 	f.src.set(liveTestSession(live.StatusWorking))
 	require.NoError(t, f.srv.Shutdown(t.Context()))
 	assert.NoFileExists(t, filepath.Join(f.dataDir, pty.RecordsFileName))
+}
+
+// stubbornShell ignores the hangup, as a process that traps SIGHUP would.
+const stubbornShell = `#!/bin/sh
+trap '' HUP
+printf 'ready\n'
+while :; do sleep 1; done
+`
+
+func TestLiveBuiltinShutdownKillsWhatIgnoresTheHangup(t *testing.T) {
+	f := newBuiltinFixture(t)
+	require.NoError(t, os.WriteFile(filepath.Join(f.dataDir, "shell"), []byte(stubbornShell), 0o700))
+	info := f.open(t, map[string]string{"command": "claude", "cwd": t.TempDir()})
+	waitTerminalOutput(t, f.srv.builtin.host, info.ID, "ready")
+
+	// The server's whole shutdown has 5 s; the terminals end well within
+	// a shorter one, so the HTTP server's shutdown is not cut short.
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	require.NoError(t, f.srv.shutdownBuiltinTerminals(ctx), "killed after the hangup was ignored, before the deadline")
+	require.Eventually(t, func() bool { return syscall.Kill(info.PID, 0) != nil }, socketHangGuard, 20*time.Millisecond)
+}
+
+func TestLiveBuiltinNextStartReopensEachRecordedSessionOnce(t *testing.T) {
+	const (
+		sessionA = "aaaaaaaa-0000-4000-8000-000000000001"
+		sessionC = "cccccccc-0000-4000-8000-000000000003"
+	)
+	f := newBuiltinFixture(t)
+	path := filepath.Join(f.dataDir, pty.RecordsFileName)
+	require.NoError(t, os.WriteFile(path, []byte(`[{"session_id":"`+sessionA+`","skip_permissions":true},`+
+		`{"session_id":"`+builtinTestSessionID+`"},{"session_id":"`+sessionC+`"}]`), 0o600))
+	records, err := pty.LoadRecords(path)
+	require.NoError(t, err)
+	f.srv.builtin.records = records
+
+	var resumed []string
+	f.srv.builtin.resume = func(_ context.Context, id string, opts pty.ResumeOptions) (pty.Launch, error) {
+		resumed = append(resumed, fmt.Sprintf("%s skip=%t", id, opts.SkipPermissions))
+		switch id {
+		case builtinTestSessionID:
+			return pty.Launch{}, pty.ErrNoTranscript
+		case sessionC:
+			return pty.Launch{}, errors.New("pty: out of ptys")
+		}
+		return pty.Launch{}, nil
+	}
+	f.srv.ReopenBuiltinTerminals(t.Context())
+	f.srv.ReopenBuiltinTerminals(t.Context())
+	assert.Equal(t, []string{
+		sessionA + " skip=true",
+		builtinTestSessionID + " skip=false",
+		sessionC + " skip=false",
+	}, resumed, "each once, with the flag it ran with")
+	assert.Equal(t, `[{"session_id":"`+sessionC+`"}]`, readRecords(t, f.dataDir),
+		"what failed for a passing reason stays for the next start")
 }
 
 func TestIsLiveTerminalSocketPath(t *testing.T) {

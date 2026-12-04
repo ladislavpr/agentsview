@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +55,9 @@ func TestLocateTranscriptFolder(t *testing.T) {
 	worktree := mkdir(t, filepath.Join(root, "my.repo-wt"))
 	gone := filepath.Join(root, "gone")
 	weird := filepath.Join(root, "a"+string(rune(0x202e))+"b") // right-to-left override
+	// Claude Code names my.repo, my_repo and my-repo's folder alike.
+	twin := filepath.Join(root, "my-repo")
+	long := mkdir(t, filepath.Join(root, strings.Repeat("a", 90), strings.Repeat("b", 90), strings.Repeat("c", 90)))
 
 	tests := []struct {
 		name    string
@@ -109,6 +114,26 @@ func TestLocateTranscriptFolder(t *testing.T) {
 			wantErr: ErrUnknownFolder,
 		},
 		{
+			name: "the newest folder of the project's name that still exists",
+			setup: func(t *testing.T, projects string) {
+				t.Helper()
+				writeTranscript(t, projects, repo, sessionA, repo, twin)
+			},
+			want: repo,
+		},
+		{
+			name: "a long folder name Claude Code shortened",
+			setup: func(t *testing.T, projects string) {
+				t.Helper()
+				name := live.ProjectDirName(long)
+				require.Greater(t, len(name), 200)
+				dir := mkdir(t, filepath.Join(projects, name[:200]+"-1k2j3h"))
+				require.NoError(t, os.WriteFile(filepath.Join(dir, sessionA+".jsonl"),
+					[]byte(transcriptLine(t, long)+"\n"+transcriptLine(t, worktree)+"\n"), 0o600))
+			},
+			want: long,
+		},
+		{
 			name: "the folder is gone",
 			setup: func(t *testing.T, projects string) {
 				t.Helper()
@@ -163,6 +188,8 @@ func TestPlainPath(t *testing.T) {
 type fakeOpener struct {
 	requests []OpenRequest
 	err      error
+	// ended are the terminals whose command has exited.
+	ended map[string]bool
 }
 
 func (f *fakeOpener) Open(_ context.Context, req OpenRequest) (Info, error) {
@@ -170,8 +197,10 @@ func (f *fakeOpener) Open(_ context.Context, req OpenRequest) (Info, error) {
 		return Info{}, f.err
 	}
 	f.requests = append(f.requests, req)
-	return Info{ID: "t1", Cwd: req.Cwd}, nil
+	return Info{ID: fmt.Sprintf("t%d", len(f.requests)), Cwd: req.Cwd}, nil
 }
+
+func (f *fakeOpener) IsRunning(id string) bool { return !f.ended[id] }
 
 type fakeSessions struct {
 	sessions []live.Session
@@ -187,7 +216,7 @@ func newTestLauncher(t *testing.T) (*Launcher, *fakeOpener, *fakeSessions, *time
 	claudeDir := t.TempDir()
 	repo := mkdir(t, filepath.Join(t.TempDir(), "repo"))
 	writeTranscript(t, filepath.Join(claudeDir, "projects"), repo, sessionA, repo)
-	opener := &fakeOpener{}
+	opener := &fakeOpener{ended: map[string]bool{}}
 	sessions := &fakeSessions{}
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	l := &Launcher{
@@ -195,16 +224,17 @@ func newTestLauncher(t *testing.T) (*Launcher, *fakeOpener, *fakeSessions, *time
 		claudeDir: claudeDir,
 		sessions:  sessions,
 		now:       func() time.Time { return now },
-		recent:    map[string]time.Time{},
+		recent:    map[string]reservation{},
 	}
 	return l, opener, sessions, &now, repo
 }
 
 func TestResumeOpensClaudeInTheTranscriptsFolder(t *testing.T) {
 	l, opener, _, _, repo := newTestLauncher(t)
-	info, err := l.Resume(t.Context(), sessionA, ResumeOptions{})
+	launch, err := l.Resume(t.Context(), sessionA, ResumeOptions{})
 	require.NoError(t, err)
-	assert.Equal(t, "t1", info.ID)
+	assert.Equal(t, "t1", launch.ID)
+	assert.Equal(t, "claude --resume "+sessionA, launch.Command)
 	assert.Equal(t, []OpenRequest{{Command: "claude --resume " + sessionA, Cwd: repo, Title: "repo"}}, opener.requests)
 }
 
@@ -215,6 +245,35 @@ func TestResumeFlags(t *testing.T) {
 	require.NoError(t, err, "a fork starts a new session, so the original may run")
 	require.Len(t, opener.requests, 1)
 	assert.Equal(t, "claude --resume "+sessionA+" --dangerously-skip-permissions --fork-session", opener.requests[0].Command)
+}
+
+func TestLauncherRunsTheConfiguredClaude(t *testing.T) {
+	tests := []struct {
+		binary string
+		want   string
+	}{
+		{"", "claude"},
+		{"  /opt/bin/claude ", "/opt/bin/claude"},
+		{"/Users/me/Claude Tools/claude", `'/Users/me/Claude Tools/claude'`},
+		{"/opt/it's/claude", `'/opt/it'\''s/claude'`},
+		{"-x", `'-x'`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.binary, func(t *testing.T) {
+			l, opener, _, _, repo := newTestLauncher(t)
+			l.binary = tt.binary
+			resumed, err := l.Resume(t.Context(), sessionA, ResumeOptions{SkipPermissions: true})
+			require.NoError(t, err)
+			started, err := l.Start(t.Context(), repo)
+			require.NoError(t, err)
+			assert.Equal(t, []OpenRequest{
+				{Command: tt.want + " --resume " + sessionA + " --dangerously-skip-permissions", Cwd: repo, Title: "repo"},
+				{Command: tt.want, Cwd: repo, Title: "repo"},
+			}, opener.requests)
+			assert.Equal(t, opener.requests[0].Command, resumed.Command, "the launch names what ran")
+			assert.Equal(t, opener.requests[1].Command, started.Command)
+		})
+	}
 }
 
 func TestResumeRefusesARunningOrJustResumedSession(t *testing.T) {
@@ -238,6 +297,29 @@ func TestResumeRefusesARunningOrJustResumedSession(t *testing.T) {
 	assert.Len(t, opener.requests, 2)
 }
 
+func TestResumeAgainOnceItsTerminalEnded(t *testing.T) {
+	l, opener, _, _, _ := newTestLauncher(t)
+	first, err := l.Resume(t.Context(), sessionA, ResumeOptions{})
+	require.NoError(t, err)
+
+	l.Ended("another-terminal")
+	_, err = l.Resume(t.Context(), sessionA, ResumeOptions{})
+	require.ErrorIs(t, err, ErrRunning, "another terminal's end frees nothing")
+
+	l.Ended(first.ID)
+	second, err := l.Resume(t.Context(), sessionA, ResumeOptions{})
+	require.NoError(t, err, "the terminal closed within the grace: nothing runs the session")
+
+	// A terminal that ended before Resume returned frees its session too.
+	opener.ended["t3"] = true
+	l.Ended(second.ID)
+	_, err = l.Resume(t.Context(), sessionA, ResumeOptions{})
+	require.NoError(t, err)
+	_, err = l.Resume(t.Context(), sessionA, ResumeOptions{})
+	require.NoError(t, err)
+	assert.Len(t, opener.requests, 4)
+}
+
 func TestResumeReleasesTheSessionWhenItFails(t *testing.T) {
 	l, opener, sessions, _, _ := newTestLauncher(t)
 	opener.err = errors.New("no pty")
@@ -252,6 +334,26 @@ func TestResumeReleasesTheSessionWhenItFails(t *testing.T) {
 	sessions.err = nil
 	_, err = l.Resume(t.Context(), sessionA, ResumeOptions{})
 	assert.NoError(t, err)
+}
+
+func TestResumeKeepsTheSessionForTheNextStart(t *testing.T) {
+	l, _, _, _, _ := newTestLauncher(t)
+	path := filepath.Join(t.TempDir(), RecordsFileName)
+	records, err := LoadRecords(path)
+	require.NoError(t, err)
+	l.records = records
+
+	_, err = l.Resume(t.Context(), sessionA, ResumeOptions{SkipPermissions: true})
+	require.NoError(t, err)
+	assert.JSONEq(t, `[{"session_id":"`+sessionA+`","skip_permissions":true}]`, readFile(t, path),
+		"kept before any shutdown, so a crash loses nothing")
+
+	_, err = l.Resume(t.Context(), sessionA, ResumeOptions{ForkSession: true})
+	require.NoError(t, err)
+	assert.JSONEq(t, `[{"session_id":"`+sessionA+`","skip_permissions":true}]`, readFile(t, path),
+		"a fork's ID is not known until a scan finds it")
+	records.Track("t2", sessionB)
+	assert.JSONEq(t, `[{"session_id":"`+sessionA+`","skip_permissions":true},{"session_id":"`+sessionB+`"}]`, readFile(t, path))
 }
 
 func TestResumeRefusesWhatIsNotASessionID(t *testing.T) {
@@ -274,4 +376,39 @@ func TestStartOpensClaudeInAFolder(t *testing.T) {
 	_, err = l.Start(t.Context(), repo+"\n")
 	require.ErrorIs(t, err, ErrFolderNotPlain)
 	assert.Len(t, opener.requests, 1)
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	return string(data)
+}
+
+// TestLocateTranscriptFolderAcrossChunks: the transcript is read from the
+// end back a chunk at a time; a cwd across a chunk boundary is found whole.
+func TestLocateTranscriptFolderAcrossChunks(t *testing.T) {
+	root := t.TempDir()
+	repo := mkdir(t, filepath.Join(root, "my.repo"))
+	older := mkdir(t, filepath.Join(root, "my_repo"))
+	newest := transcriptLine(t, repo)
+	field := strings.Index(newest, `"cwd":`)
+	require.Positive(t, field)
+	for _, k := range []int{0, 1, 7, 12, len(newest) - field - 1} {
+		t.Run(strconv.Itoa(k), func(t *testing.T) {
+			// The chunk boundary falls k bytes into the newest cwd field;
+			// the filler after it holds no cwd.
+			filler := transcriptChunk + field + k - len(newest) - 1
+			pad := `{"pad":"` + strings.Repeat("x", filler-len(`{"pad":""}`)-1) + `"}` + "\n"
+			require.Len(t, pad, filler)
+			projects := filepath.Join(t.TempDir(), "projects")
+			dir := mkdir(t, filepath.Join(projects, live.ProjectDirName(repo)))
+			content := transcriptLine(t, older) + "\n" + newest + "\n" + pad
+			require.NoError(t, os.WriteFile(filepath.Join(dir, sessionA+".jsonl"), []byte(content), 0o600))
+
+			got, err := LocateTranscriptFolder(projects, sessionA)
+			require.NoError(t, err)
+			assert.Equal(t, repo, got)
+		})
+	}
 }

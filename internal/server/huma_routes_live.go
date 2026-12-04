@@ -33,7 +33,7 @@ func (s *Server) registerLiveRoutes() {
 		}
 		// The tracker runs git and gh only while someone watches the
 		// live sessions (see live.Monitor).
-		s.live = live.NewMonitor(lifetime, s.builtin.source, live.WithWork(work.NewTracker(work.Config{})))
+		s.live = live.NewMonitor(lifetime, s.builtin.recorded(s.builtin.source), live.WithWork(work.NewTracker(work.Config{})))
 	}
 	group := huma.NewGroup(s.api, "/api/v1/live")
 	configureRouteGroup(group, "Live")

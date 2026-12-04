@@ -8,95 +8,100 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"go.kenn.io/agentsview/internal/live"
 )
 
 const sessionB = "bbbbbbbb-0000-4000-8000-000000000002"
 
-func builtinSession(id, terminalID string, status live.Status) live.Session {
-	return live.Session{
-		ID:       id,
-		Status:   status,
-		Terminal: live.Terminal{App: live.TerminalAppBuiltin, ID: terminalID},
-	}
-}
-
-func TestPlanQuit(t *testing.T) {
-	const sessionC = "cccccccc-0000-4000-8000-000000000003"
-	snap := live.Snapshot{Sessions: []live.Session{
-		builtinSession(sessionA, "t1", live.StatusWorking),
-		builtinSession(sessionB, "t2", live.StatusWaiting),
-		builtinSession(sessionC, "t3", live.StatusIdle),
-		builtinSession("dddddddd-0000-4000-8000-000000000004", "t4", live.StatusWorking), // its terminal ended
-		builtinSession("pid-42", "t5", live.StatusIdle),                                  // no session ID yet
-		{ID: "eeeeeeee-0000-4000-8000-000000000005", Status: live.StatusWorking, Terminal: live.Terminal{App: "iterm"}},
-	}}
-	running := map[string]bool{"t1": true, "t2": true, "t3": true, "t5": true}
-	plan := PlanQuit(snap, func(id string) bool { return running[id] })
-
-	ids := func(sessions []live.Session) []string {
-		var out []string
-		for _, s := range sessions {
-			out = append(out, s.ID)
-		}
-		return out
-	}
-	assert.Equal(t, []string{sessionA, sessionB, sessionC}, ids(plan.Sessions))
-	assert.Equal(t, []string{sessionA, sessionB}, ids(plan.MidTurn))
-}
-
-func TestRecordsAreOwnerOnlyAndTakenOnce(t *testing.T) {
+func TestRecordsFollowTheTerminals(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "data", RecordsFileName)
-	sessions := []live.Session{{ID: sessionA}, {ID: sessionB}}
-	require.NoError(t, SaveRecords(path, sessions))
+	r, err := LoadRecords(path)
+	require.NoError(t, err)
+
+	r.Opened("t1", Record{SessionID: sessionA, SkipPermissions: true})
+	assert.JSONEq(t, `[{"session_id":"`+sessionA+`","skip_permissions":true}]`, readFile(t, path),
+		"written as the terminal opens, not at shutdown")
 	if runtime.GOOS != "windows" {
 		info, err := os.Stat(path)
 		require.NoError(t, err)
 		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 	}
 
-	ids, err := TakeRecords(path)
-	require.NoError(t, err)
-	assert.Equal(t, []string{sessionA, sessionB}, ids)
-	ids, err = TakeRecords(path)
-	require.NoError(t, err)
-	assert.Empty(t, ids, "a failing resume is not repeated at every start")
+	r.Opened("t2", Record{})
+	r.Track("t3", "pid-42")
+	assert.JSONEq(t, `[{"session_id":"`+sessionA+`","skip_permissions":true}]`, readFile(t, path),
+		"no session ID yet, nothing to resume")
+	r.Track("t2", sessionB)
+	assert.JSONEq(t, `[{"session_id":"`+sessionA+`","skip_permissions":true},{"session_id":"`+sessionB+`"}]`, readFile(t, path))
 
-	require.NoError(t, SaveRecords(path, sessions))
-	require.NoError(t, SaveRecords(path, nil))
-	_, err = os.Stat(path)
-	assert.True(t, os.IsNotExist(err), "no sessions, no record")
+	r.Ended("t1")
+	r.Track("t1", sessionA)
+	assert.JSONEq(t, `[{"session_id":"`+sessionB+`"}]`, readFile(t, path),
+		"an ended terminal is dropped, and a scan from before its end adds nothing")
+
+	r.Ended("t2")
+	assert.NoFileExists(t, path, "no sessions, no record")
 }
 
-func TestTakeRecordsDropsJunk(t *testing.T) {
+func TestRecordsCarriedOverUntilSettled(t *testing.T) {
 	path := filepath.Join(t.TempDir(), RecordsFileName)
+	require.NoError(t, os.WriteFile(path,
+		[]byte(`[{"session_id":"`+sessionA+`","skip_permissions":true},{"session_id":"`+sessionB+`"}]`), 0o600))
+	r, err := LoadRecords(path)
+	require.NoError(t, err)
+
+	taken := r.Take()
+	assert.Equal(t, []Record{{SessionID: sessionA, SkipPermissions: true}, {SessionID: sessionB}}, taken)
+	assert.Empty(t, r.Take(), "each is resumed once per start")
+
+	// A new terminal keeps the sessions not settled yet: a crash while
+	// they resume loses none.
+	r.Opened("t1", Record{SessionID: sessionA, SkipPermissions: true})
+	r.Settle(sessionA)
+	assert.JSONEq(t, `[{"session_id":"`+sessionA+`","skip_permissions":true},{"session_id":"`+sessionB+`"}]`, readFile(t, path))
+
+	next, err := LoadRecords(path)
+	require.NoError(t, err)
+	r.Ended("t1")
+	assert.JSONEq(t, `[{"session_id":"`+sessionB+`"}]`, readFile(t, path), "the unsettled one stays for the next start")
+	assert.Len(t, next.Take(), 2)
+}
+
+func TestLoadRecordsDropsJunk(t *testing.T) {
 	tests := []struct {
 		name    string
 		data    string
-		want    []string
+		want    []Record
 		wantErr bool
 	}{
 		{
-			name: "entries that are not session IDs",
-			data: `[{"session_id":1},null,{"session_id":"pid-4"},{"session_id":"` + sessionB + `"},{"session_id":"` + sessionB + `"}]`,
-			want: []string{sessionB},
+			name: "entries that are not valid records",
+			data: `[{"session_id":1},null,{"session_id":"pid-4"},{"session_id":"` + sessionA + `","skip_permissions":"yes"},` +
+				`{"session_id":"` + sessionB + `","skip_permissions":true,"other":1},{"session_id":"` + sessionB + `"}]`,
+			want: []Record{{SessionID: sessionB, SkipPermissions: true}},
 		},
 		{name: "not JSON", data: `{nope`, wantErr: true},
 		{name: "not a list", data: `{"session_id":"` + sessionA + `"}`, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), RecordsFileName)
 			require.NoError(t, os.WriteFile(path, []byte(tt.data), 0o600))
-			ids, err := TakeRecords(path)
+			r, err := LoadRecords(path)
 			if tt.wantErr {
 				require.Error(t, err)
 			} else {
 				require.NoError(t, err)
 			}
-			assert.Equal(t, tt.want, ids)
-			_, err = os.Stat(path)
-			assert.True(t, os.IsNotExist(err))
+			assert.Equal(t, tt.want, r.Take())
 		})
 	}
+}
+
+func TestNoRecordsKeepNothing(t *testing.T) {
+	var r *Records
+	r.Opened("t1", Record{SessionID: sessionA})
+	r.Track("t1", sessionA)
+	r.Ended("t1")
+	r.Settle(sessionA)
+	assert.Empty(t, r.Take())
 }

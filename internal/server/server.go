@@ -1605,9 +1605,12 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	srv := s.httpSrv
 	ingress := s.restrictedListener
 	s.mu.RUnlock()
-	err := s.shutdownBuiltinTerminals(ctx)
-	shutdownErrors := make(chan error, 2)
-	shutdownCount := 0
+	// The built-in terminals end alongside the HTTP server, within their
+	// own shorter deadline, so neither waits for the other.
+	shutdownErrors := make(chan error, 3)
+	shutdownCount := 1
+	go func() { shutdownErrors <- s.shutdownBuiltinTerminals(ctx) }()
+	var err error
 	if ingress != nil {
 		shutdownCount++
 		go func() { shutdownErrors <- ingress.shutdown(ctx) }()
