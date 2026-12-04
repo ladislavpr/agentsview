@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -293,4 +294,59 @@ func TestTrackerWorkFailsOnlyWhenCanceled(t *testing.T) {
 
 	_, err := f.tracker.Work(ctx, []Session{f.session()})
 	assert.ErrorIs(t, err, context.Canceled)
+}
+
+// blockingGit holds every git call until release closes, counting the
+// calls running at once.
+type blockingGit struct {
+	mu            sync.Mutex
+	running, most int
+	release       chan struct{}
+}
+
+func (b *blockingGit) run(ctx context.Context, _ string, _ ...string) ([]byte, error) {
+	b.mu.Lock()
+	b.running++
+	b.most = max(b.most, b.running)
+	b.mu.Unlock()
+	defer func() {
+		b.mu.Lock()
+		b.running--
+		b.mu.Unlock()
+	}()
+	select {
+	case <-b.release:
+	case <-ctx.Done():
+	}
+	return nil, exitCodeError{code: gitNotARepo}
+}
+
+func TestTrackerRunsAtMostFourGitProcessesAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		git := &blockingGit{release: make(chan struct{})}
+		tracker := NewTracker(Config{Git: git.run, GH: (&fakeGitHub{}).run, Home: testHome})
+		base := tempBase(t)
+		var sessions []Session
+		for i := range 10 {
+			dir := filepath.Join(base, fmt.Sprintf("s%d", i))
+			require.NoError(t, os.Mkdir(dir, 0o755))
+			sessions = append(sessions, Session{ID: fmt.Sprintf("s%d", i), Cwd: dir})
+		}
+
+		done := make(chan error, 1)
+		go func() {
+			_, err := tracker.Work(t.Context(), sessions)
+			done <- err
+		}()
+		synctest.Wait()
+		git.mu.Lock()
+		assert.Equal(t, 4, git.running, "ten sessions, four git processes")
+		git.mu.Unlock()
+
+		close(git.release)
+		require.NoError(t, <-done)
+		git.mu.Lock()
+		defer git.mu.Unlock()
+		assert.Equal(t, 4, git.most)
+	})
 }

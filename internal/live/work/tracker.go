@@ -16,6 +16,25 @@ const refreshInterval = 15 * time.Second
 // maxRealDirs bounds the cache of resolved directories.
 const maxRealDirs = 1024
 
+// maxProcesses bounds the git processes, and separately the gh processes,
+// a Tracker runs at once: one poll asks about every session in parallel.
+const maxProcesses = 4
+
+// limited returns run allowing at most n calls at a time; a call waiting
+// for its turn fails when ctx ends.
+func limited(run Runner, n int) Runner {
+	slots := make(chan struct{}, n)
+	return func(ctx context.Context, dir string, args ...string) ([]byte, error) {
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		defer func() { <-slots }()
+		return run(ctx, dir, args...)
+	}
+}
+
 // Session is what the Tracker needs to know about a live session.
 type Session struct {
 	ID string
@@ -118,8 +137,8 @@ func NewTracker(cfg Config) *Tracker {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	gh := cfg.GH
-	git := newGitInfo(cfg.Git, gh, cfg.Now)
+	gh := limited(cfg.GH, maxProcesses)
+	git := newGitInfo(limited(cfg.Git, maxProcesses), gh, cfg.Now)
 	return &Tracker{
 		git:         git,
 		transcripts: newTranscripts(cfg.Home),
