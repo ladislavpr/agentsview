@@ -19,9 +19,10 @@ var (
 )
 
 // Reattach opens a new tab, in the built-in terminal or the terminal app,
-// that attaches to the detached tmux session a session runs in.
-func (s *Service) Reattach(ctx context.Context, id, terminal string) (Launched, error) {
-	if terminal != TerminalBuiltin && terminal != TerminalApp {
+// that attaches to the detached tmux session a session runs in. app names
+// the terminal app when terminal is TerminalApp.
+func (s *Service) Reattach(ctx context.Context, id, terminal, app string) (Launched, error) {
+	if !validTerminal(terminal, app) {
 		return Launched{}, ErrInvalidTerminal
 	}
 	if s.launcher == nil {
@@ -35,6 +36,7 @@ func (s *Service) Reattach(ctx context.Context, id, terminal string) (Launched, 
 	if err != nil {
 		return Launched{}, err
 	}
+	plan.App = app
 	launched, err := s.launcher.Launch(ctx, plan)
 	if err != nil {
 		return Launched{}, fmt.Errorf("lifecycle: open terminal: %w", err)

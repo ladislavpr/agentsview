@@ -23,6 +23,7 @@ func TestReattach(t *testing.T) {
 		name     string
 		session  live.Session
 		terminal string
+		app      string
 		want     *LaunchPlan
 		wantErr  error
 	}{
@@ -31,8 +32,8 @@ func TestReattach(t *testing.T) {
 			want: &LaunchPlan{Terminal: TerminalBuiltin, Cwd: cwd, Argv: []string{"tmux", "attach-session", "-t", "=work"}, Title: "work"},
 		},
 		{
-			name: "starts in home when the folder is gone", session: detached("my session", filepath.Join(cwd, "gone")), terminal: TerminalApp,
-			want: &LaunchPlan{Terminal: TerminalApp, Cwd: home, Argv: []string{"tmux", "attach-session", "-t", "=my session"}, Title: "my session"},
+			name: "starts in home when the folder is gone", session: detached("my session", filepath.Join(cwd, "gone")), terminal: TerminalApp, app: "iterm",
+			want: &LaunchPlan{Terminal: TerminalApp, App: "iterm", Cwd: home, Argv: []string{"tmux", "attach-session", "-t", "=my session"}, Title: "my session"},
 		},
 		{
 			name: "a session a client shows", terminal: TerminalApp, wantErr: ErrNotDetached,
@@ -48,6 +49,7 @@ func TestReattach(t *testing.T) {
 		},
 		{name: "a control character in the name", session: detached("w\x1b]0;x\x07", cwd), terminal: TerminalApp, wantErr: ErrInvalidTmuxName},
 		{name: "an unknown terminal", session: detached("work", cwd), terminal: "xterm", wantErr: ErrInvalidTerminal},
+		{name: "a built-in terminal with an app", session: detached("work", cwd), terminal: TerminalBuiltin, app: "iterm", wantErr: ErrInvalidTerminal},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			launcher := &fakeLauncher{id: "t9"}
@@ -57,7 +59,7 @@ func TestReattach(t *testing.T) {
 				Launcher: launcher,
 			}, &recorder{})
 
-			launched, err := svc.Reattach(t.Context(), "s1", tt.terminal)
+			launched, err := svc.Reattach(t.Context(), "s1", tt.terminal, tt.app)
 
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)

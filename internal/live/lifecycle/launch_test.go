@@ -87,11 +87,11 @@ func newCreateFixture(t *testing.T, cfg Config) *createFixture {
 func TestCreateInRepository(t *testing.T) {
 	f := newCreateFixture(t, Config{})
 
-	created, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Terminal: TerminalApp})
+	created, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Terminal: TerminalApp, App: "terminal-app"})
 	require.NoError(t, err)
 
 	assert.Equal(t, Created{Path: f.repo, TerminalID: "term-1"}, created)
-	assert.Equal(t, []LaunchPlan{{Terminal: TerminalApp, Cwd: f.repo, Argv: []string{"claude"}, Title: "app"}}, f.launcher.plans)
+	assert.Equal(t, []LaunchPlan{{Terminal: TerminalApp, App: "terminal-app", Cwd: f.repo, Argv: []string{"claude"}, Title: "app"}}, f.launcher.plans)
 	assert.Empty(t, f.rec.called("git "+"-C "+f.repo+" worktree"))
 }
 
@@ -223,6 +223,7 @@ func TestCreateValidatesRequestBeforeRunningAnything(t *testing.T) {
 	}{
 		{"no terminal", CreateRequest{}, ErrInvalidTerminal},
 		{"unknown terminal", CreateRequest{Terminal: "iterm"}, ErrInvalidTerminal},
+		{"built-in terminal with an app", CreateRequest{Terminal: TerminalBuiltin, App: "iterm"}, ErrInvalidTerminal},
 		{"bad branch", CreateRequest{Terminal: TerminalApp, Branch: "x;rm -rf ~"}, ErrInvalidBranch},
 		{"branch as option", CreateRequest{Terminal: TerminalApp, Branch: "--orphan"}, ErrInvalidBranch},
 		{"bad base", CreateRequest{Terminal: TerminalApp, Branch: "x", BaseBranch: "-c"}, ErrInvalidBranch},

@@ -37,6 +37,9 @@ const (
 type LaunchPlan struct {
 	// Terminal is TerminalBuiltin or TerminalApp.
 	Terminal string `json:"terminal"`
+	// App names the terminal app when Terminal is TerminalApp; the
+	// launcher checks it.
+	App string `json:"app,omitempty"`
 	// Cwd is the folder to start in: an absolute path to a directory.
 	Cwd string `json:"cwd"`
 	// Argv is the program and its arguments.
@@ -80,6 +83,9 @@ type CreateRequest struct {
 	BaseBranch string `json:"base_branch,omitempty"`
 	// Terminal is TerminalBuiltin or TerminalApp.
 	Terminal string `json:"terminal"`
+	// App names the terminal app when Terminal is TerminalApp; it is
+	// passed on to the launcher.
+	App string `json:"app,omitempty"`
 	// Tmux runs claude inside tmux.
 	Tmux bool `json:"tmux,omitempty"`
 	// TmuxSession names the tmux session; the repository's name when
@@ -123,6 +129,12 @@ func tmuxNameFor(repo string) string {
 	return string(name)
 }
 
+// validTerminal reports whether terminal is TerminalBuiltin without an app
+// or TerminalApp.
+func validTerminal(terminal, app string) bool {
+	return terminal == TerminalBuiltin && app == "" || terminal == TerminalApp
+}
+
 // claudeArgv is the command a new session runs; the user's shell finds
 // claude on its PATH.
 var claudeArgv = []string{"claude"}
@@ -131,7 +143,7 @@ var claudeArgv = []string{"claude"}
 // branch's worktree when a branch is given, else in the repository
 // itself. Every check runs before anything is created.
 func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error) {
-	if req.Terminal != TerminalBuiltin && req.Terminal != TerminalApp {
+	if !validTerminal(req.Terminal, req.App) {
 		return Created{}, ErrInvalidTerminal
 	}
 	if req.Branch != "" && !ValidBranchName(req.Branch) {
@@ -169,6 +181,7 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error
 
 	plan := LaunchPlan{
 		Terminal: req.Terminal,
+		App:      req.App,
 		Cwd:      created.Path,
 		Argv:     slices.Clone(claudeArgv),
 		Title:    filepath.Base(created.Path),
