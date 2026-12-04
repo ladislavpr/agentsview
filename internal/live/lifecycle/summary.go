@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -102,9 +103,12 @@ type SummaryResult struct {
 	Error   string   `json:"error,omitempty"`
 }
 
+// closingFence matches a closing conversation tag as a model may read one.
+var closingFence = regexp.MustCompile(`(?i)</\s*conversation\s*>`)
+
 // buildUserMessage gives the model facts about the session, then the
-// conversation fenced as data. A closing tag inside the conversation is
-// escaped so it cannot end the fence.
+// conversation fenced as data. A closing tag inside the conversation, in
+// any case and spacing, is escaped so it cannot end the fence.
 func buildUserMessage(sess live.Session, excerpt string) string {
 	title := sess.Title
 	if title == "" {
@@ -118,7 +122,7 @@ func buildUserMessage(sess live.Session, excerpt string) string {
 	if branch == "" {
 		branch = "unknown"
 	}
-	fenced := strings.ReplaceAll(excerpt, "</conversation>", `<\/conversation>`)
+	fenced := closingFence.ReplaceAllString(excerpt, `<\/conversation>`)
 	return fmt.Sprintf("Title: %s\nLive status: %s\nRepository: %s, branch %s\n\n<conversation>\n%s\n</conversation>",
 		title, sess.Status, repo, branch, fenced)
 }
