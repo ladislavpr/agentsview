@@ -294,6 +294,19 @@
   "live_cleanup_body": "The session ends, its tab closes, and the worktree {path} is removed together with any uncommitted changes in it.",
   "live_cleanup_branch": "Its branch {branch} is deleted too when the app made the worktree; a worktree made by hand keeps its branch. The main checkout is never touched.",
   "live_cleanup_confirm": "Clean up",
+  "live_cleanup_risk_uncommitted": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "It has {countLabel} uncommitted file: it is lost.",
+        "countPlural=other": "It has {countLabel} uncommitted files: they are lost."
+      }
+    }
+  ],
+  "live_cleanup_risk_unpushed": "Branch {branch} has commits no open pull request contains: they are lost if the branch is deleted.",
+  "live_cleanup_risk_ack": "I understand this work is lost",
+  "live_cleanup_confirm_risky": "Clean up and lose this work",
   "live_close_done_closed": "Session ended and its terminal closed.",
   "live_close_done_left_open": "Session ended. Its terminal stays open: close it yourself.",
   "live_close_done_none": "Session ended.",

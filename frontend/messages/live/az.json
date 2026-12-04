@@ -294,6 +294,19 @@
   "live_cleanup_body": "Sessiya bitir, tabı bağlanır və {path} worktree-si içindəki commit edilməmiş dəyişikliklərlə birlikdə silinir.",
   "live_cleanup_branch": "Worktree-ni tətbiq yaradıbsa, {branch} budağı da silinir; əllə yaradılan worktree budağını saxlayır. Əsas checkout-a heç vaxt toxunulmur.",
   "live_cleanup_confirm": "Təmizlə",
+  "live_cleanup_risk_uncommitted": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Orada {countLabel} commit edilməmiş fayl var: o itiriləcək.",
+        "countPlural=other": "Orada {countLabel} commit edilməmiş fayl var: onlar itiriləcək."
+      }
+    }
+  ],
+  "live_cleanup_risk_unpushed": "{branch} budağında açıq pull request-də olmayan commit-lər var: budaq silinsə, onlar itiriləcək.",
+  "live_cleanup_risk_ack": "Bu işin itiriləcəyini anlayıram",
+  "live_cleanup_confirm_risky": "Təmizlə və bu işi itir",
   "live_close_done_closed": "Sessiya bitdi və terminalı bağlandı.",
   "live_close_done_left_open": "Sessiya bitdi. Terminalı açıq qalır: özünüz bağlayın.",
   "live_close_done_none": "Sessiya bitdi.",

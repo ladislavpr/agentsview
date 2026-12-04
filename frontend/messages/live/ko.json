@@ -294,6 +294,19 @@
   "live_cleanup_body": "세션이 종료되고 탭이 닫히며, 워크트리 {path}가 그 안의 커밋되지 않은 변경 사항과 함께 삭제됩니다.",
   "live_cleanup_branch": "앱이 만든 워크트리라면 브랜치 {branch}도 삭제됩니다. 직접 만든 워크트리는 브랜치를 유지합니다. 메인 체크아웃은 건드리지 않습니다.",
   "live_cleanup_confirm": "정리",
+  "live_cleanup_risk_uncommitted": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "커밋되지 않은 파일이 {countLabel}개 있으며, 사라집니다.",
+        "countPlural=other": "커밋되지 않은 파일이 {countLabel}개 있으며, 모두 사라집니다."
+      }
+    }
+  ],
+  "live_cleanup_risk_unpushed": "{branch} 브랜치에 열린 풀 리퀘스트에 없는 커밋이 있습니다: 브랜치가 삭제되면 이 커밋은 사라집니다.",
+  "live_cleanup_risk_ack": "이 작업이 사라진다는 것을 이해했습니다",
+  "live_cleanup_confirm_risky": "정리하고 이 작업 버리기",
   "live_close_done_closed": "세션이 종료되고 터미널이 닫혔습니다.",
   "live_close_done_left_open": "세션이 종료되었습니다. 터미널은 열려 있으니 직접 닫으세요.",
   "live_close_done_none": "세션이 종료되었습니다.",

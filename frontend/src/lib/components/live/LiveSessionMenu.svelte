@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     Button,
+    Checkbox,
     Menu,
     MenuContent,
     MenuItem,
@@ -15,13 +16,15 @@
   import { liveLifecycle, type Teardown } from "../../stores/liveLifecycle.svelte.js";
   import { liveMeta } from "../../stores/liveMeta.svelte.js";
   import { hasTranscript } from "./liveView.js";
-  import { workPlace } from "./liveWork.js";
+  import { formatCount } from "../../utils/format.js";
+  import { cleanupRisk, workPlace, type WorkAtRisk } from "./liveWork.js";
 
   /**
    * A live session's menu: edit its title, reattach a detached tmux
    * session, close it (end it and close its tab), end it and keep the tab,
    * or clean up its worktree. The ending ones ask first; what happened
-   * shows as a notice.
+   * shows as a notice. A clean-up that would lose work names it and asks
+   * the user to tick that they accept the loss before it runs.
    */
   interface Props {
     session: LiveSession;
@@ -30,9 +33,39 @@
   let { session }: Props = $props();
 
   let confirming: Teardown | null = $state(null);
+  /** What the clean-up dialog warns it loses, as the snapshot showed it
+   * when the dialog opened. A server that finds more to lose (once it
+   * checks) can set it the same way and ask again. */
+  let risk: WorkAtRisk | null = $state(null);
+  /** The user ticked that the work at risk may be lost. */
+  let acceptedLoss = $state(false);
   const place = $derived(workPlace(session));
   const busy = $derived(liveLifecycle.busy(session.id) !== null);
   const canReattach = $derived(session.orphaned && !!session.terminal.tmux);
+
+  function ask(kind: Teardown) {
+    acceptedLoss = false;
+    confirming = kind;
+  }
+
+  function askCleanup() {
+    risk = cleanupRisk(session);
+    ask("cleanup");
+  }
+
+  function riskLines(at: WorkAtRisk): string[] {
+    return [
+      ...(at.uncommitted > 0
+        ? [
+            m.live_cleanup_risk_uncommitted({
+              count: at.uncommitted,
+              countLabel: formatCount(at.uncommitted),
+            }),
+          ]
+        : []),
+      ...at.unpushed.map((branch) => m.live_cleanup_risk_unpushed({ branch })),
+    ];
+  }
 
   async function run(kind: Teardown) {
     confirming = null;
@@ -44,7 +77,7 @@
     // A close that failed may still end the session when its tab stays.
     const action =
       kind === "close" && outcome.status !== 404
-        ? { label: m.live_close_failed_kill(), onclick: () => (confirming = "kill") }
+        ? { label: m.live_close_failed_kill(), onclick: () => ask("kill") }
         : undefined;
     showFlash(outcome.error, { tone: "danger", durationMs: 8000, action });
   }
@@ -64,12 +97,14 @@
             m.live_close_body(),
             ...(session.status === "working" ? [m.live_close_body_working()] : []),
           ],
+          risk: [],
           confirm: m.live_close_confirm(),
         };
       case "kill":
         return {
           title: m.live_kill_title(),
           body: [m.live_kill_body()],
+          risk: [],
           confirm: m.live_kill_confirm(),
         };
       case "cleanup":
@@ -79,7 +114,8 @@
             m.live_cleanup_body({ path: place?.path ?? session.cwd }),
             ...(place?.branch ? [m.live_cleanup_branch({ branch: place.branch })] : []),
           ],
-          confirm: m.live_cleanup_confirm(),
+          risk: risk ? riskLines(risk) : [],
+          confirm: risk ? m.live_cleanup_confirm_risky() : m.live_cleanup_confirm(),
         };
       default:
         return null;
@@ -103,10 +139,10 @@
       {#if hasTranscript(session) || canReattach}
         <MenuSeparator />
       {/if}
-      <MenuItem tone="danger" onselect={() => (confirming = "close")}>{m.live_menu_close()}</MenuItem>
-      <MenuItem tone="danger" onselect={() => (confirming = "kill")}>{m.live_menu_kill()}</MenuItem>
+      <MenuItem tone="danger" onselect={() => ask("close")}>{m.live_menu_close()}</MenuItem>
+      <MenuItem tone="danger" onselect={() => ask("kill")}>{m.live_menu_kill()}</MenuItem>
       {#if place?.worktreeOf}
-        <MenuItem tone="danger" onselect={() => (confirming = "cleanup")}
+        <MenuItem tone="danger" onselect={askCleanup}
           >{m.live_menu_cleanup()}</MenuItem
         >
       {/if}
@@ -125,6 +161,14 @@
         {#each dialog.body as line, i (i)}
           <p>{line}</p>
         {/each}
+        {#if dialog.risk.length > 0}
+          <div class="live-confirm__risk" role="alert">
+            {#each dialog.risk as line, i (i)}
+              <p>{line}</p>
+            {/each}
+          </div>
+          <Checkbox bind:checked={acceptedLoss} label={m.live_cleanup_risk_ack()} />
+        {/if}
       </div>
     </Modal>
   {/if}
@@ -135,6 +179,7 @@
   <Button
     tone="danger"
     surface="solid"
+    disabled={(dialog?.risk.length ?? 0) > 0 && !acceptedLoss}
     onclick={() => {
       if (confirming) void run(confirming);
     }}>{dialog?.confirm}</Button
@@ -158,5 +203,12 @@
   .live-confirm p {
     margin: 0;
     overflow-wrap: anywhere;
+  }
+
+  .live-confirm__risk {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--accent-red-ink);
   }
 </style>

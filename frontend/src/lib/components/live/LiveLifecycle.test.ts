@@ -188,6 +188,9 @@ describe("LiveSessionMenu", () => {
     render(s);
     choose("Clean up worktree…");
     const text = confirmDialog().textContent!;
+    // Nothing to lose: the plain confirmation.
+    expect(confirmDialog().querySelector('[role="alert"]')).toBeNull();
+    expect(confirmButton().textContent!.trim()).toBe("Clean up");
     expect(text).toContain("the worktree /work/shop-feat-cart is removed");
     expect(text).toContain("Its branch feat/cart is deleted too when the app made the worktree");
     confirmButton().click();
@@ -238,6 +241,63 @@ describe("LiveSessionMenu", () => {
       unmount(menuA);
       unmount(menuB);
     }
+  });
+
+  it("names the work a clean-up loses and runs it only after the loss is accepted", async () => {
+    api.cleanup.mockResolvedValue({
+      terminal: "closed",
+      branch: "feat/cart",
+      branch_deleted: true,
+    });
+    const s = liveSession({
+      work: work({
+        root: "/work/shop-feat-cart",
+        main_worktree: "/work/shop",
+        changes: [
+          { path: "/work/shop-feat-cart", name: "shop", own_files: ["a.ts"], other_files: 1 },
+        ],
+        unpushed: [{ path: "/work/shop-feat-cart", name: "shop", branch: "feat/cart" }],
+      }),
+    });
+    render(s);
+    choose("Clean up worktree…");
+    const alert = confirmDialog().querySelector('[role="alert"]')!;
+    expect(alert.textContent).toContain("It has 2 uncommitted files: they are lost.");
+    expect(alert.textContent).toContain(
+      "Branch feat/cart has commits no open pull request contains: they are lost if the branch is deleted.",
+    );
+    expect(confirmButton().textContent!.trim()).toBe("Clean up and lose this work");
+    expect(confirmButton().disabled).toBe(true);
+    confirmButton().click();
+    await settle();
+    expect(api.cleanup).not.toHaveBeenCalled();
+
+    confirmDialog().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    flushSync();
+    expect(confirmButton().disabled).toBe(false);
+    confirmButton().click();
+    await settle();
+    expect(api.cleanup).toHaveBeenCalledWith({ id: s.id });
+  });
+
+  it("asks for the loss again each time the clean-up dialog opens", () => {
+    const s = liveSession({
+      work: work({
+        root: "/work/shop-feat-cart",
+        main_worktree: "/work/shop",
+        changes: [{ path: "/work/shop-feat-cart", name: "shop", own_files: [], other_files: 1 }],
+      }),
+    });
+    render(s);
+    choose("Clean up worktree…");
+    confirmDialog().querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    flushSync();
+    [...confirmDialog().querySelectorAll<HTMLButtonElement>("button")]
+      .find((b) => b.textContent!.trim() === "Cancel")!
+      .click();
+    flushSync();
+    choose("Clean up worktree…");
+    expect(confirmButton().disabled).toBe(true);
   });
 
   it("offers cleanup only in a linked worktree and reattach only for detached tmux", () => {

@@ -67,6 +67,29 @@ export function changesAt(session: LiveSession, path: string): LiveworkRepoChang
   return session.work?.changes.find((c) => c.path === path);
 }
 
+/** The work a clean-up of the session's worktree would lose. */
+export interface WorkAtRisk {
+  /** Uncommitted files in the worktree. */
+  uncommitted: number;
+  /** Branches there with commits no open pull request contains. */
+  unpushed: string[];
+}
+
+/** What cleaning up the session's worktree would lose, as the snapshot
+ * shows it, or null when it shows nothing to lose. */
+export function cleanupRisk(session: LiveSession): WorkAtRisk | null {
+  const place = workPlace(session);
+  if (!place) return null;
+  const changes = changesAt(session, place.path);
+  const uncommitted = changes ? changedFileCount(changes) : 0;
+  const unpushed: string[] = [];
+  for (const ref of session.work?.unpushed ?? []) {
+    const branch = ref.branch || place.branch || ref.name;
+    if (ref.path === place.path && !unpushed.includes(branch)) unpushed.push(branch);
+  }
+  return uncommitted > 0 || unpushed.length > 0 ? { uncommitted, unpushed } : null;
+}
+
 /** Changes in a repo the card shows no chip for otherwise: neither the
  * session's own repo nor one of the other repos it changed. */
 export function looseChanges(session: LiveSession): LiveworkRepoChanges[] {

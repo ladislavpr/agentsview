@@ -294,6 +294,19 @@
   "live_cleanup_body": "セッションが終了してタブが閉じ、ワークツリー {path} は未コミットの変更ごと削除されます。",
   "live_cleanup_branch": "アプリが作ったワークツリーならブランチ {branch} も削除されます。手動で作ったワークツリーのブランチは残ります。メインのチェックアウトには触れません。",
   "live_cleanup_confirm": "片付ける",
+  "live_cleanup_risk_uncommitted": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "未コミットのファイルが {countLabel} 件あり、失われます。",
+        "countPlural=other": "未コミットのファイルが {countLabel} 件あり、失われます。"
+      }
+    }
+  ],
+  "live_cleanup_risk_unpushed": "ブランチ {branch} には、開いているどのプルリクエストにも含まれていないコミットがあります。ブランチを削除するとこれらのコミットは失われます。",
+  "live_cleanup_risk_ack": "この作業が失われることを理解しました",
+  "live_cleanup_confirm_risky": "クリーンアップして作業を破棄",
   "live_close_done_closed": "セッションを終了し、ターミナルを閉じました。",
   "live_close_done_left_open": "セッションを終了しました。ターミナルは開いたままなので、手動で閉じてください。",
   "live_close_done_none": "セッションを終了しました。",

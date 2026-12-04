@@ -294,6 +294,19 @@
   "live_cleanup_body": "工作階段將結束，分頁關閉，工作樹 {path} 連同其中所有未提交的變更一起刪除。",
   "live_cleanup_branch": "如果工作樹是應用程式建立的，其分支 {branch} 也會被刪除；手動建立的工作樹會保留分支。主要簽出永遠不受影響。",
   "live_cleanup_confirm": "清理",
+  "live_cleanup_risk_uncommitted": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "其中有 {countLabel} 個未提交的檔案：它們將會遺失。",
+        "countPlural=other": "其中有 {countLabel} 個未提交的檔案：它們將會遺失。"
+      }
+    }
+  ],
+  "live_cleanup_risk_unpushed": "分支 {branch} 有未包含在任何開啟的拉取請求中的提交：刪除該分支後這些提交將會遺失。",
+  "live_cleanup_risk_ack": "我了解這些工作將會遺失",
+  "live_cleanup_confirm_risky": "清理並捨棄這些工作",
   "live_close_done_closed": "工作階段已結束，終端機已關閉。",
   "live_close_done_left_open": "工作階段已結束。終端機仍然開啟，請自行關閉。",
   "live_close_done_none": "工作階段已結束。",

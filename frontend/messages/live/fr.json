@@ -294,6 +294,19 @@
   "live_cleanup_body": "La session s'arrête, son onglet se ferme, et le worktree {path} est supprimé avec toutes ses modifications non validées.",
   "live_cleanup_branch": "Sa branche {branch} est aussi supprimée si l'app a créé le worktree ; un worktree créé à la main garde sa branche. Le checkout principal n'est jamais touché.",
   "live_cleanup_confirm": "Nettoyer",
+  "live_cleanup_risk_uncommitted": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Il contient {countLabel} fichier non validé : il sera perdu.",
+        "countPlural=other": "Il contient {countLabel} fichiers non validés : ils seront perdus."
+      }
+    }
+  ],
+  "live_cleanup_risk_unpushed": "La branche {branch} a des commits absents de toute pull request ouverte : ils seront perdus si la branche est supprimée.",
+  "live_cleanup_risk_ack": "Je comprends que ce travail sera perdu",
+  "live_cleanup_confirm_risky": "Nettoyer et perdre ce travail",
   "live_close_done_closed": "Session arrêtée et terminal fermé.",
   "live_close_done_left_open": "Session arrêtée. Son terminal reste ouvert : fermez-le vous-même.",
   "live_close_done_none": "Session arrêtée.",

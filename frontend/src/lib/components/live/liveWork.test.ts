@@ -3,6 +3,7 @@ import { liveSession, prStatus, sessionPr, work } from "../../test-support/liveW
 import {
   canTakePrompt,
   changesTip,
+  cleanupRisk,
   fixText,
   hiddenPrsLabel,
   looseChanges,
@@ -58,6 +59,45 @@ describe("looseChanges", () => {
       work: work({ changes: [own, other, loose], repos: [{ path: "/work/lib", name: "lib" }] }),
     });
     expect(looseChanges(s)).toEqual([loose]);
+  });
+});
+
+describe("cleanupRisk", () => {
+  const worktree = { root: "/work/shop-feat-cart", main_worktree: "/work/shop" };
+
+  it("counts the worktree's uncommitted files and names its branches no open PR has", () => {
+    const s = liveSession({
+      work: work({
+        ...worktree,
+        changes: [
+          {
+            path: "/work/shop-feat-cart",
+            name: "shop",
+            own_files: ["a.ts", "b.ts"],
+            other_files: 1,
+          },
+          // Another repo's changes survive the clean-up.
+          { path: "/work/api", name: "api", own_files: ["c.go"], other_files: 0 },
+        ],
+        unpushed: [
+          { path: "/work/shop-feat-cart", name: "shop", branch: "feat/cart" },
+          { path: "/work/api", name: "api", branch: "fix/auth" },
+        ],
+      }),
+    });
+    expect(cleanupRisk(s)).toEqual({ uncommitted: 3, unpushed: ["feat/cart"] });
+  });
+
+  it("falls back to the worktree's branch when the ref names none", () => {
+    const s = liveSession({
+      work: work({ ...worktree, unpushed: [{ path: "/work/shop-feat-cart", name: "shop" }] }),
+    });
+    expect(cleanupRisk(s)).toEqual({ uncommitted: 0, unpushed: ["feat/cart"] });
+  });
+
+  it("has nothing to lose in a clean, pushed worktree or before the work was read", () => {
+    expect(cleanupRisk(liveSession({ work: work(worktree) }))).toBeNull();
+    expect(cleanupRisk(liveSession())).toBeNull();
   });
 });
 

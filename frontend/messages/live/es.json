@@ -294,6 +294,19 @@
   "live_cleanup_body": "La sesión termina, su pestaña se cierra y el worktree {path} se elimina junto con los cambios sin confirmar que tenga.",
   "live_cleanup_branch": "Su rama {branch} también se borra si la app creó el worktree; un worktree creado a mano conserva su rama. El checkout principal nunca se toca.",
   "live_cleanup_confirm": "Limpiar",
+  "live_cleanup_risk_uncommitted": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Contiene {countLabel} archivo sin confirmar: se perderá.",
+        "countPlural=other": "Contiene {countLabel} archivos sin confirmar: se perderán."
+      }
+    }
+  ],
+  "live_cleanup_risk_unpushed": "La rama {branch} tiene commits que ninguna pull request abierta contiene: se perderán si se elimina la rama.",
+  "live_cleanup_risk_ack": "Entiendo que este trabajo se perderá",
+  "live_cleanup_confirm_risky": "Limpiar y perder este trabajo",
   "live_close_done_closed": "Sesión terminada y terminal cerrado.",
   "live_close_done_left_open": "Sesión terminada. Su terminal sigue abierto: ciérralo tú.",
   "live_close_done_none": "Sesión terminada.",
