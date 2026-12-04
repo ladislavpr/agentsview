@@ -52,6 +52,8 @@
   ],
   "live_badge_title": "En ejecución en {terminal}",
   "live_action_focus": "Mostrar terminal",
+  "live_action_answer": "Responder en la terminal",
+  "live_action_answer_short": "Responder",
   "live_action_focus_title": "Traer al frente la terminal de esta sesión (Intro)",
   "live_action_approve": "Aprobar",
   "live_action_approve_title": "Pulsar Intro en el aviso de la sesión (A)",

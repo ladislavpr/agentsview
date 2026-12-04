@@ -52,6 +52,8 @@
   ],
   "live_badge_title": "{terminal} içində işləyir",
   "live_action_focus": "Terminala keç",
+  "live_action_answer": "Terminalda cavab verin",
+  "live_action_answer_short": "Cavab verin",
   "live_action_focus_title": "Bu sessiyanın terminalını önə gətirin (Enter)",
   "live_action_approve": "Təsdiqlə",
   "live_action_approve_title": "Sessiyanın sorğusunda Return düyməsini basın (A)",

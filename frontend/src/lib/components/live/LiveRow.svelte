@@ -129,6 +129,7 @@
   class="live-row"
   class:live-row--stale={session.stale}
   class:live-row--selected={selected}
+  class:live-row--question={waiting === "question"}
   data-live-session={session.id}
   aria-current={selected ? "true" : undefined}
   aria-label={title}
@@ -174,6 +175,19 @@
 
   .live-row:hover {
     border-color: var(--border-default);
+  }
+
+  /* A question waits on the user's pick, so it stands out: purple, not
+     the selection's blue, and tinted so it still shows when selected. */
+  .live-row--question {
+    border-color: var(--accent-purple);
+    box-shadow: 0 0 0 1px var(--accent-purple);
+    background: color-mix(in srgb, var(--accent-purple) 6%, var(--bg-surface));
+  }
+
+  .live-row--question .live-row__waiting {
+    background: color-mix(in srgb, var(--accent-purple) 12%, transparent);
+    color: color-mix(in srgb, var(--accent-purple) 45%, var(--text-primary));
   }
 
   .live-row.live-row--selected {

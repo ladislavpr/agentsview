@@ -52,6 +52,8 @@
   ],
   "live_badge_title": "正在 {terminal} 中运行",
   "live_action_focus": "聚焦终端",
+  "live_action_answer": "在终端中回答",
+  "live_action_answer_short": "回答",
   "live_action_focus_title": "将此会话的终端切换到前台（Enter）",
   "live_action_approve": "批准",
   "live_action_approve_title": "在会话的提示处按 Return（A）",

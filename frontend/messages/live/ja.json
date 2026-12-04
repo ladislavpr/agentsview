@@ -52,6 +52,8 @@
   ],
   "live_badge_title": "{terminal} で実行中",
   "live_action_focus": "ターミナルを表示",
+  "live_action_answer": "ターミナルで回答",
+  "live_action_answer_short": "回答",
   "live_action_focus_title": "このセッションのターミナルを前面に表示します（Enter）",
   "live_action_approve": "承認",
   "live_action_approve_title": "セッションのプロンプトで Return を押します（A）",

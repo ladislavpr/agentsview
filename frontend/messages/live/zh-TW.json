@@ -52,6 +52,8 @@
   ],
   "live_badge_title": "正在 {terminal} 中執行",
   "live_action_focus": "聚焦終端機",
+  "live_action_answer": "在終端機中回答",
+  "live_action_answer_short": "回答",
   "live_action_focus_title": "將此工作階段的終端機切換到前景（Enter）",
   "live_action_approve": "核准",
   "live_action_approve_title": "在工作階段的提示處按 Return（A）",

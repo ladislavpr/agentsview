@@ -52,6 +52,8 @@
   ],
   "live_badge_title": "{terminal}에서 실행 중",
   "live_action_focus": "터미널로 이동",
+  "live_action_answer": "터미널에서 답하기",
+  "live_action_answer_short": "답하기",
   "live_action_focus_title": "이 세션의 터미널을 앞으로 가져옵니다 (Enter)",
   "live_action_approve": "승인",
   "live_action_approve_title": "세션 프롬프트에서 Return 키를 누릅니다 (A)",

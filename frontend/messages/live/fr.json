@@ -52,6 +52,8 @@
   ],
   "live_badge_title": "En cours dans {terminal}",
   "live_action_focus": "Afficher le terminal",
+  "live_action_answer": "Répondre dans le terminal",
+  "live_action_answer_short": "Répondre",
   "live_action_focus_title": "Mettre le terminal de cette session au premier plan (Entrée)",
   "live_action_approve": "Approuver",
   "live_action_approve_title": "Appuyer sur Entrée à l'invite de la session (A)",

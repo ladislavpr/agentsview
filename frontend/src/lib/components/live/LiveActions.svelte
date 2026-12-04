@@ -10,6 +10,7 @@
     type LiveAction,
   } from "../../stores/liveControl.svelte.js";
   import LiveReplyBox from "./LiveReplyBox.svelte";
+  import { waitingFor } from "./liveView.js";
 
   interface Props {
     session: LiveSession;
@@ -25,6 +26,9 @@
 
   const actionState = $derived(liveControl.state(session.id));
   const approvable = $derived(canApprove(session));
+  // A question is answered in the terminal: Focus becomes the one action,
+  // and stands out so a session asking something is easy to spot.
+  const question = $derived(waitingFor(session) === "question");
   const errorId = $derived(`live-action-error-${session.id}`);
 
   function label(action: LiveAction, idle: string): string {
@@ -60,7 +64,21 @@
       {label("reject", m.live_action_reject())}
     </Button>
   {/if}
-  {#if compact}
+  {#if question}
+    <Button
+      size="sm"
+      tone="workflow"
+      surface="solid"
+      busy={actionState.busy === "focus"}
+      busyLabel={m.live_action_sending()}
+      disabled={actionState.busy !== null}
+      title={m.live_action_focus_title()}
+      onclick={() => liveControl.run(session.id, "focus")}
+    >
+      <SquareTerminalIcon size="14" strokeWidth="2" aria-hidden="true" />
+      {label("focus", compact ? m.live_action_answer_short() : m.live_action_answer())}
+    </Button>
+  {:else if compact}
     <IconButton
       size="sm"
       ariaLabel={label("focus", m.live_action_focus())}

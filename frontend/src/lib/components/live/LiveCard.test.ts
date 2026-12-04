@@ -117,7 +117,9 @@ describe("LiveCard", () => {
     const buttons = [...card.querySelectorAll("button")].map((b) => b.textContent!.trim());
     expect(buttons).not.toContain("Approve");
     expect(buttons).not.toContain("Reject");
-    expect(buttons).toContain("Focus terminal");
+    expect(buttons).not.toContain("Focus terminal");
+    expect(buttons).toContain("Answer in terminal");
+    expect(card.classList).toContain("live-card--question");
   });
 
   it("asks for a reply, without tool calls, when waiting on a question", () => {

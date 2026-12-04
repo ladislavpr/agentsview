@@ -172,6 +172,7 @@
   class="live-card live-card--{session.status}"
   class:live-card--stale={session.stale}
   class:live-card--selected={selected}
+  class:live-card--question={waiting === "question"}
   data-live-session={session.id}
   aria-current={selected ? "true" : undefined}
   aria-labelledby={titleId}
@@ -238,6 +239,20 @@
 
   .live-card--waiting {
     border-color: color-mix(in srgb, var(--status-waiting) 55%, var(--border-muted));
+  }
+
+  /* A question waits on the user's pick, so it stands out: purple, not
+     the selection's blue, and tinted so it still shows when selected. */
+  .live-card--question {
+    border-color: var(--accent-purple);
+    box-shadow: 0 0 0 1px var(--accent-purple);
+    background: color-mix(in srgb, var(--accent-purple) 6%, var(--bg-surface));
+  }
+
+  .live-card--question .live-card__waiting {
+    border-left-color: var(--accent-purple);
+    background: color-mix(in srgb, var(--accent-purple) 12%, transparent);
+    color: color-mix(in srgb, var(--accent-purple) 45%, var(--text-primary));
   }
 
   .live-card--errored {

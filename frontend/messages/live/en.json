@@ -52,6 +52,8 @@
   ],
   "live_badge_title": "Running now in {terminal}",
   "live_action_focus": "Focus terminal",
+  "live_action_answer": "Answer in terminal",
+  "live_action_answer_short": "Answer",
   "live_action_focus_title": "Bring this session's terminal to the front (Enter)",
   "live_action_approve": "Approve",
   "live_action_approve_title": "Press Return at the session's prompt (A)",
