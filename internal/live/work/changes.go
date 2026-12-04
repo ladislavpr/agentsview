@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // editSlack is how much later than the session's last edit of a file it
@@ -14,10 +15,14 @@ import (
 // later was changed by someone else since (another session, the user).
 const editSlack = 2 * time.Second
 
-// unsafeText reports text with a control character (C0, DEL or C1). Such
-// text is never put into a prompt typed into a terminal.
+// unsafeText reports text that is not valid UTF-8 or has a control,
+// format (such as a bidirectional override), or line or paragraph
+// separator character: in a terminal or the UI those could act or hide
+// text. Such text is never put into a prompt typed into a terminal.
 func unsafeText(s string) bool {
-	return strings.ContainsFunc(s, unicode.IsControl)
+	return !utf8.ValidString(s) || strings.ContainsFunc(s, func(r rune) bool {
+		return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp)
+	})
 }
 
 // realFile returns path with its directory's symlinks resolved (as git

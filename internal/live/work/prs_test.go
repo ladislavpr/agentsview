@@ -78,6 +78,15 @@ func TestResolvePRsUsesTheBranchACommitOrPushReported(t *testing.T) {
 	assert.Empty(t, f.git.called("rev-parse --abbrev-ref"))
 }
 
+func TestResolvePRsReplacesAReportedBranchUnsafeToShow(t *testing.T) {
+	f := newPRsFixture(t, "a")
+
+	// A right-to-left override would show the name reversed.
+	got := f.resolve(t, dirsWork(workDir{dir: f.repo("a"), branch: "fix-\u202egnp.exe"}), "")
+
+	assert.Equal(t, []RepoRef{f.ref("a", "now-branch")}, got.otherRepos)
+}
+
 func TestResolvePRsTakesEachReposNewestWork(t *testing.T) {
 	f := newPRsFixture(t, "a")
 
@@ -140,8 +149,13 @@ func TestResolvePRsKeepsUpToTwelveCreatedPRs(t *testing.T) {
 func TestResolvePRsSkipsBranchNamesACommandLineCouldMisread(t *testing.T) {
 	f := newPRsFixture(t, "a")
 
-	for _, branch := range []string{"--upload-pack=x", "two words", "esc\x1bape"} {
+	// A reported branch (before workRepos) and the recorded or checked-out
+	// one (the fallback lookup) go through the same check.
+	for _, branch := range []string{"--upload-pack=x", "two words"} {
 		f.resolve(t, dirsWork(workDir{dir: f.repo("a"), branch: branch}), "")
+	}
+	for _, branch := range []string{"--upload-pack=x", "two words", "esc\x1bape", "fix-\u202egnp", "line\u2028break", "bad-\xff-utf8"} {
+		f.resolve(t, nil, branch)
 	}
 
 	assert.Empty(t, f.gh.callList())

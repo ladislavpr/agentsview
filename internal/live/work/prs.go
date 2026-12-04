@@ -25,11 +25,11 @@ var baseRefs = []string{"origin/HEAD", "origin/main", "origin/master"}
 
 // lookupBranch reports a branch name worth asking git and gh about: not a
 // base branch, and nothing a command line could read as an option or that
-// carries spaces or control characters (branches reported in a transcript
-// are whatever a command printed).
+// carries spaces or characters unsafeText rejects (branches reported in a
+// transcript are whatever a command printed).
 func lookupBranch(branch string) bool {
 	return branch != "" && !baseBranches[branch] && !strings.HasPrefix(branch, "-") &&
-		!strings.ContainsFunc(branch, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) })
+		!strings.ContainsFunc(branch, unicode.IsSpace) && !unsafeText(branch)
 }
 
 // commitsWithoutOpenPR returns how many commits of the branch no open pull
@@ -88,10 +88,16 @@ func (t *Tracker) workRepos(ctx context.Context, w *transcriptWork, cwdRoot, cwd
 		if root == "" || slices.ContainsFunc(repos, func(r RepoRef) bool { return r.Path == root }) {
 			continue
 		}
-		repos = append(repos, RepoRef{Path: root, Name: filepath.Base(root), Branch: d.branch})
+		branch := d.branch
+		if unsafeText(branch) {
+			// What a command printed is not shown or put into a prompt.
+			branch = ""
+		}
+		repos = append(repos, RepoRef{Path: root, Name: filepath.Base(root), Branch: branch})
 	}
 	// Where the latest work was an edit (not a commit or push that reported
-	// its branch), the session works on the branch checked out now.
+	// its branch, or a reported one unsafe to show), the session works on
+	// the branch checked out now.
 	for i := range repos {
 		if repos[i].Branch != "" {
 			continue

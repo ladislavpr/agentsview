@@ -248,3 +248,20 @@ func TestPromptNeverCarriesAControlCharacter(t *testing.T) {
 	_, err = Prompt(sampleWork(), ActionOpenPR, "/repos/a", "/create-pr\x07")
 	require.ErrorIs(t, err, ErrUnsafePrompt)
 }
+
+func TestPromptNeverCarriesAFormatOrSeparatorCharacterOrInvalidUTF8(t *testing.T) {
+	for name, branch := range map[string]string{
+		"right-to-left override": "fix-\u202egnp",
+		"zero-width space":       "fix\u200b",
+		"line separator":         "fix\u2028rm",
+		"paragraph separator":    "fix\u2029rm",
+		"invalid UTF-8":          "fix\xff",
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := sampleWork()
+			w.Changes[0].Branch = branch
+			_, err := Prompt(w, ActionCommit, "/repos/a", "")
+			assert.ErrorIs(t, err, ErrUnsafePrompt)
+		})
+	}
+}
