@@ -1,11 +1,5 @@
 import { createParser } from "eventsource-parser";
-import {
-  LiveService,
-  type LiveApprovalsResponse,
-  type LiveapprovalPending,
-  type LiveSession,
-  type LiveSnapshot,
-} from "../api/generated/index";
+import { LiveService, type LiveSession, type LiveSnapshot } from "../api/generated/index";
 import {
   ApiError,
   AUTH_TOKEN_CHANGE_EVENT,
@@ -37,9 +31,6 @@ export const LIVE_RELEASE_DELAY_MS = 1000;
  *
  * The stream is read with fetch through the generated client, so it carries
  * the same Authorization header as every other API call.
- *
- * For a caller on this machine the stream also carries the agent requests
- * waiting for the user's answer (`approvals`), at once and on each change.
  */
 class LiveSessionsStore {
   sessions: LiveSession[] = $state.raw([]);
@@ -50,9 +41,6 @@ class LiveSessionsStore {
   error: string | null = $state(null);
   /** The server answered 503: live sessions are not available there. */
   unavailable = $state(false);
-  /** Agent requests waiting for the user's answer, oldest first, as the
-   * stream last listed them. */
-  approvals: LiveapprovalPending[] = $state.raw([]);
 
   byId: ReadonlyMap<string, LiveSession> = $derived(
     new Map(this.sessions.map((session) => [session.id, session])),
@@ -135,7 +123,6 @@ class LiveSessionsStore {
     this.loading = false;
     this.error = null;
     this.unavailable = false;
-    this.approvals = [];
   }
 
   #disconnect() {
@@ -188,15 +175,9 @@ class LiveSessionsStore {
       if (signal.aborted) return;
       this.#apply(snapshot);
       const response = await LiveService.getApiV1LiveEvents({ signal });
-      await readSnapshots(
-        response,
-        (snapshot) => {
-          if (!signal.aborted) this.#apply(snapshot);
-        },
-        (list) => {
-          if (!signal.aborted) this.approvals = list.approvals ?? [];
-        },
-      );
+      await readSnapshots(response, (snapshot) => {
+        if (!signal.aborted) this.#apply(snapshot);
+      });
       if (signal.aborted) return;
       // The server closed the stream (a restart, say): follow it again.
       this.#scheduleRetry(controller);
@@ -208,7 +189,6 @@ class LiveSessionsStore {
         this.error = failureMessage(err);
         this.sessions = [];
         this.scannedAt = null;
-        this.approvals = [];
         this.#controller = null;
         return;
       }
@@ -238,12 +218,10 @@ class LiveSessionsStore {
   }
 }
 
-/** Reads `sessions` and `approvals` events from an SSE response until the
- * stream ends. */
+/** Reads `sessions` events from an SSE response until the stream ends. */
 async function readSnapshots(
   response: Response,
   onSnapshot: (snapshot: LiveSnapshot) => void,
-  onApprovals: (list: LiveApprovalsResponse) => void,
 ): Promise<void> {
   if (!response.body) return;
   const reader = response.body.getReader();
@@ -251,7 +229,6 @@ async function readSnapshots(
   const parser = createParser({
     onEvent: ({ event, data }) => {
       if (event === "sessions") onSnapshot(parseContractJson<LiveSnapshot>(data));
-      else if (event === "approvals") onApprovals(parseContractJson<LiveApprovalsResponse>(data));
     },
   });
   try {

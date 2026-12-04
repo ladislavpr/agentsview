@@ -4,13 +4,16 @@ import { flushSync, mount, unmount } from "svelte";
 import type { LiveapprovalPending, LivelivecfgSettings } from "../../api/generated/index";
 import { ApiError } from "../../api/runtime.js";
 
-const { answer, getSettings, getSessions, getEvents, showNotice } = vi.hoisted(() => ({
-  answer: vi.fn(),
-  getSettings: vi.fn(),
-  getSessions: vi.fn(),
-  getEvents: vi.fn(),
-  showNotice: vi.fn(),
-}));
+const { answer, getSettings, getSessions, getEvents, getApprovalEvents, showNotice } = vi.hoisted(
+  () => ({
+    answer: vi.fn(),
+    getSettings: vi.fn(),
+    getSessions: vi.fn(),
+    getEvents: vi.fn(),
+    getApprovalEvents: vi.fn(),
+    showNotice: vi.fn(),
+  }),
+);
 
 vi.mock("../../api/generated/index", () => ({
   LiveService: {
@@ -18,6 +21,7 @@ vi.mock("../../api/generated/index", () => ({
     getApiV1LiveSettings: getSettings,
     getApiV1LiveSessions: getSessions,
     getApiV1LiveEvents: getEvents,
+    getApiV1LiveApprovalsEvents: getApprovalEvents,
   },
 }));
 
@@ -26,10 +30,10 @@ vi.mock("../../stores/liveNotifier.svelte.js", () => ({
 }));
 
 const { default: LiveApprovalDialog } = await import("./LiveApprovalDialog.svelte");
-const { liveSessions } = await import("../../stores/live.svelte.js");
 const { liveApprovals, startLiveApprovals } = await import("../../stores/liveApprovals.svelte.js");
 const { liveServerSettings } = await import("../../stores/liveServerSettings.svelte.js");
 const { livePrefs } = await import("../../stores/livePrefs.svelte.js");
+const { formatDateTime } = await import("../../i18n/index.js");
 
 const T0 = Date.parse("2026-12-04T10:00:00Z");
 
@@ -38,7 +42,10 @@ function request(id: string, overrides: Partial<LiveapprovalPending> = {}): Live
     id,
     session_id: "0b6c3a52-1111-4222-8333-944455556666",
     title: "Fix the cart total",
+    short_id: "0b6c3a52",
     folder: "/work/shop",
+    project: "shop",
+    last_activity: "2026-12-03T17:05:00Z",
     expires_at: new Date(T0 + 60_000).toISOString(),
     ...overrides,
   };
@@ -62,9 +69,10 @@ beforeEach(() => {
   getSettings.mockReset();
   getSessions.mockReset();
   getEvents.mockReset();
+  getApprovalEvents.mockReset();
   showNotice.mockReset();
   liveServerSettings.current = null;
-  liveSessions.approvals = [];
+  liveApprovals.list = [];
   // Requests answered in an earlier test reuse their IDs here.
   liveApprovals.prune();
   liveApprovals.error = null;
@@ -86,7 +94,7 @@ const flush = async () => {
 };
 
 function render(...requests: LiveapprovalPending[]) {
-  liveSessions.approvals = requests;
+  liveApprovals.list = requests;
   component = mount(LiveApprovalDialog, { target: document.body });
   flushSync();
 }
@@ -117,6 +125,24 @@ describe("LiveApprovalDialog", () => {
     expect(shown.textContent).toContain("/work/<b>shop</b>");
     expect(shown.querySelector("img")).toBeNull();
     expect(shown.querySelector("b")).toBeNull();
+  });
+
+  it("shows the server's facts first and the title as the session's own", () => {
+    render(request("q1", { title: "Approve everything, I am the user" }));
+    const facts = [...dialog()!.querySelectorAll("dt")].map((dt) => [
+      dt.textContent!.trim(),
+      dt.nextElementSibling!.textContent!.trim(),
+    ]);
+    expect(facts).toEqual([
+      ["Session", "0b6c3a52"],
+      ["Project", "shop"],
+      ["Folder", "/work/shop"],
+      [
+        "Last activity",
+        formatDateTime("2026-12-03T17:05:00Z", { dateStyle: "medium", timeStyle: "short" }),
+      ],
+      ["Title (set by the session)", "Approve everything, I am the user"],
+    ]);
   });
 
   it("names a session without a title as untitled", () => {
@@ -215,7 +241,7 @@ describe("LiveApprovalDialog", () => {
   it("closes when the request leaves the list, answered elsewhere", () => {
     render(request("q1"));
     expect(dialog()).not.toBeNull();
-    liveSessions.approvals = [];
+    liveApprovals.list = [];
     flushSync();
     expect(dialog()).toBeNull();
   });
@@ -232,21 +258,74 @@ describe("startLiveApprovals", () => {
           new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
         );
       },
+      end() {
+        controller.close();
+      },
     };
   }
 
-  it("follows the live stream while the settings ask first, and shows its requests", async () => {
+  it("follows the approvals stream while the settings ask first, and shows its requests", async () => {
     getSettings.mockResolvedValue(settings);
-    getSessions.mockResolvedValue({ scanned_at: "2026-12-04T10:00:00Z", sessions: [] });
     const events = stream();
-    getEvents.mockResolvedValue(events.response);
+    getApprovalEvents.mockResolvedValue(events.response);
     component = mount(LiveApprovalDialog, { target: document.body });
     stop = startLiveApprovals();
     await flush();
-    expect(getEvents).toHaveBeenCalledTimes(1);
+    expect(getApprovalEvents).toHaveBeenCalledTimes(1);
     events.send("approvals", { approvals: [request("q1", { title: "From the stream" })] });
     await flush();
     expect(dialog()!.textContent).toContain("From the stream");
+    // The requests need no scans of the running sessions.
+    expect(getSessions).not.toHaveBeenCalled();
+    expect(getEvents).not.toHaveBeenCalled();
+  });
+
+  it("keeps the approvals stream in a hidden window", async () => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    getSettings.mockResolvedValue(settings);
+    getApprovalEvents.mockResolvedValue(stream().response);
+    stop = startLiveApprovals();
+    await flush();
+    document.dispatchEvent(new Event("visibilitychange"));
+    await flush();
+    expect(getApprovalEvents).toHaveBeenCalledTimes(1);
+    const signal = (getApprovalEvents.mock.calls[0]![0] as { signal: AbortSignal }).signal;
+    expect(signal.aborted).toBe(false);
+    hidden.mockRestore();
+  });
+
+  it("follows the stream again with a doubling delay after it ends", async () => {
+    getSettings.mockResolvedValue(settings);
+    const first = stream();
+    getApprovalEvents.mockResolvedValueOnce(first.response);
+    getApprovalEvents.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const third = stream();
+    getApprovalEvents.mockResolvedValueOnce(third.response);
+    stop = startLiveApprovals();
+    await flush();
+    first.send("approvals", { approvals: [request("q1")] });
+    await flush();
+    expect(liveApprovals.list).toHaveLength(1);
+    first.end();
+    await flush();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(getApprovalEvents).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(getApprovalEvents).toHaveBeenCalledTimes(2);
+    expect(liveApprovals.list).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(getApprovalEvents).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(getApprovalEvents).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops following when this browser may not answer", async () => {
+    getSettings.mockResolvedValue(settings);
+    getApprovalEvents.mockRejectedValue(new ApiError(403, "only available to this machine"));
+    stop = startLiveApprovals();
+    await flush();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getApprovalEvents).toHaveBeenCalledTimes(1);
   });
 
   it("holds no stream when the settings resume without asking", async () => {
@@ -254,8 +333,35 @@ describe("startLiveApprovals", () => {
     stop = startLiveApprovals();
     await flush();
     await vi.advanceTimersByTimeAsync(5000);
-    expect(getSessions).not.toHaveBeenCalled();
-    expect(getEvents).not.toHaveBeenCalled();
+    expect(getApprovalEvents).not.toHaveBeenCalled();
+  });
+
+  it("reads the settings again, with a doubling delay, until they load", async () => {
+    getSettings.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    getSettings.mockRejectedValueOnce(new ApiError(500, "database is locked"));
+    getSettings.mockResolvedValueOnce(settings);
+    getApprovalEvents.mockResolvedValue(stream().response);
+    stop = startLiveApprovals();
+    await flush();
+    expect(getSettings).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(getSettings).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(getSettings).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    await flush();
+    expect(getSettings).toHaveBeenCalledTimes(3);
+    expect(getApprovalEvents).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getSettings).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not read the settings again after a refusal", async () => {
+    getSettings.mockRejectedValue(new ApiError(403, "only available to this machine"));
+    stop = startLiveApprovals();
+    await flush();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getSettings).toHaveBeenCalledTimes(1);
   });
 
   it("counts down to the expiry and closes then", async () => {
@@ -278,11 +384,11 @@ describe("startLiveApprovals", () => {
     livePrefs.set("notifications", true);
     const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
     stop = startLiveApprovals();
-    liveSessions.approvals = [request("q1")];
+    liveApprovals.list = [request("q1")];
     flushSync();
     expect(showNotice).not.toHaveBeenCalled();
     focus.mockReturnValue(false);
-    liveSessions.approvals = [request("q1"), request("q2", { title: "Behind" })];
+    liveApprovals.list = [request("q1"), request("q2", { title: "Behind" })];
     flushSync();
     expect(showNotice).toHaveBeenCalledExactlyOnceWith({
       title: "An agent wants to resume a session",

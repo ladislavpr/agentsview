@@ -1,14 +1,17 @@
 <script lang="ts">
   import { Button, Checkbox, Modal } from "@kenn-io/kit-ui";
   import { formatCount } from "../../utils/format.js";
-  import { m } from "../../i18n/index.js";
+  import { formatDateTime, m } from "../../i18n/index.js";
   import { liveApprovals } from "../../stores/liveApprovals.svelte.js";
 
   /**
    * Agent Session Control: asks the user, on any page, whether an agent
    * may resume a past session. One request at a time, oldest first; it
-   * closes when answered here or elsewhere, or when it expires. The title
-   * and folder come from the server's own records and render as text only.
+   * closes when answered here or elsewhere, or when it expires. Every fact
+   * comes from the server's own records and renders as text only. The
+   * session's own first message or a rename may have set its title, so
+   * the title is labelled as the session's, below the facts the server
+   * vouches for: the short ID, project, folder and last activity.
    *
    * The dialog takes focus only once shown, on itself rather than a
    * button, so a key typed into a terminal a moment before answers
@@ -50,9 +53,17 @@
     <div class="live-approval" data-testid="live-approval">
       <dl class="live-approval__facts">
         <dt>{m.live_approval_session()}</dt>
-        <dd class="live-approval__title">{request.title?.trim() || m.live_untitled()}</dd>
+        <dd class="live-approval__mono" data-testid="live-approval-short-id">{request.short_id}</dd>
+        <dt>{m.live_approval_project()}</dt>
+        <dd class="live-approval__project">{request.project}</dd>
         <dt>{m.live_approval_folder()}</dt>
         <dd class="live-approval__mono">{request.folder}</dd>
+        <dt>{m.live_approval_last_activity()}</dt>
+        <dd data-testid="live-approval-last-activity">
+          {formatDateTime(request.last_activity, { dateStyle: "medium", timeStyle: "short" })}
+        </dd>
+        <dt>{m.live_approval_title_label()}</dt>
+        <dd>{request.title?.trim() || m.live_untitled()}</dd>
       </dl>
       <p class="live-approval__hint">{m.live_approval_detail()}</p>
       <Checkbox
@@ -102,7 +113,7 @@
     overflow-wrap: anywhere;
   }
 
-  .live-approval__title {
+  .live-approval__project {
     font-weight: 600;
   }
 

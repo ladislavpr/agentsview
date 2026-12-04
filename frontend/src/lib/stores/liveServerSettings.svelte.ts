@@ -71,6 +71,9 @@ class LiveServerSettings {
   error: string | null = $state(null);
   /** The server cannot keep these settings (not a local writable daemon). */
   unavailable = $state(false);
+  /** The HTTP status of the last failed read; null after a read that
+   * succeeded or failed without an answer (the server unreachable). */
+  failedStatus: number | null = null;
 
   #inflight: Promise<LivelivecfgSettings | null> | null = null;
 
@@ -84,10 +87,12 @@ class LiveServerSettings {
         const settings = await LiveService.getApiV1LiveSettings();
         this.current = settings;
         this.error = null;
+        this.failedStatus = null;
         this.unavailable = false;
         return settings;
       } catch (err) {
         this.unavailable = err instanceof ApiError && err.status === 503;
+        this.failedStatus = err instanceof ApiError ? err.status : null;
         this.error = liveRefusal(err) ?? failureMessage(err);
         return null;
       } finally {
