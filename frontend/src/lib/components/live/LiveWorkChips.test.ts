@@ -101,6 +101,31 @@ describe("LiveWorkChips", () => {
     expect(document.querySelector("button.live-changes")!.textContent).toContain("Sent");
   });
 
+  it("only shows the changes in the session header, where a failed commit could not show", async () => {
+    const { default: LiveSessionWork } = await import("./LiveSessionWork.svelte");
+    const { liveSessions } = await import("../../stores/live.svelte.js");
+    const s = freshSession({
+      work: work({
+        changes: [{ path: "/work/shop", name: "shop", own_files: ["a.ts"], other_files: 0 }],
+      }),
+    });
+    liveSessions.sessions = [s];
+    try {
+      component = mount(LiveSessionWork, { target: document.body, props: { sessionId: s.id } });
+      flushSync();
+      expect(document.querySelector("button.live-changes")).toBeNull();
+      const chip = document.querySelector<HTMLElement>("span.live-changes")!;
+      expect(chip.getAttribute("aria-label")).toBe(
+        "1 uncommitted. 1 uncommitted file this session edited: a.ts",
+      );
+      chip.click();
+      await settle();
+      expect(nextAction).not.toHaveBeenCalled();
+    } finally {
+      liveSessions.sessions = [];
+    }
+  });
+
   it("offers no commit while the session works", () => {
     renderChips(
       freshSession({

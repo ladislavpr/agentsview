@@ -5,7 +5,7 @@
   import { actionKey, liveNextActions } from "../../stores/liveNextActions.svelte.js";
   import { formatCount } from "../../utils/format.js";
   import { GitCommitIcon } from "./liveIcons.js";
-  import { canTakePrompt, changedFileCount, changesTip } from "./liveWork.js";
+  import { canTakePrompt, changedFileCount, changesTip, type CommitHint } from "./liveWork.js";
 
   /**
    * A repo's uncommitted changes. When the session edited some of them, a
@@ -17,18 +17,22 @@
     changes: LiveworkRepoChanges;
     /** Text before the tip, such as the repo's path. */
     tipPrefix?: string;
+    /** Offer the commit on click. Off where a failed request could not be
+     * shown (the session header): the chip then only shows the changes. */
+    actionable?: boolean;
   }
 
-  let { session, changes, tipPrefix }: Props = $props();
+  let { session, changes, tipPrefix, actionable = true }: Props = $props();
 
   const canSend = $derived(canTakePrompt(session));
+  const hint = $derived<CommitHint>(!actionable ? "none" : canSend ? "click" : "idle");
   const own = $derived(changes.own_files.length > 0);
   const actionState = $derived(liveNextActions.state(session.id));
   const key = $derived(actionKey("commit", changes.path));
-  const sent = $derived(actionState.done === key);
+  const sent = $derived(actionable && actionState.done === key);
   const busy = $derived(actionState.busy === key);
   const tip = $derived(
-    [tipPrefix, sent ? m.live_work_commit_sent() : changesTip(changes, canSend)]
+    [tipPrefix, sent ? m.live_work_commit_sent() : changesTip(changes, hint)]
       .filter(Boolean)
       .join(" · "),
   );
@@ -44,8 +48,8 @@
   }
 </script>
 
-<Tooltip text={tip} focusable={!(own && canSend)}>
-  {#if own && canSend}
+<Tooltip text={tip} focusable={!(actionable && own && canSend)}>
+  {#if actionable && own && canSend}
     <button
       type="button"
       class="live-changes live-changes--own live-changes--action"

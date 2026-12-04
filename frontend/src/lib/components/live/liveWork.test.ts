@@ -65,7 +65,7 @@ describe("changesTip", () => {
   const files = ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts", "g.ts"];
 
   it("names the session's first five files, counts the rest, and says a click commits", () => {
-    const tip = changesTip({ path: "/w", name: "w", own_files: files, other_files: 3 }, true);
+    const tip = changesTip({ path: "/w", name: "w", own_files: files, other_files: 3 }, "click");
     expect(tip).toBe(
       "7 uncommitted files this session edited: a.ts, b.ts, c.ts, d.ts, e.ts and 2 more" +
         " · click to ask it to commit them" +
@@ -74,7 +74,7 @@ describe("changesTip", () => {
   });
 
   it("says the commit waits for idle, and uses the singular for one file", () => {
-    const tip = changesTip({ path: "/w", name: "w", own_files: ["a.ts"], other_files: 1 }, false);
+    const tip = changesTip({ path: "/w", name: "w", own_files: ["a.ts"], other_files: 1 }, "idle");
     expect(tip).toBe(
       "1 uncommitted file this session edited: a.ts" +
         " · commit available when the session is idle" +
@@ -82,8 +82,13 @@ describe("changesTip", () => {
     );
   });
 
+  it("says nothing about committing on a chip that only shows the changes", () => {
+    const tip = changesTip({ path: "/w", name: "w", own_files: ["a.ts"], other_files: 0 }, "none");
+    expect(tip).toBe("1 uncommitted file this session edited: a.ts");
+  });
+
   it("offers no commit for changes the session did not make", () => {
-    const tip = changesTip({ path: "/w", name: "w", own_files: [], other_files: 2 }, true);
+    const tip = changesTip({ path: "/w", name: "w", own_files: [], other_files: 2 }, "click");
     expect(tip).toBe("2 other uncommitted files this session did not edit");
   });
 });

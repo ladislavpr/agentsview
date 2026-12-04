@@ -87,10 +87,14 @@ export function changedFileCount(changes: LiveworkRepoChanges): number {
   return changes.own_files.length + changes.other_files;
 }
 
+/** What a click on a changes chip does: ask the session to commit, wait
+ * until it is idle, or nothing (a chip that only shows the changes). */
+export type CommitHint = "click" | "idle" | "none";
+
 /** What a repo's uncommitted changes are and what a click on their chip
  * does: the files the session edited (up to TIP_FILES named), whether it
  * can be asked to commit them now, and how many other files changed. */
-export function changesTip(changes: LiveworkRepoChanges, canSend: boolean): string {
+export function changesTip(changes: LiveworkRepoChanges, commit: CommitHint): string {
   const parts: string[] = [];
   const own = changes.own_files.length;
   if (own > 0) {
@@ -101,7 +105,8 @@ export function changesTip(changes: LiveworkRepoChanges, canSend: boolean): stri
         files: fileList(changes.own_files),
       }),
     );
-    parts.push(canSend ? m.live_work_changes_commit_click() : m.live_work_changes_commit_idle());
+    if (commit === "click") parts.push(m.live_work_changes_commit_click());
+    if (commit === "idle") parts.push(m.live_work_changes_commit_idle());
   }
   if (changes.other_files > 0) {
     parts.push(

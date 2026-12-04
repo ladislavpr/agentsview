@@ -23,9 +23,12 @@
     session: LiveSession;
     /** One line for a list row or the session header: no "also in" line. */
     compact?: boolean;
+    /** A click on a changes chip asks the session to commit. Off in the
+     * session header, which has no place for a failed request. */
+    commitOnClick?: boolean;
   }
 
-  let { session, compact = false }: Props = $props();
+  let { session, compact = false, commitOnClick = true }: Props = $props();
 
   const work = $derived(session.work);
   const place = $derived(workPlace(session));
@@ -61,11 +64,16 @@
           >
         {/if}
         {#if placeChanges}
-          <LiveChangesChip {session} changes={placeChanges} />
+          <LiveChangesChip {session} changes={placeChanges} actionable={commitOnClick} />
         {/if}
       {/if}
       {#each loose as changes (changes.path)}
-        <LiveChangesChip {session} {changes} tipPrefix={changes.path} />
+        <LiveChangesChip
+          {session}
+          {changes}
+          tipPrefix={changes.path}
+          actionable={commitOnClick}
+        />
       {/each}
       {#each shownPrs as pr (pr.url)}
         <LivePrBadge {pr} />
@@ -94,7 +102,12 @@
             {/if}
           </span>
           {#if changes}
-            <LiveChangesChip {session} {changes} tipPrefix={repo.path} />
+            <LiveChangesChip
+              {session}
+              {changes}
+              tipPrefix={repo.path}
+              actionable={commitOnClick}
+            />
           {/if}
         {/each}
       </div>
