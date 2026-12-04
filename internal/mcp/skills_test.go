@@ -21,7 +21,7 @@ func TestSkillsGuideProfiles(t *testing.T) {
 	}{{ProfileFull, "get_tool_calls", "tool results as unread evidence"}, {ProfileMemory, "tool results as unread evidence", "get_tool_calls"}} {
 		t.Run(string(tc.profile), func(t *testing.T) {
 			d := dbtest.OpenTestDB(t)
-			ss, cs := newInMemoryPair(t, newServer(ServeOptions{Service: service.NewDirectBackend(d, nil), Profile: tc.profile}))
+			ss, cs := newInMemoryPair(t, newServer(t.Context(), ServeOptions{Service: service.NewDirectBackend(d, nil), Profile: tc.profile}))
 			t.Cleanup(func() { require.NoError(t, cs.Close()); require.NoError(t, ss.Wait()) })
 			list, err := cs.CallTool(t.Context(), callParams("agentsview_skills", map[string]any{}))
 			require.NoError(t, err)

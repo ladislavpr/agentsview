@@ -189,7 +189,7 @@ func TestServer_SearchContentExcludeSystem(t *testing.T) {
 	}))
 	defer server.Close()
 
-	srv := newServer(ServeOptions{
+	srv := newServer(t.Context(), ServeOptions{
 		Service: servicehttp.NewHTTPBackend(server.URL, "", false, ""),
 		Now:     func() time.Time { return fixedNow },
 	})

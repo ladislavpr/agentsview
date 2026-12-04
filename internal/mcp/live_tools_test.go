@@ -27,9 +27,14 @@ type fakeLive struct {
 	focus    service.LiveFocus
 	err      error
 	asked    []string
+	// supportsCtx is the context the server asked SupportsLive with.
+	supportsCtx context.Context
 }
 
-func (f *fakeLive) SupportsLive() bool { return true }
+func (f *fakeLive) SupportsLive(ctx context.Context) bool {
+	f.supportsCtx = ctx
+	return true
+}
 
 func (f *fakeLive) LiveSessions(context.Context) ([]service.LiveSession, error) {
 	return f.sessions, f.err
@@ -53,7 +58,7 @@ func (f *fakeLive) ResumeLiveSession(_ context.Context, id string) (*service.Liv
 
 func liveToolsClient(t *testing.T, svc service.SessionService, profile Profile) *mcp.ClientSession {
 	t.Helper()
-	st, ct := newInMemoryPair(t, newServer(ServeOptions{Service: svc, Profile: profile}))
+	st, ct := newInMemoryPair(t, newServer(t.Context(), ServeOptions{Service: svc, Profile: profile}))
 	t.Cleanup(func() {
 		require.NoError(t, ct.Close())
 		require.NoError(t, st.Wait())
@@ -211,10 +216,10 @@ func TestLiveToolsReportTheDaemonsReason(t *testing.T) {
 const fullLiveCatalogBudget = 103_000
 
 func TestNewServer_CatalogWithLiveToolsFitsBudget(t *testing.T) {
-	tools := listCatalog(t, newServer(ServeOptions{
+	tools := listCatalog(t, newServer(t.Context(), ServeOptions{
 		Service: service.NewDirectBackend(dbtest.OpenTestDB(t), nil, withTestDocbank()),
 	}))
-	live := listCatalog(t, newServer(ServeOptions{
+	live := listCatalog(t, newServer(t.Context(), ServeOptions{
 		Service: &fakeLive{SessionService: service.NewDirectBackend(dbtest.OpenTestDB(t), nil)},
 	}))
 	added := 0
@@ -226,4 +231,16 @@ func TestNewServer_CatalogWithLiveToolsFitsBudget(t *testing.T) {
 	}
 	require.Equal(t, len(liveToolNames), added)
 	require.NoError(t, checkCatalogBudget(tools, fullLiveCatalogBudget))
+}
+
+type liveTestCtxKey struct{}
+
+// TestNewServerAsksForLiveWithTheCallersContext: whether the live tools
+// are offered is found out (a daemon lookup) within the caller's context.
+func TestNewServerAsksForLiveWithTheCallersContext(t *testing.T) {
+	live := &fakeLive{SessionService: service.NewDirectBackend(dbtest.OpenTestDB(t), nil)}
+	ctx := context.WithValue(t.Context(), liveTestCtxKey{}, "the caller's")
+	newServer(ctx, ServeOptions{Service: live})
+	require.NotNil(t, live.supportsCtx)
+	assert.Equal(t, "the caller's", live.supportsCtx.Value(liveTestCtxKey{}))
 }

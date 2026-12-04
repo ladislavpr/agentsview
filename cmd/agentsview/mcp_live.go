@@ -10,11 +10,11 @@ import (
 // SupportsLive: the live tools reach this machine's sessions through its
 // writable daemon, the one MCP starts on demand. A read-only daemon serves
 // an archive, not this machine's running sessions.
-func (s *mcpDaemonService) SupportsLive() bool {
+func (s *mcpDaemonService) SupportsLive(ctx context.Context) bool {
 	s.mu.Lock()
 	cfg := s.cfg
 	s.mu.Unlock()
-	runtime := FindDaemonRuntime(context.Background(), cfg.DataDir, cfg.AuthToken)
+	runtime := FindDaemonRuntime(ctx, cfg.DataDir, cfg.AuthToken)
 	return runtime == nil || !runtime.ReadOnly
 }
 

@@ -113,7 +113,7 @@ type ServeOptions struct {
 
 // newServer builds an MCP server with the tools supported by its backing
 // service. Shared by the stdio and StreamableHTTP transports.
-func newServer(opts ServeOptions) *mcp.Server {
+func newServer(ctx context.Context, opts ServeOptions) *mcp.Server {
 	version := opts.Version
 	if version == "" {
 		version = "dev"
@@ -393,7 +393,7 @@ func newServer(opts ServeOptions) *mcp.Server {
 		}, t.listFrictionPatterns)
 	}
 
-	if !memoryOnly && service.SupportsLive(opts.Service) {
+	if !memoryOnly && service.SupportsLive(ctx, opts.Service) {
 		addLiveTools(s, t)
 	}
 
@@ -414,8 +414,8 @@ func addFileReferencesTool(s *mcp.Server, t *toolset, readOnly *mcp.ToolAnnotati
 // which blocks a malicious web page from reaching a loopback MCP server
 // via DNS rebinding. withBearerAuth then adds token auth for non-loopback
 // binds (see the command layer).
-func newHTTPHandler(opts ServeOptions) http.Handler {
-	srv := newServer(opts)
+func newHTTPHandler(ctx context.Context, opts ServeOptions) http.Handler {
+	srv := newServer(ctx, opts)
 	var handler http.Handler = mcp.NewStreamableHTTPHandler(
 		func(*http.Request) *mcp.Server { return srv }, nil)
 	return withBearerAuth(handler, opts.Token)
@@ -446,7 +446,7 @@ func withBearerAuth(next http.Handler, token string) http.Handler {
 // the normal end of life for a stdio server and return nil. Only an
 // unexpected transport failure is surfaced as an error.
 func ServeStdio(ctx context.Context, opts ServeOptions) error {
-	err := newServer(opts).Run(ctx, &mcp.StdioTransport{})
+	err := newServer(ctx, opts).Run(ctx, &mcp.StdioTransport{})
 	if isCleanStdioShutdown(err) {
 		return nil
 	}
@@ -492,7 +492,7 @@ func ServeHTTP(ctx context.Context, opts ServeOptions, addr string) (result erro
 		}
 		defer func() { result = errors.Join(result, cleanup()) }()
 	}
-	httpServer := &http.Server{Addr: addr, Handler: newHTTPHandler(opts)}
+	httpServer := &http.Server{Addr: addr, Handler: newHTTPHandler(ctx, opts)}
 	fmt.Fprintf(os.Stderr, "agentsview mcp: serving on %s\n", addr)
 
 	errCh := make(chan error, 1)

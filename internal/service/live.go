@@ -10,7 +10,7 @@ const LiveAgentAPIVersion = 49
 // sessions running on this machine. MCP registers the live tools only when
 // true.
 type LiveCapability interface {
-	SupportsLive() bool
+	SupportsLive(ctx context.Context) bool
 }
 
 // LiveService lists, focuses and resumes this machine's Claude Code
@@ -23,9 +23,9 @@ type LiveService interface {
 }
 
 // SupportsLive reports whether svc can serve the live tools.
-func SupportsLive(svc SessionService) bool {
+func SupportsLive(ctx context.Context, svc SessionService) bool {
 	capability, ok := svc.(LiveCapability)
-	if !ok || !capability.SupportsLive() {
+	if !ok || !capability.SupportsLive(ctx) {
 		return false
 	}
 	_, ok = svc.(LiveService)
