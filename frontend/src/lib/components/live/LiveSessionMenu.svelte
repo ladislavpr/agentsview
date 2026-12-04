@@ -13,10 +13,13 @@
   import { m } from "../../i18n/index.js";
   import { EllipsisIcon } from "../../icons.js";
   import { liveLifecycle, type Teardown } from "../../stores/liveLifecycle.svelte.js";
+  import { liveMeta } from "../../stores/liveMeta.svelte.js";
+  import { hasTranscript } from "./liveView.js";
   import { workPlace } from "./liveWork.js";
 
   /**
-   * A live session's menu: reattach a detached tmux session, close it (end it and close its tab), end it and keep the tab,
+   * A live session's menu: edit its title, reattach a detached tmux
+   * session, close it (end it and close its tab), end it and keep the tab,
    * or clean up its worktree. The ending ones ask first; what happened
    * shows as a notice.
    */
@@ -91,8 +94,13 @@
       <EllipsisIcon size="14" strokeWidth="2" aria-hidden="true" />
     </MenuTrigger>
     <MenuContent ariaLabel={m.live_menu_label()}>
+      {#if hasTranscript(session)}
+        <MenuItem onselect={() => (liveMeta.editing = session.id)}>{m.live_menu_edit()}</MenuItem>
+      {/if}
       {#if canReattach}
         <MenuItem onselect={() => void reattach()}>{m.live_menu_reattach()}</MenuItem>
+      {/if}
+      {#if hasTranscript(session) || canReattach}
         <MenuSeparator />
       {/if}
       <MenuItem tone="danger" onselect={() => (confirming = "close")}>{m.live_menu_close()}</MenuItem>

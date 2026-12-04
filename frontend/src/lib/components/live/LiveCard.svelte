@@ -5,9 +5,12 @@
   import { liveControl } from "../../stores/liveControl.svelte.js";
   import { router } from "../../stores/router.svelte.js";
   import { formatRelativeTime, formatTimestamp } from "../../utils/format.js";
+  import { liveMeta } from "../../stores/liveMeta.svelte.js";
   import LiveActions from "./LiveActions.svelte";
+  import LiveMetaEditor from "./LiveMetaEditor.svelte";
   import LiveNextActions from "./LiveNextActions.svelte";
   import LiveSessionMenu from "./LiveSessionMenu.svelte";
+  import LiveSummary from "./LiveSummary.svelte";
   import LiveWorkChips from "./LiveWorkChips.svelte";
   import LiveStatusBadge from "./LiveStatusBadge.svelte";
   import LiveToolChip from "./LiveToolChip.svelte";
@@ -15,7 +18,6 @@
     branchLabel,
     hasTranscript,
     previewLine,
-    sessionTitle,
     terminalLabel,
     waitingFor,
   } from "./liveView.js";
@@ -33,7 +35,9 @@
 
   const selected = $derived(liveControl.selectedId === session.id);
 
-  const title = $derived(sessionTitle(session));
+  const title = $derived(liveMeta.title(session));
+  const description = $derived(liveMeta.description(session));
+  const editing = $derived(liveMeta.editing === session.id);
   const hasPlace = $derived(workPlace(session) !== null);
   const branch = $derived(branchLabel(session.branch));
   const line = $derived(previewLine(session.preview));
@@ -85,7 +89,10 @@
     </span>
   </div>
 
-  <h3 class="live-card__title" id={titleId}>
+  {#if editing}
+    <LiveMetaEditor {session} />
+  {/if}
+  <h3 class="live-card__title" id={titleId} hidden={editing}>
     {#if hasTranscript(session)}
       <a
         class="live-card__link"
@@ -97,6 +104,9 @@
       <span title={m.live_no_transcript()}>{title}</span>
     {/if}
   </h3>
+  {#if description && !editing}
+    <p class="live-card__description">{description}</p>
+  {/if}
 
   {#if !hasPlace}
     <div class="live-card__meta">
@@ -134,6 +144,8 @@
   {:else if session.preview.message_count === 0}
     <p class="live-card__preview live-card__preview--empty">{m.live_preview_empty()}</p>
   {/if}
+
+  <LiveSummary {session} {now} />
 
   {#if showTools && waiting !== "approval"}
     <div class="live-card__tools">
@@ -274,6 +286,14 @@
     margin-left: auto;
   }
 
+  .live-card__description {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+  }
+
   .live-card__time {
     margin-left: auto;
     display: inline-flex;
@@ -283,6 +303,11 @@
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+
+  /* The line clamp sets display, which would show it while edited. */
+  .live-card__title[hidden] {
+    display: none;
   }
 
   .live-card__title {

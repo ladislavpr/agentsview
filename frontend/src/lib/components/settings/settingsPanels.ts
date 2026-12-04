@@ -81,7 +81,8 @@ export function settingsPanels(): SettingsPanelMeta[] {
         m.settings_terminal_title(),
       ].join(" "),
     },
-    // Agent Session Control: notifications and shortcuts of the Live view.
+    // Agent Session Control: notifications and shortcuts of the Live view,
+    // and the server's settings for starting sessions.
     {
       id: "live",
       icon: ActivityIcon,
@@ -95,6 +96,11 @@ export function settingsPanels(): SettingsPanelMeta[] {
         m.settings_live_always_notify(),
         m.settings_live_sound(),
         m.settings_live_hints(),
+        m.settings_live_repo_roots(),
+        m.settings_live_worktree_dir(),
+        m.settings_live_default_terminal(),
+        m.settings_live_summaries(),
+        m.settings_live_create_pr_prompt(),
       ].join(" "),
     },
     {

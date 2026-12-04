@@ -6,7 +6,10 @@
   import { liveSessions } from "../../stores/live.svelte.js";
   import { liveControl } from "../../stores/liveControl.svelte.js";
   import { liveLifecycle } from "../../stores/liveLifecycle.svelte.js";
+  import { liveMeta } from "../../stores/liveMeta.svelte.js";
   import { livePrefs } from "../../stores/livePrefs.svelte.js";
+  import { liveServerSettings } from "../../stores/liveServerSettings.svelte.js";
+  import { liveSummaries } from "../../stores/liveSummaries.svelte.js";
   import { ui } from "../../stores/ui.svelte.js";
   import LiveKeyboardHints from "./LiveKeyboardHints.svelte";
   import LiveNewSessionDialog from "./LiveNewSessionDialog.svelte";
@@ -40,6 +43,10 @@
 
   onMount(() => {
     const release = liveSessions.retain();
+    // Agent Session Control: title overrides and the server's Live settings
+    // (summaries on or off) for the cards.
+    void liveMeta.load();
+    void liveServerSettings.load();
     const clock = setInterval(() => (now = Date.now()), 30_000);
     const unregister = registerLiveShortcuts({
       sessions: () => order,
@@ -59,6 +66,7 @@
       clearInterval(clock);
       unregister();
       release();
+      liveSummaries.stop();
       liveLifecycle.stopAwaiting();
     };
   });
@@ -72,11 +80,18 @@
   const order = $derived(sessionOrder(groups));
   const selected = $derived(order.find((s) => s.id === liveControl.selectedId) ?? null);
   const showHints = $derived(livePrefs.current.showHints);
+  const summariesOn = $derived(liveServerSettings.current?.summaries === true);
 
   // A session started in a built-in terminal opens on its page once the
   // snapshot shows it.
   $effect(() => {
     liveLifecycle.found(all);
+  });
+
+  // Summaries of the shown sessions, while the Live settings allow them.
+  $effect(() => {
+    if (summariesOn) liveSummaries.watch(shown);
+    else liveSummaries.stop();
   });
 
   /** The number key of a card, shown on it while the hints show. */

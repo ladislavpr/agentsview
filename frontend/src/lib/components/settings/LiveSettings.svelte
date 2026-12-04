@@ -5,9 +5,11 @@
   import { liveNotifyBridge } from "../../stores/liveNotifier.svelte.js";
   import { livePrefs, type LivePrefs } from "../../stores/livePrefs.svelte.js";
   import type { NotifyPermission } from "../live/notifyBridge.js";
+  import LiveServerSettings from "./LiveServerSettings.svelte";
 
-  // Agent Session Control: these preferences live in this browser's
-  // localStorage (stores/livePrefs.svelte.ts), not in config.toml.
+  // Agent Session Control: the preferences above the server's settings
+  // live in this browser's localStorage (stores/livePrefs.svelte.ts), not
+  // in config.toml; LiveServerSettings holds the server's [live] table.
 
   let permission: NotifyPermission = $state("granted");
 
@@ -56,6 +58,7 @@
   {@render row("sound", m.settings_live_sound())}
   {@render row("showHints", m.settings_live_hints())}
   <p class="setting-hint">{m.settings_live_local_note()}</p>
+  <LiveServerSettings />
 </div>
 
 <style>

@@ -113,7 +113,7 @@ export function waitingFor(session: LiveSession): "approval" | "reply" | null {
 
 /** Sessions without a Claude session id yet are listed as `pid-<pid>`;
  * they have no transcript to open. */
-export function hasTranscript(session: LiveSession): boolean {
+export function hasTranscript(session: Pick<LiveSession, "id">): boolean {
   return !session.id.startsWith("pid-");
 }
 

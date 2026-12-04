@@ -6,7 +6,9 @@
   import { liveNextActions } from "../../stores/liveNextActions.svelte.js";
   import { router } from "../../stores/router.svelte.js";
   import { formatRelativeTime, formatTimestamp } from "../../utils/format.js";
+  import { liveMeta } from "../../stores/liveMeta.svelte.js";
   import LiveActions from "./LiveActions.svelte";
+  import LiveMetaEditor from "./LiveMetaEditor.svelte";
   import LiveNextActions from "./LiveNextActions.svelte";
   import LiveSessionMenu from "./LiveSessionMenu.svelte";
   import LiveWorkChips from "./LiveWorkChips.svelte";
@@ -16,7 +18,6 @@
   import {
     branchLabel,
     hasTranscript,
-    sessionTitle,
     terminalAppName,
     terminalLabel,
     waitingFor,
@@ -31,7 +32,8 @@
 
   let { session, now }: Props = $props();
 
-  const title = $derived(sessionTitle(session));
+  const title = $derived(liveMeta.title(session));
+  const editing = $derived(liveMeta.editing === session.id);
   const hasPlace = $derived(workPlace(session) !== null);
   // The row's second line offers the next steps the session's work has.
   const hasNext = $derived.by(() => {
@@ -136,8 +138,11 @@
     <LiveActions {session} showReply={false} compact />
     <LiveSessionMenu {session} />
   </div>
-  {#if replyOpen || actionError || hasNext || nextError}
+  {#if replyOpen || actionError || editing || hasNext || nextError}
     <div class="live-row__more">
+      {#if editing}
+        <LiveMetaEditor {session} />
+      {/if}
       {#if hasNext || nextError}
         <LiveNextActions {session} />
       {/if}
