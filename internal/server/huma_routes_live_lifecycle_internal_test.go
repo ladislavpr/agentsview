@@ -674,6 +674,52 @@ func TestLiveLifecycleRoutesUnavailableOutsideLocalDaemon(t *testing.T) {
 	assert.Empty(t, w.sent())
 }
 
+func TestLiveLifecycleRoutesRefuseCallersOffThisMachine(t *testing.T) {
+	src := &liveTestSource{}
+	src.set(liveTmuxSessionAt("/work/alpha"))
+	f := newLiveFixture(t, src)
+	w := newLifecycleWorld(101)
+	useLifecycle(t, f.srv, w, livecfg.Defaults(), nil)
+	session := "/api/v1/live/sessions/aaaaaaaa-0000-4000-8000-000000000001"
+
+	routes := []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/live/settings"},
+		{http.MethodPut, "/api/v1/live/settings"},
+		{http.MethodGet, "/api/v1/live/repos"},
+		{http.MethodPost, "/api/v1/live/sessions"},
+		{http.MethodPost, session + "/close"},
+		{http.MethodPost, session + "/kill"},
+		{http.MethodPost, session + "/cleanup"},
+		{http.MethodPost, session + "/reattach"},
+		{http.MethodPost, "/api/v1/live/summaries"},
+		{http.MethodPut, session + "/meta"},
+	}
+	callers := []struct {
+		name string
+		opt  syncRouteRequestOption
+	}{
+		{"another machine", withRemoteAddr("192.0.2.7:51000")},
+		{"through a proxy", func(r *http.Request) { r.Header.Set("X-Forwarded-For", "192.0.2.7") }},
+	}
+	for _, route := range routes {
+		for _, caller := range callers {
+			t.Run(route.method+" "+route.path+" from "+caller.name, func(t *testing.T) {
+				rec := serveJSON(t, f.handler, route.method, route.path, map[string]any{}, caller.opt)
+				assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+				assert.Contains(t, rec.Body.String(), "only available to this machine")
+			})
+		}
+	}
+	assert.Empty(t, w.sent(), "no session was ended")
+
+	// The overrides stay readable, and this machine's app passes the gate.
+	rec := serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/meta", nil, withRemoteAddr("192.0.2.7:51000"))
+	assert.NotEqual(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	rec = serveJSON(t, f.handler, http.MethodPost, session+"/kill", nil)
+	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	assert.Equal(t, []string{"TERM 101"}, w.sent())
+}
+
 func TestLiveLifecycleErrorCodes(t *testing.T) {
 	for _, tt := range []struct {
 		err  error

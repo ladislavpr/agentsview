@@ -158,17 +158,21 @@ func (s *Server) registerLiveLifecycleRoutes(group *huma.Group) {
 	if s.liveLifecycle == nil {
 		s.liveLifecycle = s.loadLiveLifecycle()
 	}
-	s.get(group, "/settings", "Get the Live settings", s.humaLiveSettings)
-	s.put(group, "/settings", "Save the Live settings", s.humaSaveLiveSettings)
-	s.get(group, "/repos", "List the repositories new sessions can start in", s.humaLiveRepos)
-	s.postLong(group, "/sessions", "Start a Claude Code session", s.humaLiveCreateSession)
-	s.post(group, "/sessions/{id}/close", "End a running session and close its tab", s.humaLiveCloseSession)
-	s.post(group, "/sessions/{id}/kill", "End a running session, leaving its tab", s.humaLiveKillSession)
-	s.postLong(group, "/sessions/{id}/cleanup", "Remove a session's worktree and branch", s.humaLiveCleanupSession)
-	s.post(group, "/sessions/{id}/reattach", "Open a tab on a session's detached tmux session", s.humaLiveReattachSession)
-	s.postLong(group, "/summaries", "Summarize running sessions", s.humaLiveSummaries)
+	// The settings name folders on this machine, and the other routes
+	// start, end or delete work there: only this machine's own app may use
+	// them (liveLocalOnly). The overrides stay readable like the sessions.
+	local, timeout := s.liveLocalOnly, s.humaTimeout()
+	registerRoute(group, http.MethodGet, "/settings", "Get the Live settings", s.humaLiveSettings, timeout, local)
+	registerRoute(group, http.MethodPut, "/settings", "Save the Live settings", s.humaSaveLiveSettings, timeout, local)
+	registerRoute(group, http.MethodGet, "/repos", "List the repositories new sessions can start in", s.humaLiveRepos, timeout, local)
+	registerRoute(group, http.MethodPost, "/sessions", "Start a Claude Code session", s.humaLiveCreateSession, local)
+	s.postLocal(group, "/sessions/{id}/close", "End a running session and close its tab", s.humaLiveCloseSession)
+	s.postLocal(group, "/sessions/{id}/kill", "End a running session, leaving its tab", s.humaLiveKillSession)
+	registerRoute(group, http.MethodPost, "/sessions/{id}/cleanup", "Remove a session's worktree and branch", s.humaLiveCleanupSession, local)
+	s.postLocal(group, "/sessions/{id}/reattach", "Open a tab on a session's detached tmux session", s.humaLiveReattachSession)
+	registerRoute(group, http.MethodPost, "/summaries", "Summarize running sessions", s.humaLiveSummaries, local)
 	s.get(group, "/meta", "List session title and description overrides", s.humaLiveMeta)
-	s.put(group, "/sessions/{id}/meta", "Set a session's title and description", s.humaSetLiveMeta)
+	registerRoute(group, http.MethodPut, "/sessions/{id}/meta", "Set a session's title and description", s.humaSetLiveMeta, timeout, local)
 }
 
 // lifecycleService returns the service, or 503 outside a local daemon or
