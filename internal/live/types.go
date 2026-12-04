@@ -11,6 +11,8 @@ package live
 import (
 	"context"
 	"time"
+
+	"go.kenn.io/agentsview/internal/live/work"
 )
 
 // Status is what a live session is doing.
@@ -42,6 +44,9 @@ type Session struct {
 	Stale              bool     `json:"stale" doc:"The transcript has not changed for the stale threshold"`
 	Orphaned           bool     `json:"orphaned" doc:"No terminal shows the session: a detached tmux session or a closed terminal"`
 	Terminal           Terminal `json:"terminal"`
+	// Work is set by a Monitor tracking work, once the session's work was
+	// read; sources leave it nil.
+	Work *work.SessionWork `json:"work,omitempty" doc:"What the session works on: repos, uncommitted changes, unpushed branches and pull requests. Absent until it was read, which happens only while someone watches the live sessions."`
 }
 
 // Preview summarizes the end of a session's conversation.

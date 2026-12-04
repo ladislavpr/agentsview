@@ -6,6 +6,8 @@ import (
 	"encoding/json/v2"
 	"sync"
 	"time"
+
+	"go.kenn.io/agentsview/internal/live/work"
 )
 
 const (
@@ -24,21 +26,44 @@ const (
 // This is per-watcher polling like internal/sessionwatch, not a poller.Job
 // (docs/agents/background-work.md): the work exists only while a client
 // watches, and poller jobs are fixed at daemon startup.
+//
+// With a WorkTracker (WithWork), a second loop runs under the same rule:
+// only while someone subscribes, it asks the tracker what the sessions of
+// the latest snapshot work on, at most once per scan and never two at a
+// time, and folds the answer into the snapshots. The tracker runs git and
+// gh and may take many seconds, so the scans never wait for it: a snapshot
+// carries the work last read, and new work is published (and sent to
+// subscribers, as a change) when it arrives.
 type Monitor struct {
 	source   Source
+	tracker  WorkTracker
 	interval time.Duration
 	now      func() time.Time
-	// lifetime bounds every scan and the scan loop; the server passes its
-	// base context.
+	// lifetime bounds every scan and the scan and work loops; the server
+	// passes its base context.
 	lifetime context.Context
+	// workWake holds one token when a scan published since the work loop
+	// last read the sessions.
+	workWake chan struct{}
 
 	mu         sync.Mutex
 	latest     Snapshot
 	latestHash [sha256.Size]byte
 	hasLatest  bool
-	flight     *flight
-	subs       map[*subscriber]struct{}
-	stopLoop   context.CancelFunc
+	// work is the work last read, by session ID.
+	work     map[string]work.SessionWork
+	flight   *flight
+	subs     map[*subscriber]struct{}
+	stopLoop context.CancelFunc
+}
+
+// WorkTracker tells what live sessions work on; *work.Tracker is one.
+type WorkTracker interface {
+	// Work returns each session's work, in the order given. It may take
+	// seconds and fails only when ctx ends.
+	Work(ctx context.Context, sessions []work.Session) ([]work.SessionWork, error)
+	// Prune forgets what no session in live uses any more.
+	Prune(live []work.Session)
 }
 
 type flight struct {
@@ -65,6 +90,12 @@ func WithClock(now func() time.Time) MonitorOption {
 	return func(m *Monitor) { m.now = now }
 }
 
+// WithWork makes the monitor read what its sessions work on through
+// tracker while someone subscribes, and put it in their Work.
+func WithWork(tracker WorkTracker) MonitorOption {
+	return func(m *Monitor) { m.tracker = tracker }
+}
+
 // NewMonitor returns a Monitor over source. lifetime ends all scanning.
 func NewMonitor(lifetime context.Context, source Source, opts ...MonitorOption) *Monitor {
 	m := &Monitor{
@@ -72,6 +103,8 @@ func NewMonitor(lifetime context.Context, source Source, opts ...MonitorOption) 
 		interval: DefaultInterval,
 		now:      time.Now,
 		lifetime: lifetime,
+		workWake: make(chan struct{}, 1),
+		work:     map[string]work.SessionWork{},
 		subs:     map[*subscriber]struct{}{},
 	}
 	for _, opt := range opts {
@@ -109,6 +142,9 @@ func (m *Monitor) Subscribe(ctx context.Context) <-chan Snapshot {
 		loopCtx, stop := context.WithCancel(m.lifetime)
 		m.stopLoop = stop
 		go m.loop(loopCtx)
+		if m.tracker != nil {
+			go m.workLoop(loopCtx)
+		}
 	}
 	m.mu.Unlock()
 	context.AfterFunc(ctx, func() { m.unsubscribe(sub) })
@@ -172,7 +208,11 @@ func (m *Monitor) runFlight(f *flight) {
 
 	m.mu.Lock()
 	if err == nil {
-		m.publish(snap)
+		snap = m.publish(snap)
+		select {
+		case m.workWake <- struct{}{}:
+		default:
+		}
 	} else if m.hasLatest {
 		snap, err = m.latest, nil
 	}
@@ -182,13 +222,56 @@ func (m *Monitor) runFlight(f *flight) {
 	close(f.done)
 }
 
-// publish stores a new snapshot and hands it to every subscriber whose last
-// snapshot differs. The hash covers the sessions only, not the scan time.
-// The caller holds m.mu.
-func (m *Monitor) publish(snap Snapshot) {
+// workLoop reads the work of the latest snapshot's sessions after each
+// scan, until ctx ends. Scans that publish while a read runs leave one
+// wake-up, so reads never queue up behind a slow tracker. Each read prunes
+// the tracker to the sessions it read, which forgets the ones that left.
+func (m *Monitor) workLoop(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-m.workWake:
+		}
+		m.mu.Lock()
+		inputs := workInputs(m.latest.Sessions)
+		m.mu.Unlock()
+		works, err := m.tracker.Work(ctx, inputs)
+		if err != nil {
+			// Only an ended ctx fails Work: the last subscriber left.
+			return
+		}
+		m.tracker.Prune(inputs)
+		m.mu.Lock()
+		m.work = make(map[string]work.SessionWork, len(inputs))
+		for i, in := range inputs {
+			m.work[in.ID] = works[i]
+		}
+		if m.hasLatest {
+			m.publish(m.latest)
+		}
+		m.mu.Unlock()
+	}
+}
+
+// workInputs is what the tracker needs of each session.
+func workInputs(sessions []Session) []work.Session {
+	inputs := make([]work.Session, len(sessions))
+	for i, s := range sessions {
+		inputs[i] = work.Session{ID: s.ID, Cwd: s.Cwd, Branch: s.Branch, TranscriptPath: s.TranscriptPath}
+	}
+	return inputs
+}
+
+// publish puts the work last read into snap's sessions, stores the result
+// and hands it to every subscriber whose last snapshot differs, and
+// returns it. The hash covers the sessions (their work included), not the
+// scan time. The caller holds m.mu.
+func (m *Monitor) publish(snap Snapshot) Snapshot {
+	snap.Sessions = m.withWork(snap.Sessions)
 	data, err := json.Marshal(snap.Sessions)
 	if err != nil {
-		return
+		return snap
 	}
 	hash := sha256.Sum256(data)
 	m.latest, m.latestHash, m.hasLatest = snap, hash, true
@@ -203,4 +286,23 @@ func (m *Monitor) publish(snap Snapshot) {
 		sub.ch <- snap
 		sub.lastHash = hash
 	}
+	return snap
+}
+
+// withWork returns a copy of sessions with each one's work last read, or
+// none. Without a tracker it returns sessions as they are. The caller
+// holds m.mu.
+func (m *Monitor) withWork(sessions []Session) []Session {
+	if m.tracker == nil {
+		return sessions
+	}
+	out := make([]Session, len(sessions))
+	for i, s := range sessions {
+		s.Work = nil
+		if w, ok := m.work[s.ID]; ok {
+			s.Work = &w
+		}
+		out[i] = s
+	}
+	return out
 }
