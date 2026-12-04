@@ -33,19 +33,20 @@ func TestExecPrintRunnerPassesInputOnStdin(t *testing.T) {
 	assert.Empty(t, r.Running())
 }
 
-func TestExecPrintRunnerDropsNestingVariables(t *testing.T) {
+func TestExecPrintRunnerDropsInheritedVariables(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
 	t.Setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
+	t.Setenv("AGENTSVIEW_AUTH_TOKEN", "secret")
 	t.Setenv("LIFECYCLE_TEST_KEEP", "kept")
 	// The run starts in the temporary folder, which TMPDIR names.
 	tmp := tempRoot(t)
 	t.Setenv("TMPDIR", tmp)
-	bin := fakeCLI(t, `printf '%s|%s|%s|%s' "${CLAUDECODE:-unset}" "${CLAUDE_CODE_ENTRYPOINT:-unset}" "$LIFECYCLE_TEST_KEEP" "$(pwd -P)"`)
+	bin := fakeCLI(t, `printf '%s|%s|%s|%s|%s' "${CLAUDECODE:-unset}" "${CLAUDE_CODE_ENTRYPOINT:-unset}" "${AGENTSVIEW_AUTH_TOKEN:-unset}" "$LIFECYCLE_TEST_KEEP" "$(pwd -P)"`)
 
 	out, err := (&ExecPrintRunner{Bin: bin}).RunPrint(t.Context(), nil, "")
 
 	require.NoError(t, err)
-	assert.Equal(t, "unset|unset|kept|"+tmp, string(out))
+	assert.Equal(t, "unset|unset|unset|kept|"+tmp, string(out))
 }
 
 func TestExecPrintRunnerReportsFailures(t *testing.T) {

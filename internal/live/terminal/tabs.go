@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	"go.kenn.io/agentsview/internal/live/pty"
 	"go.kenn.io/agentsview/internal/shellquote"
 )
 
@@ -79,16 +80,22 @@ func (c *Controller) OpenTab(ctx context.Context, req TabRequest) error {
 }
 
 // startDetachedTmux runs `tmux new-session -d …` from the user's login
-// shell. Claude Code's and tmux's markers inherited from where the server
-// started are unset first: a claude started with them would count as
-// another session's child, and TMUX would put the session on that server.
+// shell. What the server inherited that a terminal must not (see
+// pty.WithoutInherited) is unset first: a tmux server started here keeps
+// its environment for every window it opens later, so the server's auth
+// token and secrets would reach them all; a claude started with Claude
+// Code's markers would count as another session's child, and TMUX would
+// put the session on that server.
 func (c *Controller) startDetachedTmux(ctx context.Context, req TabRequest) error {
 	if len(req.Argv) < 2 || req.Argv[1] != "new-session" {
 		return ErrUnsupported
 	}
 	argv := slices.Concat(req.Argv[:2], []string{"-d"}, req.Argv[2:])
-	command := "unset CLAUDECODE CLAUDE_CODE_ENTRYPOINT TMUX TMUX_PANE; cd " +
-		shellquote.POSIX(req.Cwd) + " && " + shellWords(argv)
+	command := "cd " + shellquote.POSIX(req.Cwd) + " && " + shellWords(argv)
+	// The names match [A-Za-z0-9_]+: nothing a shell reads specially.
+	if names := pty.InheritedNames(os.Environ()); len(names) > 0 {
+		command = "unset " + strings.Join(names, " ") + "; " + command
+	}
 	if _, err := c.output(ctx, tmuxStartTimeout, c.shell(), "-l", "-i", "-c", command); err != nil {
 		return fmt.Errorf("terminal: tmux new-session: %w", err)
 	}

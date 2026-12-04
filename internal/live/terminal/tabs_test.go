@@ -2,10 +2,13 @@ package terminal
 
 import (
 	"errors"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"go.kenn.io/agentsview/internal/live/pty"
 )
 
 func TestOpenTabITerm(t *testing.T) {
@@ -55,6 +58,14 @@ end tell`
 }
 
 func TestOpenTabDetachedTmux(t *testing.T) {
+	for _, name := range pty.InheritedNames(os.Environ()) {
+		t.Setenv(name, "")
+		require.NoError(t, os.Unsetenv(name))
+	}
+	t.Setenv("CLAUDECODE", "1")
+	t.Setenv("TMUX", "/tmp/tmux-501/default,1,0")
+	t.Setenv("AGENTSVIEW_AUTH_TOKEN", "secret")
+	t.Setenv("OPENTAB_TEST_KEEP", "kept")
 	c, runner, _ := newTestController(t, nil)
 	c.shell = func() string { return "/bin/zsh" }
 
@@ -67,7 +78,7 @@ func TestOpenTabDetachedTmux(t *testing.T) {
 
 	require.Len(t, runner.commands(), 1)
 	assert.Equal(t, cmd{name: "/bin/zsh", args: []string{"-l", "-i", "-c",
-		"unset CLAUDECODE CLAUDE_CODE_ENTRYPOINT TMUX TMUX_PANE; cd '/work/my repo' && " +
+		"unset AGENTSVIEW_AUTH_TOKEN CLAUDECODE TMUX; cd '/work/my repo' && " +
 			"/opt/homebrew/bin/tmux new-session -d -s my_repo -c '/work/my repo' claude"}}, runner.commands()[0])
 }
 

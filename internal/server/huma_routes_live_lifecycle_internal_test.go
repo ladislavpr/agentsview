@@ -20,6 +20,7 @@ import (
 	"go.kenn.io/agentsview/internal/live"
 	"go.kenn.io/agentsview/internal/live/lifecycle"
 	"go.kenn.io/agentsview/internal/live/livecfg"
+	"go.kenn.io/agentsview/internal/live/pty"
 	"go.kenn.io/agentsview/internal/live/terminal"
 )
 
@@ -189,6 +190,11 @@ func TestLiveCreateSessionInBuiltinTerminal(t *testing.T) {
 
 func TestLiveCreateSessionInDetachedTmux(t *testing.T) {
 	t.Setenv("SHELL", "/bin/zsh")
+	for _, name := range pty.InheritedNames(os.Environ()) {
+		t.Setenv(name, "")
+		require.NoError(t, os.Unsetenv(name))
+	}
+	t.Setenv("AGENTSVIEW_AUTH_TOKEN", "secret")
 	f := newLiveFixture(t, &liveTestSource{})
 	w := newLifecycleWorld()
 	root, repo := testRepo(t, w)
@@ -200,7 +206,7 @@ func TestLiveCreateSessionInDetachedTmux(t *testing.T) {
 	assert.Equal(t, lifecycle.Created{Path: repo, TmuxSession: "app"}, decodeBody[lifecycle.Created](t, rec.Body.Bytes()))
 	assert.Equal(t, []string{
 		"tmux has-session -t =app",
-		"zsh -l -i -c unset CLAUDECODE CLAUDE_CODE_ENTRYPOINT TMUX TMUX_PANE; cd " + repo +
+		"zsh -l -i -c unset AGENTSVIEW_AUTH_TOKEN; cd " + repo +
 			" && tmux new-session -d -s app -c " + repo + " claude",
 	}, w.commands("tmux", "zsh"))
 }

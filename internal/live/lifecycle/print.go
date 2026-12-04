@@ -12,16 +12,13 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"go.kenn.io/agentsview/internal/live/pty"
 )
 
 // printKillGrace is how long a `claude -p` run that timed out gets after
 // SIGTERM before it is killed.
 const printKillGrace = 5 * time.Second
-
-// nestingEnv are the variables Claude Code sets in its own sessions: a
-// claude child that inherits them (the server started from a Claude Code
-// terminal) refuses to start as a nested session.
-var nestingEnv = []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"}
 
 // ExecPrintRunner runs the real claude CLI in print mode, from the
 // temporary folder so no project CLAUDE.md applies.
@@ -42,7 +39,9 @@ func (r *ExecPrintRunner) RunPrint(ctx context.Context, args []string, input str
 	}
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = os.TempDir()
-	cmd.Env = withoutNesting(os.Environ())
+	// Claude Code refuses to start inside another session whose markers
+	// it inherits, and the server's own secrets are none of its business.
+	cmd.Env = pty.WithoutInherited(os.Environ())
 	cmd.Stdin = strings.NewReader(input)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -95,12 +94,4 @@ func (r *ExecPrintRunner) track(pid int, on bool) {
 	} else {
 		delete(r.running, pid)
 	}
-}
-
-// withoutNesting drops Claude Code's nesting variables from env.
-func withoutNesting(env []string) []string {
-	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
-		name, _, _ := strings.Cut(kv, "=")
-		return slices.Contains(nestingEnv, name)
-	})
 }
