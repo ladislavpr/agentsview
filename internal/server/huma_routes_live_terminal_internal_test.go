@@ -133,7 +133,7 @@ func TestLiveTerminalRoutesUnavailableOutsideLocalDaemon(t *testing.T) {
 	for action, body := range bodies {
 		path := "/api/v1/live/sessions/aaaaaaaa-0000-4000-8000-000000000001/" + action
 		t.Run("read-only "+action, func(t *testing.T) {
-			w := serveJSON(t, readOnly.mux, http.MethodPost, path, body)
+			w := serveJSON(t, withLocalCaller(readOnly.mux), http.MethodPost, path, body)
 			assert.Equal(t, http.StatusServiceUnavailable, w.Code, w.Body.String())
 		})
 		t.Run("detached "+action, func(t *testing.T) {

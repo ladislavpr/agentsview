@@ -81,6 +81,79 @@ func (s *Server) requireLiveSessions(ctx context.Context) error {
 	return nil
 }
 
+// liveLocalOnlyMessage explains the 403 of a route that starts commands on
+// this machine or types into them.
+const liveLocalOnlyMessage = "built-in terminals and typing into sessions are only available to this machine's own app: open agentsview at localhost"
+
+// localCallerKey marks, in a request's context, whether the request came
+// straight from this machine (see withLocalCaller).
+type localCallerKey struct{}
+
+// withLocalCaller notes on each request whether it came straight from this
+// machine: a direct loopback connection without a proxy's forwarding header
+// (isLocalhostRequest), addressed to a loopback host. A non-loopback Host
+// means the server was reached by a LAN or public name, through
+// `--host 0.0.0.0` or a proxy, even when the connection itself is local.
+func withLocalCaller(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		local := isLocalhostRequest(r) && isLoopbackHTTPHost(r.Host)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), localCallerKey{}, local)))
+	})
+}
+
+// requireLocalLiveCaller answers 403 unless the request came straight from
+// this machine (withLocalCaller). A route that starts a command, or types
+// into or drives a running one, calls it first: an auth token, an allowed
+// subnet or another OS user reaching the server by a LAN name must not get
+// a shell. There is no remote opt-in. A context without the mark, which no
+// request through Handler has, is refused.
+func requireLocalLiveCaller(ctx context.Context) error {
+	if local, _ := ctx.Value(localCallerKey{}).(bool); local {
+		return nil
+	}
+	return apiError(http.StatusForbidden, liveLocalOnlyMessage)
+}
+
+// requireLiveControl gates what starts or drives a command: a caller on this
+// machine (requireLocalLiveCaller), then a local daemon
+// (requireLiveSessions).
+func (s *Server) requireLiveControl(ctx context.Context) error {
+	if err := requireLocalLiveCaller(ctx); err != nil {
+		return err
+	}
+	return s.requireLiveSessions(ctx)
+}
+
+// liveLocalOnly is a route option that refuses, with 403, the callers
+// requireLocalLiveCaller refuses, before the request body is read.
+func (s *Server) liveLocalOnly(op *huma.Operation) {
+	op.Middlewares = append(op.Middlewares, func(ctx huma.Context, next func(huma.Context)) {
+		if requireLocalLiveCaller(ctx.Context()) != nil {
+			_ = huma.WriteErr(s.api, ctx, http.StatusForbidden, liveLocalOnlyMessage)
+			return
+		}
+		next(ctx)
+	})
+}
+
+// postLocal registers a POST route that only callers on this machine may
+// use (liveLocalOnly).
+func (s *Server) postLocal[I, O any](
+	group *huma.Group, path, summary string,
+	handler func(context.Context, *I) (*O, error),
+) {
+	registerRoute(group, http.MethodPost, path, summary, handler, s.humaTimeout(), s.liveLocalOnly)
+}
+
+// deleteLocal registers a DELETE route that only callers on this machine
+// may use (liveLocalOnly).
+func (s *Server) deleteLocal[I, O any](
+	group *huma.Group, path, summary string,
+	handler func(context.Context, *I) (*O, error),
+) {
+	registerRoute(group, http.MethodDelete, path, summary, handler, s.humaTimeout(), s.liveLocalOnly)
+}
+
 func (s *Server) humaLiveSessions(
 	ctx context.Context,
 	_ *emptyInput,

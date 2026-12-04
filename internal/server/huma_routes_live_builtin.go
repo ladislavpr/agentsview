@@ -70,8 +70,8 @@ func isLiveTerminalSocketPath(path string) bool {
 // so its protocol is documented on liveTerminalSocket.
 func (s *Server) registerLiveBuiltinRoutes(group *huma.Group) {
 	s.get(group, "/terminals", "List built-in terminals", s.humaLiveTerminals)
-	s.post(group, "/terminals", "Open a built-in terminal running Claude Code", s.humaOpenLiveTerminal)
-	s.deleteRoute(group, "/terminals/{id}", "Close a built-in terminal", s.humaCloseLiveTerminal)
+	s.postLocal(group, "/terminals", "Open a built-in terminal running Claude Code", s.humaOpenLiveTerminal)
+	s.deleteLocal(group, "/terminals/{id}", "Close a built-in terminal", s.humaCloseLiveTerminal)
 
 	allowedOrigins := buildAllowedOrigins(s.cfg.Host, s.cfg.Port, s.cfg.PublicOrigins)
 	bindAll := isBindAll(s.cfg.Host)
@@ -84,7 +84,7 @@ func (s *Server) registerLiveBuiltinRoutes(group *huma.Group) {
 		originAllowed: func(origin string) bool {
 			return liveSocketOriginAllowed(origin, allowedOrigins, bindAll, s.cfg.Port, bindAllIPs)
 		},
-		available: s.requireLiveSessions,
+		available: s.requireLiveControl,
 	}
 	s.handleHTTP(&huma.Operation{Method: http.MethodGet, Path: liveTerminalSocketPath, Hidden: true}, socket.ServeHTTP)
 }
@@ -169,7 +169,7 @@ func (s *Server) humaResumeBuiltin(
 	if session.Agent != "claude" {
 		return nil, apiError(http.StatusBadRequest, "built-in terminals only resume Claude sessions")
 	}
-	if err := s.requireLiveSessions(ctx); err != nil {
+	if err := s.requireLiveControl(ctx); err != nil {
 		return nil, err
 	}
 	info, err := s.builtin.launcher.Resume(ctx, rawID, pty.ResumeOptions{

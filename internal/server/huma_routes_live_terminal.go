@@ -17,11 +17,11 @@ func (s *Server) registerLiveTerminalRoutes(group *huma.Group) {
 	if s.liveTerminal == nil {
 		s.liveTerminal = terminal.New(terminal.Config{Sessions: serverLiveSessions{s}, Builtin: s.builtin.host})
 	}
-	s.post(group, "/sessions/{id}/focus", "Focus a running session's terminal", s.humaLiveFocus)
-	s.post(group, "/sessions/{id}/raise", "Raise a running session's terminal window", s.humaLiveRaise)
-	s.post(group, "/sessions/{id}/text", "Type a reply into a running session", s.humaLiveText)
-	s.post(group, "/sessions/{id}/key", "Press a key in a running session", s.humaLiveKey)
-	s.post(group, "/sessions/{id}/next-action", "Ask an idle session to take a next step of its work", s.humaLiveNextAction)
+	s.postLocal(group, "/sessions/{id}/focus", "Focus a running session's terminal", s.humaLiveFocus)
+	s.postLocal(group, "/sessions/{id}/raise", "Raise a running session's terminal window", s.humaLiveRaise)
+	s.postLocal(group, "/sessions/{id}/text", "Type a reply into a running session", s.humaLiveText)
+	s.postLocal(group, "/sessions/{id}/key", "Press a key in a running session", s.humaLiveKey)
+	s.postLocal(group, "/sessions/{id}/next-action", "Ask an idle session to take a next step of its work", s.humaLiveNextAction)
 }
 
 // serverLiveSessions reads the server's live monitor when asked, so the

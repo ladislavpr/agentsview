@@ -1017,7 +1017,7 @@ func (s *Server) Handler() http.Handler {
 				s.protectedPath,
 				corsMiddleware(
 					allowedOrigins, bindAll, s.cfg.Port, bindAllIPs,
-					gzipMiddleware(logMiddleware(s.archiveStaleMiddleware(s.mux))),
+					gzipMiddleware(logMiddleware(s.archiveStaleMiddleware(withLocalCaller(s.mux)))),
 				),
 			),
 		),

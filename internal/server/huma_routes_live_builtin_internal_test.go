@@ -52,7 +52,7 @@ type builtinFixture struct {
 	origin    string
 }
 
-func newBuiltinFixture(t *testing.T) *builtinFixture {
+func newBuiltinFixture(t *testing.T, opts ...func(*config.Config)) *builtinFixture {
 	t.Helper()
 	dir := t.TempDir()
 	claudeDir := filepath.Join(dir, "claude")
@@ -69,6 +69,9 @@ func newBuiltinFixture(t *testing.T) *builtinFixture {
 		DBPath:       filepath.Join(dir, "test.db"),
 		WriteTimeout: 30 * time.Second,
 		AgentDirs:    map[parser.AgentType][]string{parser.AgentClaude: {filepath.Join(claudeDir, "projects")}},
+	}
+	for _, opt := range opts {
+		opt(&cfg)
 	}
 	srv := New(cfg, database, nil, WithDataDir(dir), func(s *Server) {
 		s.builtin = s.newLiveBuiltin(claudeDir, pty.Config{
@@ -370,4 +373,75 @@ func TestLiveNextActionTypesIntoABuiltinTerminal(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, status, string(data))
 	waitTerminalOutput(t, f.srv.builtin.host, info.ID,
 		"got: Commit your uncommitted changes in /work/alpha (branch dark-mode): theme.go, theme_test.go.")
+}
+
+// TestLiveControlRoutesRefuseCallersElsewhere: what starts a command or
+// types into one answers 403 to any caller that is not straight from this
+// machine, even with the server reachable by a LAN name.
+func TestLiveControlRoutesRefuseCallersElsewhere(t *testing.T) {
+	f := newBuiltinFixture(t, func(c *config.Config) { c.PublicURL = "http://agentsview.example:8080" })
+	dbtest.SeedSession(t, f.db, builtinTestSessionID, "alpha")
+	cwd := t.TempDir()
+	f.writeTranscript(t, builtinTestSessionID, cwd)
+	const session = "aaaaaaaa-0000-4000-8000-000000000001"
+	routes := []struct {
+		name   string
+		method string
+		path   string
+		body   string
+	}{
+		{"open a terminal", http.MethodPost, "/api/v1/live/terminals", `{"command":"claude","cwd":"` + cwd + `"}`},
+		{"resume in a terminal", http.MethodPost, "/api/v1/live/terminals", `{"command":"resume","session_id":"` + builtinTestSessionID + `"}`},
+		{"close a terminal", http.MethodDelete, "/api/v1/live/terminals/abc", ""},
+		{"terminal socket", http.MethodGet, "/api/v1/live/terminals/abc/socket", ""},
+		{"resume opener", http.MethodPost, "/api/v1/sessions/" + builtinTestSessionID + "/resume", `{"opener_id":"builtin","skip_permissions":true}`},
+		{"focus", http.MethodPost, "/api/v1/live/sessions/" + session + "/focus", ""},
+		{"raise", http.MethodPost, "/api/v1/live/sessions/" + session + "/raise", ""},
+		{"text", http.MethodPost, "/api/v1/live/sessions/" + session + "/text", `{"text":"yes"}`},
+		{"key", http.MethodPost, "/api/v1/live/sessions/" + session + "/key", `{"key":"return"}`},
+		{"next action", http.MethodPost, nextActionPath(session), `{"kind":"commit","target":"/work/alpha"}`},
+	}
+	callers := []struct {
+		name  string
+		setup func(r *http.Request)
+	}{
+		{"another machine", func(r *http.Request) { r.RemoteAddr = "192.0.2.7:51000" }},
+		{"through a proxy", func(r *http.Request) { r.Header.Set("X-Forwarded-For", "192.0.2.7") }},
+		{"through a Forwarded proxy", func(r *http.Request) { r.Header.Set("Forwarded", "for=192.0.2.7") }},
+		{"by the server's LAN name", func(r *http.Request) { r.Host = "agentsview.example:8080" }},
+	}
+	handler := f.srv.Handler()
+	for _, route := range routes {
+		for _, caller := range callers {
+			t.Run(route.name+" from "+caller.name, func(t *testing.T) {
+				req := httptest.NewRequestWithContext(t.Context(), route.method, route.path, strings.NewReader(route.body))
+				req.RemoteAddr = "127.0.0.1:51000"
+				req.Host = strings.TrimPrefix(f.url, "http://")
+				req.Header.Set("Origin", f.origin)
+				if route.body != "" {
+					req.Header.Set("Content-Type", "application/json")
+				}
+				caller.setup(req)
+				w := httptest.NewRecorder()
+				handler.ServeHTTP(w, req)
+				assert.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+				assert.Contains(t, w.Body.String(), "only available to this machine")
+			})
+		}
+	}
+	assert.Empty(t, f.srv.builtin.host.List(), "no terminal was opened")
+
+	// The same requests straight from this machine pass the gate: the
+	// terminal opens, and the unknown terminal is not found.
+	info := f.open(t, map[string]string{"command": "claude", "cwd": cwd})
+	assert.Equal(t, cwd, info.Cwd)
+	status, data := f.do(t, http.MethodDelete, "/api/v1/live/terminals/abc", nil)
+	assert.Equal(t, http.StatusNotFound, status, string(data))
+	localhost := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/api/v1/live/terminals/abc", nil)
+	localhost.RemoteAddr = "[::1]:51000"
+	localhost.Host = "localhost:" + strconv.Itoa(f.srv.cfg.Port)
+	localhost.Header.Set("Origin", f.origin)
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, localhost)
+	assert.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 }
