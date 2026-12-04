@@ -120,3 +120,53 @@ func (itermAdapter) sendKey(ctx context.Context, c *Controller, t target, key st
 	_, err := c.osascript(ctx, script)
 	return err
 }
+
+// itermOpenTabScript opens a tab in iTerm's front window, or a window when
+// none is open, and types command into its shell.
+func itermOpenTabScript(command string) string {
+	return fmt.Sprintf(`tell application "iTerm"
+  activate
+  if (count of windows) is 0 then
+    set newWindow to (create window with default profile)
+    tell current session of newWindow
+      write text "%[1]s"
+    end tell
+  else
+    tell current window
+      set newTab to (create tab with default profile)
+      tell current session of newTab
+        write text "%[1]s"
+      end tell
+    end tell
+  end if
+end tell`, escapeForAppleScript(command))
+}
+
+// itermCloseScript closes the session with the tty and prints "closed", or
+// "notfound". It never launches iTerm.
+func itermCloseScript(tty string) string {
+	return fmt.Sprintf(`if application id "com.googlecode.iterm2" is not running then return "notfound"
+tell application "iTerm"
+  repeat with aWindow in windows
+    repeat with aTab in tabs of aWindow
+      repeat with aSession in sessions of aTab
+        if tty of aSession is "%s" then
+          close aSession
+          return "closed"
+        end if
+      end repeat
+    end repeat
+  end repeat
+end tell
+return "notfound"`, escapeForAppleScript(tty))
+}
+
+func (itermAdapter) openTab(ctx context.Context, c *Controller, command string) error {
+	_, err := c.osascript(ctx, itermOpenTabScript(command))
+	return err
+}
+
+func (itermAdapter) closeTab(ctx context.Context, c *Controller, tty string) (bool, error) {
+	out, err := c.osascript(ctx, itermCloseScript(tty))
+	return out == "closed", err
+}

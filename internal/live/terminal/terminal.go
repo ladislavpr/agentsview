@@ -111,7 +111,8 @@ type Controller struct {
 	weztermBin      func() string
 	kittySocket     func() string
 	cmuxSessionFile func() string
-	sleep           func(ctx context.Context, d time.Duration) error
+	shell           func() string
+	sleep          func(ctx context.Context, d time.Duration) error
 }
 
 // New returns a Controller.
@@ -131,6 +132,7 @@ func New(cfg Config) *Controller {
 		weztermBin:      defaultWeztermBin,
 		kittySocket:     defaultKittySocket,
 		cmuxSessionFile: defaultCmuxSessionFile,
+		shell:           defaultShell,
 		sleep:           sleepContext,
 	}
 }
