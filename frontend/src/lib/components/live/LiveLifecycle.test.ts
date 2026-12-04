@@ -197,6 +197,48 @@ describe("LiveSessionMenu", () => {
     });
   });
 
+  it("keeps each card's menu disabled until its own request is answered", async () => {
+    const answers: Array<(value: unknown) => void> = [];
+    api.close.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    api.kill.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const a = liveSession({ id: "0b6c3a52-1111-4222-8333-94445555aaaa" });
+    const b = liveSession({ id: "0b6c3a52-1111-4222-8333-94445555bbbb" });
+    const targetA = document.body.appendChild(document.createElement("div"));
+    const targetB = document.body.appendChild(document.createElement("div"));
+    const menuA = mount(LiveSessionMenu, { target: targetA, props: { session: a } });
+    const menuB = mount(LiveSessionMenu, { target: targetB, props: { session: b } });
+    flushSync();
+    const trigger = (target: HTMLElement) => target.querySelector<HTMLButtonElement>("button")!;
+    async function teardownFrom(target: HTMLElement, item: string) {
+      trigger(target).click();
+      flushSync();
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((el) => el.textContent!.trim() === item)!
+        .click();
+      flushSync();
+      confirmButton().click();
+      await settle();
+    }
+    try {
+      await teardownFrom(targetA, "Close session…");
+      await teardownFrom(targetB, "End, keep its tab…");
+      expect(trigger(targetA).disabled).toBe(true);
+      expect(trigger(targetB).disabled).toBe(true);
+
+      answers[0]!({ terminal: "closed" });
+      await settle();
+      expect(trigger(targetA).disabled).toBe(false);
+      expect(trigger(targetB).disabled).toBe(true);
+
+      answers[1]!(undefined);
+      await settle();
+      expect(trigger(targetB).disabled).toBe(false);
+    } finally {
+      unmount(menuA);
+      unmount(menuB);
+    }
+  });
+
   it("offers cleanup only in a linked worktree and reattach only for detached tmux", () => {
     render(liveSession());
     document.querySelector<HTMLButtonElement>(".live-menu button")!.click();

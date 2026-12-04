@@ -25,7 +25,7 @@
   let kept: string | undefined = $state();
 
   const view = $derived(sessionTerminal.state(sessionId, kept));
-  const resuming = $derived(sessionTerminal.resuming === sessionId);
+  const resuming = $derived(sessionTerminal.resuming(sessionId));
   const resumeError = $derived(sessionTerminal.error(sessionId));
   const focusState = $derived(liveControl.state(sessionId));
 

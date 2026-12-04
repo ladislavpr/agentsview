@@ -183,6 +183,28 @@ describe("Resume here", () => {
     expect(sessionTerminal.view(SESSION)).toBe("transcript");
   });
 
+  it("keeps each session's resume pending until its own answer lands", async () => {
+    const other = `${SESSION}-b`;
+    const answers: Array<(value: unknown) => void> = [];
+    resume.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const first = sessionTerminal.resumeHere(SESSION);
+    const second = sessionTerminal.resumeHere(other);
+    expect(sessionTerminal.resuming(SESSION)).toBe(true);
+    expect(sessionTerminal.resuming(other)).toBe(true);
+
+    answers[0]!({ launched: true, terminal_id: "t1", command: "" });
+    await first;
+    expect(sessionTerminal.resuming(SESSION)).toBe(false);
+    expect(sessionTerminal.resuming(other)).toBe(true);
+    // A second click on the other session while it runs sends nothing.
+    await expect(sessionTerminal.resumeHere(other)).resolves.toBeNull();
+    expect(resume).toHaveBeenCalledTimes(2);
+
+    answers[1]!({ launched: true, terminal_id: "t2", command: "" });
+    await second;
+    expect(sessionTerminal.resuming(other)).toBe(false);
+  });
+
   it("clears the last failure when a later resume works", async () => {
     resume.mockRejectedValueOnce(new ApiError(500, "boom"));
     await sessionTerminal.resumeHere(SESSION);

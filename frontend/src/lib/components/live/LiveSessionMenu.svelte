@@ -31,7 +31,7 @@
 
   let confirming: Teardown | null = $state(null);
   const place = $derived(workPlace(session));
-  const busy = $derived(liveLifecycle.busy?.id === session.id);
+  const busy = $derived(liveLifecycle.busy(session.id) !== null);
   const canReattach = $derived(session.orphaned && !!session.terminal.tmux);
 
   async function run(kind: Teardown) {

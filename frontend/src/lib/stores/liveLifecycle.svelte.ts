@@ -94,16 +94,22 @@ export function sessionInTerminal(
  * the UI names the session or the repository.
  */
 class LiveLifecycle {
-  /** The session being ended or cleaned up, while the request runs. */
-  busy: { id: string; kind: Teardown | "reattach" } | null = $state(null);
+  /** The sessions being ended, cleaned up or reattached, while the
+   * request runs; each card has its own. */
+  #busy: Record<string, Teardown | "reattach"> = $state({});
   /** The built-in terminal a new session starts in, until the snapshot
    * shows the session (then its page opens on the terminal). */
   awaiting: string | null = $state(null);
 
   #awaitTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /** What runs for the session now, if anything. */
+  busy(id: string): Teardown | "reattach" | null {
+    return this.#busy[id] ?? null;
+  }
+
   async teardown(id: string, kind: Teardown): Promise<TeardownOutcome> {
-    this.busy = { id, kind };
+    this.#busy[id] = kind;
     try {
       if (kind === "close") {
         const result = await LiveService.postApiV1LiveSessionsByIdClose({ id });
@@ -118,14 +124,14 @@ class LiveLifecycle {
     } catch (err) {
       return { ok: false, error: teardownError(kind, err), status: status(err) };
     } finally {
-      this.busy = null;
+      delete this.#busy[id];
     }
   }
 
   /** Opens a tab on the session's detached tmux session; one in the
    * built-in terminal shows on the session's page. Returns the failure. */
   async reattach(id: string): Promise<string | null> {
-    this.busy = { id, kind: "reattach" };
+    this.#busy[id] = "reattach";
     try {
       const launched = await LiveService.postApiV1LiveSessionsByIdReattach({ id }, {});
       if (launched.terminal_id) showBuiltinTerminal(id, launched.terminal_id);
@@ -134,7 +140,7 @@ class LiveLifecycle {
       if (err instanceof ApiError && err.status === 503) return m.live_lifecycle_unavailable();
       return m.live_reattach_failed({ detail: failureMessage(err) });
     } finally {
-      this.busy = null;
+      delete this.#busy[id];
     }
   }
 

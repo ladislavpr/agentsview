@@ -70,9 +70,8 @@ export function terminalViewState(input: TerminalViewInput): TerminalViewState {
  * a Claude session in a built-in terminal and shows it.
  */
 class SessionTerminalStore {
-  /** The session being resumed here, while the request runs. */
-  resuming: string | null = $state(null);
-
+  /** The sessions being resumed here, while the request runs. */
+  #resuming: Record<string, true> = $state({});
   #views: Record<string, SessionView> = $state({});
   #opened: Record<string, string> = $state({});
   #ended: Record<string, true> = $state({});
@@ -110,6 +109,11 @@ class SessionTerminalStore {
     });
   }
 
+  /** Whether Resume here runs for the session. */
+  resuming(sessionId: string): boolean {
+    return this.#resuming[sessionId] !== undefined;
+  }
+
   /** Why the last Resume here of the session failed, until the next one. */
   error(sessionId: string): string | null {
     return this.#errors[sessionId] ?? null;
@@ -134,8 +138,8 @@ class SessionTerminalStore {
    * or null when the terminal (or the running session) shows.
    */
   async resumeHere(sessionId: string): Promise<string | null> {
-    if (this.resuming === sessionId) return null;
-    this.resuming = sessionId;
+    if (this.resuming(sessionId)) return null;
+    this.#resuming[sessionId] = true;
     delete this.#errors[sessionId];
     try {
       const resp = await SessionsService.postApiV1SessionsByIdResume({ id: sessionId }, {
@@ -159,7 +163,7 @@ class SessionTerminalStore {
       }
       return this.#fail(sessionId, m.live_resume_here_failed({ detail: failureMessage(err) }));
     } finally {
-      this.resuming = null;
+      delete this.#resuming[sessionId];
     }
   }
 
