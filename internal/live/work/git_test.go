@@ -2,10 +2,12 @@ package work
 
 import (
 	"context"
+	"encoding/json/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -210,6 +212,82 @@ func TestBranchPRIsCachedLongerWhenFound(t *testing.T) {
 	lookUp("with-pr")
 
 	assert.Equal(t, []string{"/repo with-pr", "/repo without", "/repo without", "/repo with-pr"}, gh.callList())
+}
+
+// listedPRs is `gh pr list --json <fields>` over prs (newest first),
+// with only the fields asked for, as gh prints them.
+func listedPRs(prs ...map[string]any) Runner {
+	return func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		fields := ""
+		for i, a := range args {
+			if a == "--json" && i+1 < len(args) {
+				fields = args[i+1]
+			}
+		}
+		limit := len(prs)
+		for i, a := range args {
+			if a == "--limit" && i+1 < len(args) {
+				n, err := strconv.Atoi(args[i+1])
+				if err != nil {
+					return nil, err
+				}
+				limit = min(limit, n)
+			}
+		}
+		out := []map[string]any{}
+		for _, pr := range prs[:limit] {
+			kept := map[string]any{}
+			for f := range strings.SplitSeq(fields, ",") {
+				if v, ok := pr[f]; ok {
+					kept[f] = v
+				}
+			}
+			out = append(out, kept)
+		}
+		return json.Marshal(out)
+	}
+}
+
+func TestBranchPRSkipsAnotherForksPRWithTheSameBranchName(t *testing.T) {
+	const (
+		forkHead = "1111111111111111111111111111111111111111"
+		ownHead  = "2222222222222222222222222222222222222222"
+	)
+	stranger := map[string]any{"url": "https://github.com/acme/a/pull/9", "state": "OPEN", "headRefOid": forkHead, "isCrossRepository": true}
+	own := map[string]any{"url": "https://github.com/acme/a/pull/3", "state": "MERGED", "headRefOid": ownHead, "isCrossRepository": false}
+	tests := []struct {
+		name     string
+		prs      []map[string]any
+		contains []string
+		want     *branchPR
+	}{
+		{
+			name: "this repo's own older PR",
+			prs:  []map[string]any{stranger, own},
+			want: &branchPR{url: "https://github.com/acme/a/pull/3", state: "MERGED", headOID: ownHead},
+		},
+		{
+			name: "only a stranger's fork PR",
+			prs:  []map[string]any{stranger},
+		},
+		{
+			name:     "a fork PR whose head is in the local branch",
+			prs:      []map[string]any{stranger, own},
+			contains: []string{forkHead + " fix-typo"},
+			want:     &branchPR{url: "https://github.com/acme/a/pull/9", state: "OPEN", headOID: forkHead},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			git := &fakeGit{roots: []string{"/repo"}, contains: tt.contains}
+			g := newGitInfo(git.run, listedPRs(tt.prs...), time.Now)
+
+			pr, err := g.branchPR(t.Context(), "/repo", "fix-typo")
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, pr)
+		})
+	}
 }
 
 func TestBranchPRWithoutUsableGHIsNone(t *testing.T) {

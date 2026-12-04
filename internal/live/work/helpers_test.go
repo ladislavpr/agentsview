@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,7 +32,10 @@ type fakeGit struct {
 	counts map[string]int
 	// status maps a root to its `git status --porcelain -z` entries.
 	status map[string][]string
-	calls  []string
+	// contains lists "commit branch" pairs where the branch contains the
+	// commit (`merge-base --is-ancestor`).
+	contains []string
+	calls    []string
 }
 
 func (f *fakeGit) run(_ context.Context, dir string, args ...string) ([]byte, error) {
@@ -74,6 +78,11 @@ func (f *fakeGit) run(_ context.Context, dir string, args ...string) ([]byte, er
 			return nil, exitCodeError{code: 128}
 		}
 		return []byte(strings.Join(entries, "\x00") + "\x00"), nil
+	case strings.HasPrefix(cmd, "merge-base --is-ancestor "):
+		if slices.Contains(f.contains, strings.TrimPrefix(cmd, "merge-base --is-ancestor ")) {
+			return nil, nil
+		}
+		return nil, exitCodeError{code: 1}
 	}
 	return nil, errors.New("unexpected git call: " + cmd)
 }

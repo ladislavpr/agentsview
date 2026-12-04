@@ -399,15 +399,20 @@ func (g *gitInfo) branchPR(ctx context.Context, dir, branch string) (*branchPR, 
 	})
 }
 
+// branchPRCandidates is how many of a branch name's latest pull requests
+// are looked at for one of this repo's own.
+const branchPRCandidates = 5
+
 func (g *gitInfo) lookUpBranchPR(ctx context.Context, dir, branch string) *branchPR {
-	ctx, cancel := context.WithTimeout(ctx, branchPRTimeout)
+	ghCtx, cancel := context.WithTimeout(ctx, branchPRTimeout)
 	defer cancel()
 	// `gh pr list --head` rather than `gh pr view`, which reads a numeric
 	// branch name as a PR number; `--state all` so merged and closed PRs
 	// still show their status. --head= keeps a branch name starting with
 	// "-" a value.
-	out, err := g.gh(ctx, dir, "pr", "list", "--head="+branch,
-		"--json", "url,state,headRefOid", "--state", "all", "--limit", "1")
+	out, err := g.gh(ghCtx, dir, "pr", "list", "--head="+branch,
+		"--json", "url,state,headRefOid,isCrossRepository", "--state", "all",
+		"--limit", strconv.Itoa(branchPRCandidates))
 	if err != nil {
 		return nil
 	}
@@ -415,11 +420,32 @@ func (g *gitInfo) lookUpBranchPR(ctx context.Context, dir, branch string) *branc
 		URL        string `json:"url"`
 		State      string `json:"state"`
 		HeadRefOID string `json:"headRefOid"`
+		CrossRepo  bool   `json:"isCrossRepository"`
 	}
-	if json.Unmarshal(out, &found) != nil || len(found) == 0 || found[0].URL == "" {
+	if json.Unmarshal(out, &found) != nil {
 		return nil
 	}
-	return &branchPR{url: found[0].URL, state: found[0].State, headOID: found[0].HeadRefOID}
+	// --head matches the branch name in any fork: a fork's pull request
+	// with the same branch name is someone else's, unless its head is in
+	// the local branch (the session pushed it to its own fork).
+	for _, pr := range found {
+		if pr.URL == "" || (pr.CrossRepo && !g.containsCommit(ctx, dir, branch, pr.HeadRefOID)) {
+			continue
+		}
+		return &branchPR{url: pr.URL, state: pr.State, headOID: pr.HeadRefOID}
+	}
+	return nil
+}
+
+// containsCommit reports whether branch in dir contains the commit oid.
+func (g *gitInfo) containsCommit(ctx context.Context, dir, branch, oid string) bool {
+	if !commitOID.MatchString(oid) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
+	defer cancel()
+	_, err := g.git(ctx, dir, "merge-base", "--is-ancestor", oid, branch)
+	return err == nil
 }
 
 // dropExpired forgets cached answers past their time, so the caches stay
