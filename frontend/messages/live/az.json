@@ -122,5 +122,122 @@
   "live_terminal_elsewhere_description": "{terminal} içində işləyir. Burada yalnız tətbiqdə başladılan sessiyalar görünür.",
   "live_terminal_not_running_title": "İşləmir",
   "live_terminal_not_running_description": "Söhbəti tətbiqdə davam etdirmək üçün onu burada bərpa edin.",
-  "live_terminal_not_resumable_description": "Burada yalnız bu kompüterdəki Claude Code sessiyaları bərpa oluna bilər."
+  "live_terminal_not_resumable_description": "Burada yalnız bu kompüterdəki Claude Code sessiyaları bərpa oluna bilər.",
+  "live_work_worktree": "worktree",
+  "live_work_worktree_title": "{path} {repo} reposunun bağlı worktree-sidir",
+  "live_work_repo_title": "Repozitoriya: {path}",
+  "live_work_also_in": "həmçinin",
+  "live_work_changes_chip": "{countLabel} commit edilməyib",
+  "live_work_files_more": "{files} və daha {countLabel}",
+  "live_work_changes_own": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Bu sessiyanın redaktə etdiyi {countLabel} commit edilməmiş fayl: {files}",
+        "countPlural=other": "Bu sessiyanın redaktə etdiyi {countLabel} commit edilməmiş fayl: {files}"
+      }
+    }
+  ],
+  "live_work_changes_other": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Bu sessiyanın redaktə etmədiyi başqa {countLabel} commit edilməmiş fayl",
+        "countPlural=other": "Bu sessiyanın redaktə etmədiyi başqa {countLabel} commit edilməmiş fayl"
+      }
+    }
+  ],
+  "live_work_changes_commit_click": "commit etməsini istəmək üçün klikləyin",
+  "live_work_changes_commit_idle": "sessiya boş olanda commit etmək olar",
+  "live_work_commit_sent": "Commit sorğusu göndərildi",
+  "live_pr_merged": "Birləşdirilib",
+  "live_pr_closed": "Bağlanıb",
+  "live_pr_draft": "Qaralama",
+  "live_pr_queued": "Növbədə",
+  "live_pr_auto_merge": "Avto-birləşdirmə",
+  "live_pr_tip_draft": "Qaralama: rəyə hazır deyil",
+  "live_pr_tip_queued": "Birləşdirmə növbəsindədir",
+  "live_pr_tip_auto_merge": "Avto-birləşdirmə aktivdir: GitHub mümkün olan kimi birləşdirir",
+  "live_pr_tip_checks_passing": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} yoxlama keçir",
+        "countPlural=other": "{countLabel} yoxlama keçir"
+      }
+    }
+  ],
+  "live_pr_tip_checks_failing": "{failing} uğursuz, {passing} keçir",
+  "live_pr_tip_checks_pending": "{pending} gözləyir, {passing} keçir",
+  "live_pr_tip_approved": "Təsdiqlənib",
+  "live_pr_tip_changes_requested": "Dəyişiklik istənilib",
+  "live_pr_tip_review_required": "Rəy tələb olunur",
+  "live_pr_tip_unresolved": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} həll olunmamış müzakirə",
+        "countPlural=other": "{countLabel} həll olunmamış müzakirə"
+      }
+    }
+  ],
+  "live_pr_tip_behind": "Əsas budaqdan geridədir",
+  "live_pr_tip_conflicts": "Ziddiyyətlər var",
+  "live_pr_tip_blocked": "Birləşdirmə bloklanıb",
+  "live_pr_tip_open": "Pull request açıqdır",
+  "live_pr_tip_merged": "Pull request birləşdirilib",
+  "live_pr_tip_closed": "Pull request bağlanıb",
+  "live_pr_tip_stale": "GitHub oxunmadı: {time} vəziyyətinə görə {status}",
+  "live_pr_tip_unknown": "Vəziyyət hələ məlum deyil",
+  "live_pr_more": "+{countLabel} daha",
+  "live_pr_more_merged": "+{countLabel} birləşdirilib",
+  "live_pr_more_title": "{list} · göstərmək üçün klikləyin",
+  "live_pr_hidden_merged": "{label} birləşdirilib",
+  "live_pr_hidden_closed": "{label} bağlanıb",
+  "live_next_idle_only": "Bu addımlar sessiya boş olanda mümkündür.",
+  "live_next_open_pr": "PR aç",
+  "live_next_open_pr_named": "{repo}-da PR aç",
+  "live_next_open_pr_title": "{repo} reposundakı {branch} budağında açıq pull request-də olmayan commit-lər var: sessiyadan onları push edib pull request açmasını istəyin",
+  "live_next_fix_pr": "PR-ı düzəlt",
+  "live_next_fix_pr_named": "{label} düzəlt",
+  "live_next_fix_title": "Sessiyadan {label} üzərində işləməsini istəyin: {fixes}",
+  "live_fix_item": "{fix} ({kind})",
+  "live_fix_blocking": "birləşdirməni bloklayır",
+  "live_fix_attention": "diqqət tələb edir",
+  "live_fix_conflicts": "əsas budağı birləşdirib ziddiyyətləri həll et",
+  "live_fix_behind": "əsas budaqdan yenilə",
+  "live_fix_failing_checks": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} uğursuz yoxlamanı düzəlt",
+        "countPlural=other": "{countLabel} uğursuz yoxlamanı düzəlt"
+      }
+    }
+  ],
+  "live_fix_failing_checks_unknown": "uğursuz yoxlamaları düzəlt",
+  "live_fix_unresolved_threads": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} həll olunmamış rəy müzakirəsinə bax",
+        "countPlural=other": "{countLabel} həll olunmamış rəy müzakirəsinə bax"
+      }
+    }
+  ],
+  "live_fix_changes_requested": "istənilən dəyişikliklərə bax",
+  "live_next_merge": "Birləşdir",
+  "live_next_merge_named": "{label} birləşdir",
+  "live_next_merge_confirm": "Birləşdirməni təsdiqlə",
+  "live_next_merge_title": "{label} hazır görünür: birləşdirməyə maneə yoxdur, yoxlamalar və rəylər qaydasındadır. Sessiyadan birləşdirməsini istəmək üçün iki dəfə klikləyin",
+  "live_next_merge_armed_title": "Sessiyadan {label} birləşdirməsini istəmək üçün yenidən klikləyin",
+  "live_next_failed": "Sorğu göndərilmədi: {detail}",
+  "live_next_not_idle": "Sessiya məşğuldur: sorğunu yalnız istəmdə boş olanda qəbul edir.",
+  "live_next_stale": "Bu addım artıq sessiyanın işinə uyğun deyil; bu arada dəyişmiş ola bilər."
 }

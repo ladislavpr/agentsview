@@ -122,5 +122,122 @@
   "live_terminal_elsewhere_description": "Elle tourne dans {terminal}. Seules les sessions lancées dans l'application s'affichent ici.",
   "live_terminal_not_running_title": "Pas en cours",
   "live_terminal_not_running_description": "Reprenez-la ici pour poursuivre la conversation dans l'application.",
-  "live_terminal_not_resumable_description": "Seules les sessions Claude Code de cette machine peuvent être reprises ici."
+  "live_terminal_not_resumable_description": "Seules les sessions Claude Code de cette machine peuvent être reprises ici.",
+  "live_work_worktree": "worktree",
+  "live_work_worktree_title": "{path} est un worktree lié de {repo}",
+  "live_work_repo_title": "Dépôt : {path}",
+  "live_work_also_in": "aussi dans",
+  "live_work_changes_chip": "{countLabel} non validés",
+  "live_work_files_more": "{files} et {countLabel} de plus",
+  "live_work_changes_own": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} fichier non validé modifié par cette session : {files}",
+        "countPlural=other": "{countLabel} fichiers non validés modifiés par cette session : {files}"
+      }
+    }
+  ],
+  "live_work_changes_other": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} autre fichier non validé que cette session n'a pas modifié",
+        "countPlural=other": "{countLabel} autres fichiers non validés que cette session n'a pas modifiés"
+      }
+    }
+  ],
+  "live_work_changes_commit_click": "cliquez pour lui demander de les valider",
+  "live_work_changes_commit_idle": "validation possible quand la session est inactive",
+  "live_work_commit_sent": "Demande de validation envoyée",
+  "live_pr_merged": "Fusionnée",
+  "live_pr_closed": "Fermée",
+  "live_pr_draft": "Brouillon",
+  "live_pr_queued": "En file",
+  "live_pr_auto_merge": "Fusion auto",
+  "live_pr_tip_draft": "Brouillon : pas prête pour la revue",
+  "live_pr_tip_queued": "Dans la file de fusion",
+  "live_pr_tip_auto_merge": "Fusion auto activée : GitHub la fusionne dès que possible",
+  "live_pr_tip_checks_passing": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} vérification réussie",
+        "countPlural=other": "{countLabel} vérifications réussies"
+      }
+    }
+  ],
+  "live_pr_tip_checks_failing": "{failing} en échec, {passing} réussies",
+  "live_pr_tip_checks_pending": "{pending} en attente, {passing} réussies",
+  "live_pr_tip_approved": "Approuvée",
+  "live_pr_tip_changes_requested": "Modifications demandées",
+  "live_pr_tip_review_required": "Revue requise",
+  "live_pr_tip_unresolved": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} fil non résolu",
+        "countPlural=other": "{countLabel} fils non résolus"
+      }
+    }
+  ],
+  "live_pr_tip_behind": "En retard sur sa branche de base",
+  "live_pr_tip_conflicts": "Contient des conflits",
+  "live_pr_tip_blocked": "Fusion bloquée",
+  "live_pr_tip_open": "Pull request ouverte",
+  "live_pr_tip_merged": "Pull request fusionnée",
+  "live_pr_tip_closed": "Pull request fermée",
+  "live_pr_tip_stale": "GitHub illisible : à {time}, {status}",
+  "live_pr_tip_unknown": "État encore inconnu",
+  "live_pr_more": "+{countLabel} de plus",
+  "live_pr_more_merged": "+{countLabel} fusionnées",
+  "live_pr_more_title": "{list} · cliquez pour les afficher",
+  "live_pr_hidden_merged": "{label} fusionnée",
+  "live_pr_hidden_closed": "{label} fermée",
+  "live_next_idle_only": "Ces actions sont possibles quand la session est inactive.",
+  "live_next_open_pr": "Ouvrir une PR",
+  "live_next_open_pr_named": "Ouvrir une PR dans {repo}",
+  "live_next_open_pr_title": "La branche {branch} de {repo} a des commits absents de toute pull request ouverte : demandez à la session de les pousser et d'ouvrir une pull request",
+  "live_next_fix_pr": "Corriger la PR",
+  "live_next_fix_pr_named": "Corriger {label}",
+  "live_next_fix_title": "Demander à la session de traiter {label} : {fixes}",
+  "live_fix_item": "{fix} ({kind})",
+  "live_fix_blocking": "bloque la fusion",
+  "live_fix_attention": "à traiter",
+  "live_fix_conflicts": "fusionner sa branche de base et résoudre les conflits",
+  "live_fix_behind": "la mettre à jour depuis sa branche de base",
+  "live_fix_failing_checks": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "corriger la vérification en échec",
+        "countPlural=other": "corriger les {countLabel} vérifications en échec"
+      }
+    }
+  ],
+  "live_fix_failing_checks_unknown": "corriger les vérifications en échec",
+  "live_fix_unresolved_threads": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "traiter le fil de revue non résolu",
+        "countPlural=other": "traiter les {countLabel} fils de revue non résolus"
+      }
+    }
+  ],
+  "live_fix_changes_requested": "traiter les modifications demandées",
+  "live_next_merge": "Fusionner",
+  "live_next_merge_named": "Fusionner {label}",
+  "live_next_merge_confirm": "Confirmer la fusion",
+  "live_next_merge_title": "{label} semble prête : rien ne bloque la fusion, vérifications et revues au vert. Cliquez deux fois pour demander à la session de la fusionner",
+  "live_next_merge_armed_title": "Cliquez de nouveau pour demander à la session de fusionner {label}",
+  "live_next_failed": "Impossible d'envoyer la demande : {detail}",
+  "live_next_not_idle": "La session est occupée : elle n'accepte une demande qu'inactive à son invite.",
+  "live_next_stale": "Cette action ne correspond plus au travail de la session ; il a peut-être changé entre-temps."
 }

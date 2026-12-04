@@ -122,5 +122,122 @@
   "live_terminal_elsewhere_description": "它在 {terminal} 中运行。只有在应用中启动的会话才会显示在这里。",
   "live_terminal_not_running_title": "未运行",
   "live_terminal_not_running_description": "在此恢复，即可在应用中继续对话。",
-  "live_terminal_not_resumable_description": "只有本机上的 Claude Code 会话可以在此恢复。"
+  "live_terminal_not_resumable_description": "只有本机上的 Claude Code 会话可以在此恢复。",
+  "live_work_worktree": "工作树",
+  "live_work_worktree_title": "{path} 是 {repo} 的链接工作树",
+  "live_work_repo_title": "仓库：{path}",
+  "live_work_also_in": "还在",
+  "live_work_changes_chip": "{countLabel} 未提交",
+  "live_work_files_more": "{files} 等另外 {countLabel} 个",
+  "live_work_changes_own": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "此会话编辑的 {countLabel} 个未提交文件：{files}",
+        "countPlural=other": "此会话编辑的 {countLabel} 个未提交文件：{files}"
+      }
+    }
+  ],
+  "live_work_changes_other": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "另有 {countLabel} 个未提交文件不是此会话编辑的",
+        "countPlural=other": "另有 {countLabel} 个未提交文件不是此会话编辑的"
+      }
+    }
+  ],
+  "live_work_changes_commit_click": "点击让它提交这些文件",
+  "live_work_changes_commit_idle": "会话空闲时可提交",
+  "live_work_commit_sent": "已发送提交请求",
+  "live_pr_merged": "已合并",
+  "live_pr_closed": "已关闭",
+  "live_pr_draft": "草稿",
+  "live_pr_queued": "排队中",
+  "live_pr_auto_merge": "自动合并",
+  "live_pr_tip_draft": "草稿：尚未准备好审查",
+  "live_pr_tip_queued": "在合并队列中",
+  "live_pr_tip_auto_merge": "已开启自动合并：GitHub 会在可以时合并",
+  "live_pr_tip_checks_passing": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 项检查通过",
+        "countPlural=other": "{countLabel} 项检查通过"
+      }
+    }
+  ],
+  "live_pr_tip_checks_failing": "{failing} 项失败，{passing} 项通过",
+  "live_pr_tip_checks_pending": "{pending} 项进行中，{passing} 项通过",
+  "live_pr_tip_approved": "已批准",
+  "live_pr_tip_changes_requested": "已请求修改",
+  "live_pr_tip_review_required": "需要审查",
+  "live_pr_tip_unresolved": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 个未解决的讨论",
+        "countPlural=other": "{countLabel} 个未解决的讨论"
+      }
+    }
+  ],
+  "live_pr_tip_behind": "落后于基础分支",
+  "live_pr_tip_conflicts": "有冲突",
+  "live_pr_tip_blocked": "合并被阻止",
+  "live_pr_tip_open": "拉取请求已打开",
+  "live_pr_tip_merged": "拉取请求已合并",
+  "live_pr_tip_closed": "拉取请求已关闭",
+  "live_pr_tip_stale": "无法读取 GitHub：截至 {time}，{status}",
+  "live_pr_tip_unknown": "状态尚未知",
+  "live_pr_more": "另外 {countLabel} 个",
+  "live_pr_more_merged": "另 {countLabel} 个已合并",
+  "live_pr_more_title": "{list} · 点击显示",
+  "live_pr_hidden_merged": "{label} 已合并",
+  "live_pr_hidden_closed": "{label} 已关闭",
+  "live_next_idle_only": "会话空闲时才能执行这些操作。",
+  "live_next_open_pr": "创建 PR",
+  "live_next_open_pr_named": "在 {repo} 创建 PR",
+  "live_next_open_pr_title": "{repo} 中的分支 {branch} 有未包含在任何打开的拉取请求中的提交：让会话推送并创建拉取请求",
+  "live_next_fix_pr": "修复 PR",
+  "live_next_fix_pr_named": "修复 {label}",
+  "live_next_fix_title": "让会话处理 {label}：{fixes}",
+  "live_fix_item": "{fix}（{kind}）",
+  "live_fix_blocking": "阻止合并",
+  "live_fix_attention": "需要关注",
+  "live_fix_conflicts": "合并基础分支并解决冲突",
+  "live_fix_behind": "从基础分支更新",
+  "live_fix_failing_checks": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "修复 {countLabel} 项失败的检查",
+        "countPlural=other": "修复 {countLabel} 项失败的检查"
+      }
+    }
+  ],
+  "live_fix_failing_checks_unknown": "修复失败的检查",
+  "live_fix_unresolved_threads": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "处理 {countLabel} 个未解决的审查讨论",
+        "countPlural=other": "处理 {countLabel} 个未解决的审查讨论"
+      }
+    }
+  ],
+  "live_fix_changes_requested": "处理请求的修改",
+  "live_next_merge": "合并",
+  "live_next_merge_named": "合并 {label}",
+  "live_next_merge_confirm": "确认合并",
+  "live_next_merge_title": "{label} 看起来已就绪：没有合并阻碍，检查和审查都已通过。点击两次让会话合并它",
+  "live_next_merge_armed_title": "再次点击让会话合并 {label}",
+  "live_next_failed": "无法发送请求：{detail}",
+  "live_next_not_idle": "会话正忙：只有在提示符处空闲时才接受请求。",
+  "live_next_stale": "此操作已不适用于会话的工作，可能期间已发生变化。"
 }

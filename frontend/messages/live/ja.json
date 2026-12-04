@@ -122,5 +122,122 @@
   "live_terminal_elsewhere_description": "{terminal} で実行中です。ここに表示されるのはアプリで開始したセッションだけです。",
   "live_terminal_not_running_title": "実行されていません",
   "live_terminal_not_running_description": "ここで再開すると、アプリ内で会話を続けられます。",
-  "live_terminal_not_resumable_description": "ここで再開できるのは、このマシンの Claude Code セッションだけです。"
+  "live_terminal_not_resumable_description": "ここで再開できるのは、このマシンの Claude Code セッションだけです。",
+  "live_work_worktree": "ワークツリー",
+  "live_work_worktree_title": "{path} は {repo} のリンクされたワークツリーです",
+  "live_work_repo_title": "リポジトリ: {path}",
+  "live_work_also_in": "ほかに",
+  "live_work_changes_chip": "未コミット {countLabel}",
+  "live_work_files_more": "{files} ほか {countLabel} 件",
+  "live_work_changes_own": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "このセッションが編集した未コミットのファイル {countLabel} 件: {files}",
+        "countPlural=other": "このセッションが編集した未コミットのファイル {countLabel} 件: {files}"
+      }
+    }
+  ],
+  "live_work_changes_other": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "このセッションが編集していない未コミットのファイル {countLabel} 件",
+        "countPlural=other": "このセッションが編集していない未コミットのファイル {countLabel} 件"
+      }
+    }
+  ],
+  "live_work_changes_commit_click": "クリックするとコミットを依頼します",
+  "live_work_changes_commit_idle": "セッションが待機中のときにコミットできます",
+  "live_work_commit_sent": "コミットの依頼を送信しました",
+  "live_pr_merged": "マージ済み",
+  "live_pr_closed": "クローズ",
+  "live_pr_draft": "ドラフト",
+  "live_pr_queued": "キュー待ち",
+  "live_pr_auto_merge": "自動マージ",
+  "live_pr_tip_draft": "ドラフト: レビュー前",
+  "live_pr_tip_queued": "マージキューに入っています",
+  "live_pr_tip_auto_merge": "自動マージ有効: 可能になれば GitHub がマージします",
+  "live_pr_tip_checks_passing": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 件のチェックが成功",
+        "countPlural=other": "{countLabel} 件のチェックが成功"
+      }
+    }
+  ],
+  "live_pr_tip_checks_failing": "{failing} 件失敗、{passing} 件成功",
+  "live_pr_tip_checks_pending": "{pending} 件実行中、{passing} 件成功",
+  "live_pr_tip_approved": "承認済み",
+  "live_pr_tip_changes_requested": "変更を要求されています",
+  "live_pr_tip_review_required": "レビューが必要",
+  "live_pr_tip_unresolved": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "未解決のスレッド {countLabel} 件",
+        "countPlural=other": "未解決のスレッド {countLabel} 件"
+      }
+    }
+  ],
+  "live_pr_tip_behind": "ベースブランチより遅れています",
+  "live_pr_tip_conflicts": "コンフリクトがあります",
+  "live_pr_tip_blocked": "マージがブロックされています",
+  "live_pr_tip_open": "プルリクエストはオープン",
+  "live_pr_tip_merged": "プルリクエストはマージ済み",
+  "live_pr_tip_closed": "プルリクエストはクローズ済み",
+  "live_pr_tip_stale": "GitHub を読めません: {time} 時点で {status}",
+  "live_pr_tip_unknown": "状態はまだ不明です",
+  "live_pr_more": "ほか {countLabel} 件",
+  "live_pr_more_merged": "ほか {countLabel} 件マージ済み",
+  "live_pr_more_title": "{list} · クリックで表示",
+  "live_pr_hidden_merged": "{label} マージ済み",
+  "live_pr_hidden_closed": "{label} クローズ済み",
+  "live_next_idle_only": "これらの操作はセッションが待機中のときに使えます。",
+  "live_next_open_pr": "PR を作成",
+  "live_next_open_pr_named": "{repo} で PR を作成",
+  "live_next_open_pr_title": "{repo} のブランチ {branch} に、オープン中のプルリクエストにないコミットがあります: セッションにプッシュとプルリクエスト作成を依頼します",
+  "live_next_fix_pr": "PR を修正",
+  "live_next_fix_pr_named": "{label} を修正",
+  "live_next_fix_title": "{label} の対応をセッションに依頼: {fixes}",
+  "live_fix_item": "{fix}（{kind}）",
+  "live_fix_blocking": "マージを妨げています",
+  "live_fix_attention": "対応が必要",
+  "live_fix_conflicts": "ベースブランチをマージしてコンフリクトを解消",
+  "live_fix_behind": "ベースブランチから更新",
+  "live_fix_failing_checks": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "失敗したチェック {countLabel} 件を修正",
+        "countPlural=other": "失敗したチェック {countLabel} 件を修正"
+      }
+    }
+  ],
+  "live_fix_failing_checks_unknown": "失敗したチェックを修正",
+  "live_fix_unresolved_threads": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "未解決のレビュースレッド {countLabel} 件に対応",
+        "countPlural=other": "未解決のレビュースレッド {countLabel} 件に対応"
+      }
+    }
+  ],
+  "live_fix_changes_requested": "要求された変更に対応",
+  "live_next_merge": "マージ",
+  "live_next_merge_named": "{label} をマージ",
+  "live_next_merge_confirm": "マージを確定",
+  "live_next_merge_title": "{label} は準備ができているようです: マージを妨げるものはなく、チェックとレビューも問題ありません。2 回クリックするとセッションにマージを依頼します",
+  "live_next_merge_armed_title": "もう一度クリックするとセッションに {label} のマージを依頼します",
+  "live_next_failed": "依頼を送信できませんでした: {detail}",
+  "live_next_not_idle": "セッションは処理中です: プロンプトで待機中のときだけ依頼を受け付けます。",
+  "live_next_stale": "この操作はもうセッションの作業に合いません。その間に変わった可能性があります。"
 }

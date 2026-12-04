@@ -122,5 +122,122 @@
   "live_terminal_elsewhere_description": "它在 {terminal} 中執行。只有在應用程式中啟動的工作階段才會顯示在這裡。",
   "live_terminal_not_running_title": "未執行",
   "live_terminal_not_running_description": "在此繼續，即可在應用程式中接著對話。",
-  "live_terminal_not_resumable_description": "只有本機上的 Claude Code 工作階段可以在此繼續。"
+  "live_terminal_not_resumable_description": "只有本機上的 Claude Code 工作階段可以在此繼續。",
+  "live_work_worktree": "工作樹",
+  "live_work_worktree_title": "{path} 是 {repo} 的連結工作樹",
+  "live_work_repo_title": "儲存庫：{path}",
+  "live_work_also_in": "也在",
+  "live_work_changes_chip": "{countLabel} 未提交",
+  "live_work_files_more": "{files} 等另外 {countLabel} 個",
+  "live_work_changes_own": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "此工作階段編輯的 {countLabel} 個未提交檔案：{files}",
+        "countPlural=other": "此工作階段編輯的 {countLabel} 個未提交檔案：{files}"
+      }
+    }
+  ],
+  "live_work_changes_other": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "另有 {countLabel} 個未提交檔案不是此工作階段編輯的",
+        "countPlural=other": "另有 {countLabel} 個未提交檔案不是此工作階段編輯的"
+      }
+    }
+  ],
+  "live_work_changes_commit_click": "點擊讓它提交這些檔案",
+  "live_work_changes_commit_idle": "工作階段閒置時可提交",
+  "live_work_commit_sent": "已傳送提交請求",
+  "live_pr_merged": "已合併",
+  "live_pr_closed": "已關閉",
+  "live_pr_draft": "草稿",
+  "live_pr_queued": "佇列中",
+  "live_pr_auto_merge": "自動合併",
+  "live_pr_tip_draft": "草稿：尚未準備好審查",
+  "live_pr_tip_queued": "在合併佇列中",
+  "live_pr_tip_auto_merge": "已開啟自動合併：GitHub 會在可以時合併",
+  "live_pr_tip_checks_passing": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 項檢查通過",
+        "countPlural=other": "{countLabel} 項檢查通過"
+      }
+    }
+  ],
+  "live_pr_tip_checks_failing": "{failing} 項失敗，{passing} 項通過",
+  "live_pr_tip_checks_pending": "{pending} 項進行中，{passing} 項通過",
+  "live_pr_tip_approved": "已核准",
+  "live_pr_tip_changes_requested": "已要求變更",
+  "live_pr_tip_review_required": "需要審查",
+  "live_pr_tip_unresolved": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 個未解決的討論",
+        "countPlural=other": "{countLabel} 個未解決的討論"
+      }
+    }
+  ],
+  "live_pr_tip_behind": "落後於基礎分支",
+  "live_pr_tip_conflicts": "有衝突",
+  "live_pr_tip_blocked": "合併被阻擋",
+  "live_pr_tip_open": "拉取請求已開啟",
+  "live_pr_tip_merged": "拉取請求已合併",
+  "live_pr_tip_closed": "拉取請求已關閉",
+  "live_pr_tip_stale": "無法讀取 GitHub：截至 {time}，{status}",
+  "live_pr_tip_unknown": "狀態尚未得知",
+  "live_pr_more": "另外 {countLabel} 個",
+  "live_pr_more_merged": "另 {countLabel} 個已合併",
+  "live_pr_more_title": "{list} · 點擊顯示",
+  "live_pr_hidden_merged": "{label} 已合併",
+  "live_pr_hidden_closed": "{label} 已關閉",
+  "live_next_idle_only": "工作階段閒置時才能執行這些操作。",
+  "live_next_open_pr": "建立 PR",
+  "live_next_open_pr_named": "在 {repo} 建立 PR",
+  "live_next_open_pr_title": "{repo} 中的分支 {branch} 有未包含在任何開啟的拉取請求中的提交：讓工作階段推送並建立拉取請求",
+  "live_next_fix_pr": "修正 PR",
+  "live_next_fix_pr_named": "修正 {label}",
+  "live_next_fix_title": "讓工作階段處理 {label}：{fixes}",
+  "live_fix_item": "{fix}（{kind}）",
+  "live_fix_blocking": "阻擋合併",
+  "live_fix_attention": "需要注意",
+  "live_fix_conflicts": "合併基礎分支並解決衝突",
+  "live_fix_behind": "從基礎分支更新",
+  "live_fix_failing_checks": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "修正 {countLabel} 項失敗的檢查",
+        "countPlural=other": "修正 {countLabel} 項失敗的檢查"
+      }
+    }
+  ],
+  "live_fix_failing_checks_unknown": "修正失敗的檢查",
+  "live_fix_unresolved_threads": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "處理 {countLabel} 個未解決的審查討論",
+        "countPlural=other": "處理 {countLabel} 個未解決的審查討論"
+      }
+    }
+  ],
+  "live_fix_changes_requested": "處理要求的變更",
+  "live_next_merge": "合併",
+  "live_next_merge_named": "合併 {label}",
+  "live_next_merge_confirm": "確認合併",
+  "live_next_merge_title": "{label} 看起來已就緒：沒有合併阻礙，檢查和審查都已通過。點擊兩次讓工作階段合併它",
+  "live_next_merge_armed_title": "再次點擊讓工作階段合併 {label}",
+  "live_next_failed": "無法傳送請求：{detail}",
+  "live_next_not_idle": "工作階段忙碌中：只有在提示字元處閒置時才接受請求。",
+  "live_next_stale": "此操作已不適用於工作階段的工作，可能期間已有變化。"
 }

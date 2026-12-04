@@ -122,5 +122,122 @@
   "live_terminal_elsewhere_description": "Se ejecuta en {terminal}. Aquí solo aparecen las sesiones iniciadas en la aplicación.",
   "live_terminal_not_running_title": "No está en ejecución",
   "live_terminal_not_running_description": "Reanúdala aquí para continuar la conversación en la aplicación.",
-  "live_terminal_not_resumable_description": "Solo las sesiones de Claude Code de este equipo se pueden reanudar aquí."
+  "live_terminal_not_resumable_description": "Solo las sesiones de Claude Code de este equipo se pueden reanudar aquí.",
+  "live_work_worktree": "worktree",
+  "live_work_worktree_title": "{path} es un worktree vinculado de {repo}",
+  "live_work_repo_title": "Repositorio: {path}",
+  "live_work_also_in": "también en",
+  "live_work_changes_chip": "{countLabel} sin confirmar",
+  "live_work_files_more": "{files} y {countLabel} más",
+  "live_work_changes_own": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} archivo sin confirmar que editó esta sesión: {files}",
+        "countPlural=other": "{countLabel} archivos sin confirmar que editó esta sesión: {files}"
+      }
+    }
+  ],
+  "live_work_changes_other": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} archivo más sin confirmar que esta sesión no editó",
+        "countPlural=other": "{countLabel} archivos más sin confirmar que esta sesión no editó"
+      }
+    }
+  ],
+  "live_work_changes_commit_click": "haz clic para pedirle que los confirme",
+  "live_work_changes_commit_idle": "se puede confirmar cuando la sesión esté inactiva",
+  "live_work_commit_sent": "Solicitud de confirmación enviada",
+  "live_pr_merged": "Fusionada",
+  "live_pr_closed": "Cerrada",
+  "live_pr_draft": "Borrador",
+  "live_pr_queued": "En cola",
+  "live_pr_auto_merge": "Fusión automática",
+  "live_pr_tip_draft": "Borrador: no está lista para revisión",
+  "live_pr_tip_queued": "En la cola de fusión",
+  "live_pr_tip_auto_merge": "Fusión automática activada: GitHub la fusiona en cuanto pueda",
+  "live_pr_tip_checks_passing": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} comprobación correcta",
+        "countPlural=other": "{countLabel} comprobaciones correctas"
+      }
+    }
+  ],
+  "live_pr_tip_checks_failing": "{failing} con error, {passing} correctas",
+  "live_pr_tip_checks_pending": "{pending} pendientes, {passing} correctas",
+  "live_pr_tip_approved": "Aprobada",
+  "live_pr_tip_changes_requested": "Cambios solicitados",
+  "live_pr_tip_review_required": "Revisión requerida",
+  "live_pr_tip_unresolved": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} hilo sin resolver",
+        "countPlural=other": "{countLabel} hilos sin resolver"
+      }
+    }
+  ],
+  "live_pr_tip_behind": "Por detrás de su rama base",
+  "live_pr_tip_conflicts": "Tiene conflictos",
+  "live_pr_tip_blocked": "Fusión bloqueada",
+  "live_pr_tip_open": "Pull request abierta",
+  "live_pr_tip_merged": "Pull request fusionada",
+  "live_pr_tip_closed": "Pull request cerrada",
+  "live_pr_tip_stale": "No se pudo leer GitHub: a las {time}, {status}",
+  "live_pr_tip_unknown": "Estado aún desconocido",
+  "live_pr_more": "+{countLabel} más",
+  "live_pr_more_merged": "+{countLabel} fusionadas",
+  "live_pr_more_title": "{list} · haz clic para mostrarlas",
+  "live_pr_hidden_merged": "{label} fusionada",
+  "live_pr_hidden_closed": "{label} cerrada",
+  "live_next_idle_only": "Estas acciones están disponibles cuando la sesión está inactiva.",
+  "live_next_open_pr": "Abrir PR",
+  "live_next_open_pr_named": "Abrir PR en {repo}",
+  "live_next_open_pr_title": "La rama {branch} de {repo} tiene commits que ninguna pull request abierta contiene: pide a la sesión que los suba y abra una pull request",
+  "live_next_fix_pr": "Arreglar PR",
+  "live_next_fix_pr_named": "Arreglar {label}",
+  "live_next_fix_title": "Pedir a la sesión que trabaje en {label}: {fixes}",
+  "live_fix_item": "{fix} ({kind})",
+  "live_fix_blocking": "bloquea la fusión",
+  "live_fix_attention": "requiere atención",
+  "live_fix_conflicts": "fusionar su rama base y resolver los conflictos",
+  "live_fix_behind": "actualizarla desde su rama base",
+  "live_fix_failing_checks": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "arreglar la comprobación con error",
+        "countPlural=other": "arreglar las {countLabel} comprobaciones con error"
+      }
+    }
+  ],
+  "live_fix_failing_checks_unknown": "arreglar las comprobaciones con error",
+  "live_fix_unresolved_threads": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "atender el hilo de revisión sin resolver",
+        "countPlural=other": "atender los {countLabel} hilos de revisión sin resolver"
+      }
+    }
+  ],
+  "live_fix_changes_requested": "atender los cambios solicitados",
+  "live_next_merge": "Fusionar",
+  "live_next_merge_named": "Fusionar {label}",
+  "live_next_merge_confirm": "Confirmar fusión",
+  "live_next_merge_title": "{label} parece lista: nada bloquea la fusión y las comprobaciones y revisiones están bien. Haz clic dos veces para pedir a la sesión que la fusione",
+  "live_next_merge_armed_title": "Haz clic otra vez para pedir a la sesión que fusione {label}",
+  "live_next_failed": "No se pudo enviar la solicitud: {detail}",
+  "live_next_not_idle": "La sesión está ocupada: solo acepta solicitudes cuando está inactiva en su prompt.",
+  "live_next_stale": "Esta acción ya no encaja con el trabajo de la sesión; puede haber cambiado entretanto."
 }

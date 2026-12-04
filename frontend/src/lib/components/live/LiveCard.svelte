@@ -6,6 +6,8 @@
   import { router } from "../../stores/router.svelte.js";
   import { formatRelativeTime, formatTimestamp } from "../../utils/format.js";
   import LiveActions from "./LiveActions.svelte";
+  import LiveNextActions from "./LiveNextActions.svelte";
+  import LiveWorkChips from "./LiveWorkChips.svelte";
   import LiveStatusBadge from "./LiveStatusBadge.svelte";
   import LiveToolChip from "./LiveToolChip.svelte";
   import {
@@ -16,6 +18,7 @@
     terminalLabel,
     waitingFor,
   } from "./liveView.js";
+  import { workPlace } from "./liveWork.js";
 
   interface Props {
     session: LiveSession;
@@ -30,6 +33,7 @@
   const selected = $derived(liveControl.selectedId === session.id);
 
   const title = $derived(sessionTitle(session));
+  const hasPlace = $derived(workPlace(session) !== null);
   const branch = $derived(branchLabel(session.branch));
   const line = $derived(previewLine(session.preview));
   const waiting = $derived(waitingFor(session));
@@ -90,15 +94,18 @@
     {/if}
   </h3>
 
-  <div class="live-card__meta">
-    <span class="live-card__project">{session.project}</span>
-    {#if branch}
-      <span class="live-card__branch">
-        <GitBranchIcon size="11" strokeWidth="2" aria-hidden="true" />
-        {branch}
-      </span>
-    {/if}
-  </div>
+  {#if !hasPlace}
+    <div class="live-card__meta">
+      <span class="live-card__project">{session.project}</span>
+      {#if branch}
+        <span class="live-card__branch">
+          <GitBranchIcon size="11" strokeWidth="2" aria-hidden="true" />
+          {branch}
+        </span>
+      {/if}
+    </div>
+  {/if}
+  <LiveWorkChips {session} />
 
   {#if waiting}
     <div class="live-card__waiting" data-waiting={waiting}>
@@ -153,6 +160,7 @@
 >
   <div class="live-card__body">
     {@render body()}
+    <LiveNextActions {session} />
     <LiveActions {session} showReply={selected || waiting === "reply"} />
   </div>
 </article>

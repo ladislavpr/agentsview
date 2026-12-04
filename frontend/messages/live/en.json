@@ -122,5 +122,122 @@
   "live_terminal_elsewhere_description": "It runs in {terminal}. Only sessions started in the app show here.",
   "live_terminal_not_running_title": "Not running",
   "live_terminal_not_running_description": "Resume it here to continue the conversation in the app.",
-  "live_terminal_not_resumable_description": "Only Claude Code sessions on this machine can be resumed here."
+  "live_terminal_not_resumable_description": "Only Claude Code sessions on this machine can be resumed here.",
+  "live_work_worktree": "worktree",
+  "live_work_worktree_title": "{path} is a linked worktree of {repo}",
+  "live_work_repo_title": "Repository: {path}",
+  "live_work_also_in": "also in",
+  "live_work_changes_chip": "{countLabel} uncommitted",
+  "live_work_files_more": "{files} and {countLabel} more",
+  "live_work_changes_own": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} uncommitted file this session edited: {files}",
+        "countPlural=other": "{countLabel} uncommitted files this session edited: {files}"
+      }
+    }
+  ],
+  "live_work_changes_other": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} other uncommitted file this session did not edit",
+        "countPlural=other": "{countLabel} other uncommitted files this session did not edit"
+      }
+    }
+  ],
+  "live_work_changes_commit_click": "click to ask it to commit them",
+  "live_work_changes_commit_idle": "commit available when the session is idle",
+  "live_work_commit_sent": "Commit request sent",
+  "live_pr_merged": "Merged",
+  "live_pr_closed": "Closed",
+  "live_pr_draft": "Draft",
+  "live_pr_queued": "Queued",
+  "live_pr_auto_merge": "Auto-merge",
+  "live_pr_tip_draft": "Draft: not ready for review",
+  "live_pr_tip_queued": "In the merge queue",
+  "live_pr_tip_auto_merge": "Auto-merge on: GitHub merges it once it can",
+  "live_pr_tip_checks_passing": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} check passing",
+        "countPlural=other": "{countLabel} checks passing"
+      }
+    }
+  ],
+  "live_pr_tip_checks_failing": "{failing} failing, {passing} passing",
+  "live_pr_tip_checks_pending": "{pending} pending, {passing} passing",
+  "live_pr_tip_approved": "Approved",
+  "live_pr_tip_changes_requested": "Changes requested",
+  "live_pr_tip_review_required": "Review required",
+  "live_pr_tip_unresolved": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} unresolved thread",
+        "countPlural=other": "{countLabel} unresolved threads"
+      }
+    }
+  ],
+  "live_pr_tip_behind": "Behind its base branch",
+  "live_pr_tip_conflicts": "Has conflicts",
+  "live_pr_tip_blocked": "Merge blocked",
+  "live_pr_tip_open": "Pull request open",
+  "live_pr_tip_merged": "Pull request merged",
+  "live_pr_tip_closed": "Pull request closed",
+  "live_pr_tip_stale": "GitHub could not be read: as of {time}, {status}",
+  "live_pr_tip_unknown": "Status not known yet",
+  "live_pr_more": "+{countLabel} more",
+  "live_pr_more_merged": "+{countLabel} merged",
+  "live_pr_more_title": "{list} · click to show them",
+  "live_pr_hidden_merged": "{label} merged",
+  "live_pr_hidden_closed": "{label} closed",
+  "live_next_idle_only": "These steps are available when the session is idle.",
+  "live_next_open_pr": "Open PR",
+  "live_next_open_pr_named": "Open PR in {repo}",
+  "live_next_open_pr_title": "Branch {branch} in {repo} has commits no open pull request contains: ask the session to push them and open a pull request",
+  "live_next_fix_pr": "Fix PR",
+  "live_next_fix_pr_named": "Fix {label}",
+  "live_next_fix_title": "Ask the session to work on {label}: {fixes}",
+  "live_fix_item": "{fix} ({kind})",
+  "live_fix_blocking": "blocks the merge",
+  "live_fix_attention": "needs attention",
+  "live_fix_conflicts": "merge its base branch in and resolve the conflicts",
+  "live_fix_behind": "update it from its base branch",
+  "live_fix_failing_checks": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "fix the {countLabel} failing check",
+        "countPlural=other": "fix the {countLabel} failing checks"
+      }
+    }
+  ],
+  "live_fix_failing_checks_unknown": "fix the failing checks",
+  "live_fix_unresolved_threads": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "address the {countLabel} unresolved review thread",
+        "countPlural=other": "address the {countLabel} unresolved review threads"
+      }
+    }
+  ],
+  "live_fix_changes_requested": "address the requested changes",
+  "live_next_merge": "Merge",
+  "live_next_merge_named": "Merge {label}",
+  "live_next_merge_confirm": "Confirm merge",
+  "live_next_merge_title": "{label} looks ready: no merge blockers, checks and reviews clear. Click twice to ask the session to merge it",
+  "live_next_merge_armed_title": "Click again to ask the session to merge {label}",
+  "live_next_failed": "Couldn't send the request: {detail}",
+  "live_next_not_idle": "The session is busy: it takes a request only while idle at its prompt.",
+  "live_next_stale": "This step no longer fits the session's work; it may have changed meanwhile."
 }

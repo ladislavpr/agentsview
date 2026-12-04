@@ -3,9 +3,12 @@
   import { m } from "../../i18n/index.js";
   import { GitBranchIcon } from "../../icons.js";
   import { canReply, liveControl } from "../../stores/liveControl.svelte.js";
+  import { liveNextActions } from "../../stores/liveNextActions.svelte.js";
   import { router } from "../../stores/router.svelte.js";
   import { formatRelativeTime, formatTimestamp } from "../../utils/format.js";
   import LiveActions from "./LiveActions.svelte";
+  import LiveNextActions from "./LiveNextActions.svelte";
+  import LiveWorkChips from "./LiveWorkChips.svelte";
   import LiveReplyBox from "./LiveReplyBox.svelte";
   import LiveStatusBadge from "./LiveStatusBadge.svelte";
   import LiveToolChip from "./LiveToolChip.svelte";
@@ -17,6 +20,7 @@
     terminalLabel,
     waitingFor,
   } from "./liveView.js";
+  import { prsToFix, workPlace } from "./liveWork.js";
 
   interface Props {
     session: LiveSession;
@@ -27,6 +31,18 @@
   let { session, now }: Props = $props();
 
   const title = $derived(sessionTitle(session));
+  const hasPlace = $derived(workPlace(session) !== null);
+  // The row's second line offers the next steps the session's work has.
+  const hasNext = $derived.by(() => {
+    const work = session.work;
+    if (!work) return false;
+    return (
+      work.unpushed.length > 0 ||
+      prsToFix(work.prs).length > 0 ||
+      work.prs.some((pr) => pr.ready_to_merge)
+    );
+  });
+  const nextError = $derived(liveNextActions.state(session.id).error);
   const branch = $derived(branchLabel(session.branch));
   const waiting = $derived(waitingFor(session));
   const selected = $derived(liveControl.selectedId === session.id);
@@ -79,7 +95,9 @@
       {/if}
     </span>
   {/if}
-  {#if branch}
+  {#if hasPlace}
+    <span class="live-row__work"><LiveWorkChips {session} compact /></span>
+  {:else if branch}
     <span class="live-row__branch">
       <GitBranchIcon size="11" strokeWidth="2" aria-hidden="true" />
       {branch}
@@ -116,8 +134,11 @@
     {@render cells()}
     <LiveActions {session} showReply={false} compact />
   </div>
-  {#if replyOpen || actionError}
+  {#if replyOpen || actionError || hasNext || nextError}
     <div class="live-row__more">
+      {#if hasNext || nextError}
+        <LiveNextActions {session} />
+      {/if}
       {#if replyOpen}
         <LiveReplyBox {session} describedBy={actionError ? errorId : undefined} />
       {/if}
@@ -242,6 +263,14 @@
     font-family: var(--font-mono);
     font-size: 11px;
     color: var(--text-muted);
+  }
+
+  .live-row__work {
+    display: inline-flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 45%;
+    overflow: hidden;
   }
 
   .live-row__terminal {
