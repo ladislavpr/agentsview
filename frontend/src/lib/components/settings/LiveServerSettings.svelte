@@ -1,16 +1,8 @@
 <script lang="ts">
-  import {
-    Button,
-    IconButton,
-    SegmentedControl,
-    Spinner,
-    TextInput,
-    Toggle,
-  } from "@kenn-io/kit-ui";
+  import { Button, SegmentedControl, Spinner, TextInput, Toggle } from "@kenn-io/kit-ui";
   import { onMount } from "svelte";
   import type { LivelivecfgSettings } from "../../api/generated/index";
   import { m } from "../../i18n/index.js";
-  import { XIcon } from "../../icons.js";
   import { terminalChoiceLabel } from "../live/liveView.js";
   import LiveImportCard from "./LiveImportCard.svelte";
   import {
@@ -22,7 +14,8 @@
 
   /**
    * Agent Session Control: the server's [live] settings in config.toml:
-   * where repositories and new worktrees live, where new sessions open,
+   * the folder new sessions start in and whether to ask for one, where new
+   * worktrees go, where new sessions open,
    * whether running sessions get summaries, what Open PR types, and
    * whether an agent may resume a session without asking. The
    * server takes them all at once, so the form saves them together.
@@ -35,12 +28,12 @@
   let saving = $state(false);
   let saveError: string | null = $state(null);
   let saved = $state(false);
-  // Fields the server would refuse, by name ("root-<index>", "worktree").
+  // Fields the server would refuse, by name ("folder", "worktree").
   let invalid: Record<string, true> = $state({});
 
   function edit(settings: LivelivecfgSettings) {
     base = settings;
-    draft = { ...settings, repo_roots: [...settings.repo_roots] };
+    draft = { ...settings };
   }
 
   onMount(() => {
@@ -59,31 +52,18 @@
     saved = false;
   }
 
-  function setRoot(index: number, value: string) {
-    if (!draft) return;
-    const roots = [...draft.repo_roots];
-    roots[index] = value;
-    change({ repo_roots: roots });
-    delete invalid[`root-${index}`];
+  /** Without a default folder there is nothing to start in unasked. */
+  function folderSet(settings: LivelivecfgSettings | null): boolean {
+    return Boolean(settings?.default_folder.trim());
   }
-
-  function addRoot() {
-    if (!draft) return;
-    change({ repo_roots: [...draft.repo_roots, ""] });
-  }
-
-  function removeRoot(index: number) {
-    if (!draft) return;
-    change({ repo_roots: draft.repo_roots.filter((_, i) => i !== index) });
-    invalid = {};
-  }
+  const hasFolder = $derived(folderSet(draft));
 
   /** Marks the folders the server would refuse; true when none. */
   function validate(settings: LivelivecfgSettings): boolean {
     const next: Record<string, true> = {};
-    settings.repo_roots.forEach((root, i) => {
-      if (root.trim() && !validFolder(root.trim())) next[`root-${i}`] = true;
-    });
+    if (settings.default_folder.trim() && !validFolder(settings.default_folder.trim())) {
+      next.folder = true;
+    }
     if (settings.worktree_dir.trim() && !validFolder(settings.worktree_dir.trim())) {
       next.worktree = true;
     }
@@ -125,42 +105,42 @@
     <LiveImportCard
       onimported={() => void liveServerSettings.load(true).then((s) => s && edit(s))}
     />
-    <fieldset class="live-server__field">
-      <legend class="setting-label">{m.settings_live_repo_roots()}</legend>
-      <p class="setting-hint">{m.settings_live_repo_roots_hint()}</p>
-      {#if draft.repo_roots.length === 0}
-        <p class="setting-hint live-server__empty">{m.settings_live_repo_roots_empty()}</p>
+    <label class="live-server__field">
+      <span class="setting-label">{m.settings_live_default_folder()}</span>
+      <TextInput
+        value={draft.default_folder}
+        block
+        size="md"
+        invalid={invalid.folder === true}
+        ariaDescribedby={invalid.folder ? "live-folder-error" : undefined}
+        placeholder={m.settings_live_default_folder_placeholder()}
+        oninput={(value) => {
+          change({ default_folder: value });
+          delete invalid.folder;
+        }}
+      />
+      <span class="setting-hint">{m.settings_live_default_folder_hint()}</span>
+      {#if invalid.folder}
+        <span id="live-folder-error" class="live-server__error" role="alert">
+          {m.settings_live_invalid_folder()}
+        </span>
       {/if}
-      {#each draft.repo_roots as root, i (i)}
-        <div class="live-server__root">
-          <TextInput
-            value={root}
-            block
-            size="md"
-            invalid={invalid[`root-${i}`] === true}
-            ariaLabel={m.settings_live_repo_root_label({ index: String(i + 1) })}
-            ariaDescribedby={invalid[`root-${i}`] ? `live-root-error-${i}` : undefined}
-            placeholder={m.settings_live_repo_roots_placeholder()}
-            oninput={(value) => setRoot(i, value)}
-          />
-          <IconButton
-            size="sm"
-            ariaLabel={m.settings_live_repo_root_remove({ path: root || String(i + 1) })}
-            onclick={() => removeRoot(i)}
-          >
-            <XIcon size="14" strokeWidth="2" aria-hidden="true" />
-          </IconButton>
-        </div>
-        {#if invalid[`root-${i}`]}
-          <p id={`live-root-error-${i}`} class="live-server__error" role="alert">
-            {m.settings_live_invalid_folder()}
-          </p>
-        {/if}
-      {/each}
-      <div>
-        <Button size="sm" onclick={addRoot}>{m.settings_live_repo_roots_add()}</Button>
+    </label>
+
+    <div class="live-server__field">
+      <div class="setting-row">
+        <span class="setting-label">{m.settings_live_ask_folder()}</span>
+        <Toggle
+          checked={draft.ask_for_folder || !hasFolder}
+          disabled={!hasFolder}
+          ariaLabel={m.settings_live_ask_folder()}
+          onchange={(on) => change({ ask_for_folder: on })}
+        >
+          {draft.ask_for_folder || !hasFolder ? m.appearance_on() : m.appearance_off()}
+        </Toggle>
       </div>
-    </fieldset>
+      <span class="setting-hint">{m.settings_live_ask_folder_hint()}</span>
+    </div>
 
     <label class="live-server__field">
       <span class="setting-label">{m.settings_live_worktree_dir()}</span>
@@ -284,11 +264,6 @@
     align-items: flex-start;
   }
 
-  .live-server__root {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
 
   .live-server__save {
     display: flex;

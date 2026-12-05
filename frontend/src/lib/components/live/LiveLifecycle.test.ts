@@ -11,8 +11,9 @@ const api = vi.hoisted(() => ({
   cleanup: vi.fn(),
   reattach: vi.fn(),
   create: vi.fn(),
-  repos: vi.fn(),
+  folders: vi.fn(),
   settings: vi.fn(),
+  putSettings: vi.fn(),
 }));
 interface FlashOptions {
   tone: string;
@@ -30,8 +31,9 @@ vi.mock("../../api/generated/index", () => ({
     postApiV1LiveSessionsByIdCleanup: api.cleanup,
     postApiV1LiveSessionsByIdReattach: api.reattach,
     postApiV1LiveSessions: api.create,
-    getApiV1LiveRepos: api.repos,
+    getApiV1LiveFolders: api.folders,
     getApiV1LiveSettings: api.settings,
+    putApiV1LiveSettings: api.putSettings,
   },
 }));
 
@@ -45,6 +47,16 @@ const { default: LiveNewSessionDialog } = await import("./LiveNewSessionDialog.s
 const { liveLifecycle, cleanupNotice, closeNotice } =
   await import("../../stores/liveLifecycle.svelte.js");
 const { router } = await import("../../stores/router.svelte.js");
+const settingsWith = (patch: Record<string, unknown> = {}) => ({
+  default_folder: "",
+  ask_for_folder: true,
+  worktree_dir: "",
+  default_terminal: "builtin",
+  summaries: false,
+  create_pr_prompt: "",
+  ask_before_agent_resume: true,
+  ...patch,
+});
 const { liveServerSettings } = await import("../../stores/liveServerSettings.svelte.js");
 
 let component: ReturnType<typeof mount> | undefined;
@@ -52,14 +64,7 @@ let component: ReturnType<typeof mount> | undefined;
 beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset();
   flash.mockReset();
-  api.settings.mockResolvedValue({
-    repo_roots: ["~/Projects"],
-    worktree_dir: "",
-    default_terminal: "builtin",
-    summaries: false,
-    create_pr_prompt: "",
-    ask_before_agent_resume: true,
-  });
+  api.settings.mockResolvedValue(settingsWith());
 });
 
 afterEach(() => {
@@ -504,10 +509,14 @@ describe("LiveNewSessionDialog", () => {
     onclose.mockReset();
     // Each dialog reads the settings afresh.
     liveServerSettings.current = null;
+    api.folders.mockResolvedValue({ folders: ["/work/shop", "/work/api"] });
   });
 
-  async function render() {
-    component = mount(LiveNewSessionDialog, { target: document.body, props: { onclose } });
+  async function render(advanced = false) {
+    component = mount(LiveNewSessionDialog, {
+      target: document.body,
+      props: { onclose, advanced },
+    });
     await settle();
   }
 
@@ -517,60 +526,134 @@ describe("LiveNewSessionDialog", () => {
     )!;
   }
 
-  async function pickRepo(label: string) {
-    document.querySelector<HTMLButtonElement>(".kit-typeahead__trigger")!.click();
-    await settle();
+  function trigger(): HTMLButtonElement {
+    return document.querySelector<HTMLButtonElement>(".kit-typeahead__trigger")!;
+  }
+
+  async function chooseOption(text: string) {
     const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((el) =>
-      el.textContent!.includes(label),
+      el.textContent!.includes(text),
     )!;
     option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     await settle();
   }
 
-  it("points to the settings when no repository folders are set", async () => {
-    api.repos.mockResolvedValue({ repos: [], roots_configured: false });
+  async function pickFolder(label: string) {
+    trigger().click();
+    await settle();
+    await chooseOption(label);
+  }
+
+  async function typeFolder(path: string) {
+    trigger().click();
+    await settle();
+    const search = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    search.value = path;
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    await chooseOption(`Use ${path}`);
+  }
+
+  /** The branch and base branch fields, in Advanced. */
+  function textInputs(): HTMLInputElement[] {
+    return [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')].filter(
+      (el) => el.type === "text" && el.getAttribute("role") !== "combobox",
+    );
+  }
+
+  function setText(el: HTMLInputElement, value: string) {
+    el.value = value;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+  }
+
+  it("starts in the most recent folder unless the settings name a default", async () => {
+    api.create.mockResolvedValue({
+      path: "/work/shop",
+      worktree_created: false,
+      tmux_window: false,
+    });
     await render();
-    const dialog = document.querySelector('[role="dialog"]')!;
-    expect(dialog.textContent).toContain("No repository folders yet");
-    expect(startButton()).toBeUndefined();
-    const open = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
-      (b) => b.textContent!.trim() === "Open settings",
-    )!;
-    open.click();
+    expect(trigger().textContent).toContain("/work/shop");
+    startButton().click();
+    await settle();
+    expect(api.create).toHaveBeenCalledWith({
+      folder: "/work/shop",
+      terminal: "builtin",
+      tmux: false,
+    });
     expect(onclose).toHaveBeenCalled();
-    expect(router.route).toBe("settings");
+    expect(flash).toHaveBeenCalledWith("The session starts in /work/shop.", { tone: "success" });
+    expect(api.putSettings).not.toHaveBeenCalled();
   });
 
-  it("starts a session in the built-in terminal and opens it once it shows up", async () => {
-    api.repos.mockResolvedValue({
-      repos: [{ name: "shop", path: "/work/shop" }],
-      roots_configured: true,
-    });
+  it("starts on the default folder from the settings", async () => {
+    api.settings.mockResolvedValue(settingsWith({ default_folder: "~/code/app" }));
     api.create.mockResolvedValue({
-      path: "/work/shop-feat-cart",
+      path: "/home/me/code/app",
+      worktree_created: false,
+      tmux_window: false,
+    });
+    await render();
+    startButton().click();
+    await settle();
+    expect(api.create).toHaveBeenCalledWith({
+      folder: "~/code/app",
+      terminal: "builtin",
+      tmux: false,
+    });
+  });
+
+  it("starts in a typed folder and makes it the default when asked", async () => {
+    api.create.mockResolvedValue({
+      path: "/srv/other",
+      worktree_created: false,
+      tmux_window: false,
+    });
+    api.putSettings.mockImplementation(async (body: unknown) => body);
+    await render();
+    await typeFolder("/srv/other");
+    document.querySelector<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')!.click();
+    flushSync();
+    startButton().click();
+    await settle();
+    expect(api.create).toHaveBeenCalledWith({
+      folder: "/srv/other",
+      terminal: "builtin",
+      tmux: false,
+    });
+    expect(api.putSettings).toHaveBeenCalledExactlyOnceWith(
+      settingsWith({ default_folder: "/srv/other", ask_for_folder: false }),
+    );
+  });
+
+  it("refuses a relative folder before asking the server", async () => {
+    await render();
+    await typeFolder("code/app");
+    expect(document.querySelector('[role="dialog"] [role="alert"]')!.textContent).toBe(
+      "Use an absolute path, or one that starts with ~/",
+    );
+    expect(startButton().disabled).toBe(true);
+  });
+
+  it("starts a session on a branch in the built-in terminal and opens it once it shows up", async () => {
+    api.create.mockResolvedValue({
+      path: "/work/api-feat-cart",
       worktree_created: true,
       tmux_window: false,
       terminal_id: "term-1",
     });
-    await render();
-    expect(startButton().disabled).toBe(true);
-    await pickRepo("shop");
-    const inputs = [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')].filter(
-      (el) => el.getAttribute("role") !== "combobox",
-    );
-    const branch = inputs[0]!;
-    const base = inputs[1]!;
-    branch.value = "feat/cart";
-    branch.dispatchEvent(new Event("input", { bubbles: true }));
-    flushSync();
-    base.value = "main";
-    base.dispatchEvent(new Event("input", { bubbles: true }));
-    flushSync();
+    router.navigate("live");
+    await render(true);
+    await pickFolder("api");
+    const [branch, base] = textInputs();
+    setText(branch!, "feat/cart");
+    setText(base!, "main");
 
     startButton().click();
     await settle();
     expect(api.create).toHaveBeenCalledWith({
-      repo: "/work/shop",
+      folder: "/work/api",
       branch: "feat/cart",
       base_branch: "main",
       terminal: "builtin",
@@ -597,57 +680,45 @@ describe("LiveNewSessionDialog", () => {
     expect(router.sessionId).toBe(started.id);
   });
 
+  it("opens Advanced only when asked to", async () => {
+    await render();
+    expect(document.querySelector<HTMLDetailsElement>('[role="dialog"] details')!.open).toBe(false);
+    unmount(component!);
+    component = undefined;
+    document.body.innerHTML = "";
+    await render(true);
+    expect(document.querySelector<HTMLDetailsElement>('[role="dialog"] details')!.open).toBe(true);
+  });
+
   it("keeps the terminal the user picked when the server's default arrives later", async () => {
     let answer: (value: unknown) => void = () => {};
     api.settings.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
-    api.repos.mockResolvedValue({
-      repos: [{ name: "shop", path: "/work/shop" }],
-      roots_configured: true,
-    });
     api.create.mockResolvedValue({
       path: "/work/shop",
       worktree_created: false,
       tmux_window: false,
     });
-    await render();
-    await pickRepo("shop");
-    [
-      ...document.querySelectorAll<HTMLElement>(
-        '[role="dialog"] [role="radio"], [role="dialog"] button',
-      ),
-    ]
+    await render(true);
+    [...document.querySelectorAll<HTMLElement>('[role="dialog"] [role="radio"]')]
       .find((el) => el.textContent!.trim() === "iTerm2")!
       .click();
     flushSync();
-    answer({
-      repo_roots: ["~/Projects"],
-      worktree_dir: "",
-      default_terminal: "tmux",
-      summaries: false,
-      create_pr_prompt: "",
-      ask_before_agent_resume: true,
-    });
+    answer(settingsWith({ default_terminal: "tmux" }));
     await settle();
-    startButton().click();
-    await settle();
-    expect(api.create).toHaveBeenCalledWith({ repo: "/work/shop", terminal: "iterm", tmux: false });
-  });
-
-  it("says the terminal cannot open here when the server answers 501", async () => {
-    api.repos.mockResolvedValue({
-      repos: [{ name: "shop", path: "/work/shop" }],
-      roots_configured: true,
-    });
-    api.create.mockRejectedValue(new ApiError(501, "not implemented"));
-    await render();
-    await pickRepo("shop");
     startButton().click();
     await settle();
     expect(api.create).toHaveBeenCalledWith({
-      repo: "/work/shop",
-      terminal: "builtin",
+      folder: "/work/shop",
+      terminal: "iterm",
       tmux: false,
     });
+  });
+
+  it("says the terminal cannot open here when the server answers 501", async () => {
+    api.create.mockRejectedValue(new ApiError(501, "not implemented"));
+    await render();
+    startButton().click();
+    await settle();
     expect(document.querySelector('[role="dialog"] [role="alert"]')!.textContent).toBe(
       "This terminal can't be opened on this machine. Choose another one.",
     );
@@ -664,33 +735,35 @@ describe("LiveNewSessionDialog", () => {
       "This branch is checked out in another worktree. Pick another branch or work in that worktree.",
     ],
   ])("explains a branch the server would not start on (%s)", async (err, message) => {
-    api.repos.mockResolvedValue({
-      repos: [{ name: "shop", path: "/work/shop" }],
-      roots_configured: true,
-    });
     api.create.mockRejectedValue(err);
-    await render();
-    await pickRepo("shop");
-    const [branch, base] = [
-      ...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input'),
-    ].filter((el) => el.getAttribute("role") !== "combobox");
-    branch!.value = "feat/cart";
-    branch!.dispatchEvent(new Event("input", { bubbles: true }));
-    base!.value = "main";
-    base!.dispatchEvent(new Event("input", { bubbles: true }));
-    flushSync();
+    await render(true);
+    const [branch, base] = textInputs();
+    setText(branch!, "feat/cart");
+    setText(base!, "main");
     startButton().click();
     await settle();
     expect(document.querySelector('[role="dialog"] [role="alert"]')!.textContent).toBe(message);
     expect(onclose).not.toHaveBeenCalled();
   });
 
-  it("says the repositories are only listed on this computer when the server answers 403", async () => {
-    api.repos.mockRejectedValue(new ApiError(403, "only available to this machine's own app"));
+  it("still starts in a typed folder when the recent folders can't be listed", async () => {
+    api.folders.mockRejectedValue(new ApiError(403, "only available to this machine's own app"));
+    api.create.mockResolvedValue({
+      path: "/srv/other",
+      worktree_created: false,
+      tmux_window: false,
+    });
     await render();
-    expect(document.querySelector('[role="dialog"] [role="alert"]')!.textContent).toContain(
-      "This is only available on this computer: open agentsview at localhost on the machine it runs on.",
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain(
+      "You can still type a path.",
     );
-    expect(startButton()).toBeUndefined();
+    await typeFolder("/srv/other");
+    startButton().click();
+    await settle();
+    expect(api.create).toHaveBeenCalledWith({
+      folder: "/srv/other",
+      terminal: "builtin",
+      tmux: false,
+    });
   });
 });

@@ -253,3 +253,9 @@ export function terminalChoiceLabel(choice: "builtin" | "iterm" | "terminal-app"
       return "tmux";
   }
 }
+
+/** The last part of a folder path: "shop" for "/work/shop/". */
+export function folderName(path: string): string {
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  return parts.at(-1) ?? path;
+}

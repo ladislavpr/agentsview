@@ -10,6 +10,7 @@ import type {
   LiveCleanupRequest,
   LiveCreateSessionRequest,
   LiveFocusResponse,
+  LiveFoldersResponse,
   LiveImportResponse,
   LiveKeyRequest,
   LiveMetaRequest,
@@ -17,7 +18,6 @@ import type {
   LiveNextActionRequest,
   LiveOpenTerminalRequest,
   LiveReattachRequest,
-  LiveReposResponse,
   LiveSnapshot,
   LiveSummariesRequest,
   LiveSummariesResponse,
@@ -173,6 +173,22 @@ export const getApiV1LiveEvents = async (
   });
 };
 
+export const getGetApiV1LiveFoldersUrl = () => {
+  return `/api/v1/live/folders`;
+};
+
+/**
+ * @summary List the folders recent sessions ran in
+ */
+export const getApiV1LiveFolders = async (
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LiveFoldersResponse> => {
+  return orvalFetch<LiveFoldersResponse>(getGetApiV1LiveFoldersUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
 export const getGetApiV1LiveImportLegacyUrl = () => {
   return `/api/v1/live/import-legacy`;
 };
@@ -216,22 +232,6 @@ export const getApiV1LiveMeta = async (
   options?: Parameters<typeof orvalFetch>[1],
 ): Promise<LiveMetaResponse> => {
   return orvalFetch<LiveMetaResponse>(getGetApiV1LiveMetaUrl(), {
-    ...options,
-    method: "GET",
-  });
-};
-
-export const getGetApiV1LiveReposUrl = () => {
-  return `/api/v1/live/repos`;
-};
-
-/**
- * @summary List the repositories new sessions can start in
- */
-export const getApiV1LiveRepos = async (
-  options?: Parameters<typeof orvalFetch>[1],
-): Promise<LiveReposResponse> => {
-  return orvalFetch<LiveReposResponse>(getGetApiV1LiveReposUrl(), {
     ...options,
     method: "GET",
   });

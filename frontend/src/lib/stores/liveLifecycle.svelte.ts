@@ -100,7 +100,6 @@ function teardownError(kind: Teardown, err: unknown): string {
 /** The message for a new session the server would not start. */
 export function createError(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.status === 409 && err.code === "no_repo_roots") return m.live_new_error_no_roots();
     if (err.status === 501) return m.live_new_error_unsupported();
     if (err.status === 503) return m.live_lifecycle_unavailable();
   }
@@ -109,8 +108,10 @@ export function createError(err: unknown): string {
   return m.live_new_error_failed({ detail: failureMessage(err) });
 }
 
-/** The notice after a session started outside the app's terminals. */
-export function createdNotice(created: LivelifecycleCreated): string {
+/** The notice after a session started: one in a built-in terminal opens
+ * its page once it runs; elsewhere the notice names the folder. */
+export function startedNotice(created: LivelifecycleCreated): string {
+  if (created.terminal_id) return m.live_new_started_builtin();
   return created.worktree_created
     ? m.live_new_started_worktree({ path: created.path })
     : m.live_new_started({ path: created.path });
@@ -127,7 +128,7 @@ export function sessionInTerminal(
 /**
  * Agent Session Control: starting, ending and cleaning up sessions, and
  * reattaching a detached tmux session. The server builds every command;
- * the UI names the session or the repository.
+ * the UI names the session or the folder.
  */
 class LiveLifecycle {
   /** The sessions being ended, cleaned up or reattached, while the

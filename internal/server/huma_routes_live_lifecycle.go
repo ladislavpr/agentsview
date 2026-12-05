@@ -5,6 +5,8 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -75,7 +77,6 @@ func (s *Server) liveDataDir() string {
 // allow them.
 func (s *Server) newLifecycleService(l *liveLifecycle, settings livecfg.Settings) (*lifecycle.Service, error) {
 	return lifecycle.New(lifecycle.Config{
-		Roots:        settings.RepoRoots,
 		WorktreeBase: settings.WorktreeDir,
 		Sessions:     serverLiveSessions{s},
 		Launcher:     liveLauncher{s},
@@ -164,7 +165,7 @@ func (s *Server) registerLiveLifecycleRoutes(group *huma.Group) {
 	local, timeout := s.liveLocalOnly, s.humaTimeout()
 	registerRoute(group, http.MethodGet, "/settings", "Get the Live settings", s.humaLiveSettings, timeout, local)
 	registerRoute(group, http.MethodPut, "/settings", "Save the Live settings", s.humaSaveLiveSettings, timeout, local)
-	registerRoute(group, http.MethodGet, "/repos", "List the repositories new sessions can start in", s.humaLiveRepos, timeout, local)
+	registerRoute(group, http.MethodGet, "/folders", "List the folders recent sessions ran in", s.humaLiveFolders, timeout, local)
 	registerRoute(group, http.MethodPost, "/sessions", "Start a Claude Code session", s.humaLiveCreateSession, local)
 	s.postLocal(group, "/sessions/{id}/close", "End a running session and close its tab", s.humaLiveCloseSession)
 	s.postLocal(group, "/sessions/{id}/kill", "End a running session, leaving its tab", s.humaLiveKillSession)
@@ -254,44 +255,66 @@ func (s *Server) updateLiveSettings(
 	return settings, nil
 }
 
-type liveReposResponse struct {
-	Repos           []lifecycle.Repo `json:"repos" doc:"Git repositories under the repository folders, sorted by name"`
-	RootsConfigured bool             `json:"roots_configured" doc:"False when no repository folders are set in the Live settings: the list is empty until some are"`
+const (
+	// liveFoldersShown is how many recent folders GET /live/folders
+	// lists.
+	liveFoldersShown = 30
+	// liveFoldersRead is how many the archive is asked for: some may be
+	// gone from this disk, or another machine's.
+	liveFoldersRead = 200
+)
+
+// recentFolders is the archive's list of the folders sessions ran in; the
+// SQLite archive has it, which a live daemon always has.
+type recentFolders interface {
+	RecentFolders(ctx context.Context, limit int) ([]string, error)
 }
 
-func (s *Server) humaLiveRepos(ctx context.Context, _ *emptyInput) (*jsonOutput[liveReposResponse], error) {
-	svc, _, err := s.lifecycleService(ctx)
-	if err != nil {
+type liveFoldersResponse struct {
+	Folders []string `json:"folders" doc:"Folders on this machine that sessions ran in, the most recently active first"`
+}
+
+// humaLiveFolders lists the folders recent sessions ran in that still
+// exist here, for the new-session folder field to suggest.
+func (s *Server) humaLiveFolders(ctx context.Context, _ *emptyInput) (*jsonOutput[liveFoldersResponse], error) {
+	if err := s.requireLiveSessions(ctx); err != nil {
 		return nil, err
 	}
-	repos, err := svc.Repos(ctx)
-	if errors.Is(err, lifecycle.ErrNoRoots) {
-		return &jsonOutput[liveReposResponse]{Body: liveReposResponse{Repos: []lifecycle.Repo{}}}, nil
+	folders := []string{}
+	archive, ok := s.db.(recentFolders)
+	if !ok {
+		return &jsonOutput[liveFoldersResponse]{Body: liveFoldersResponse{Folders: folders}}, nil
 	}
+	recent, err := archive.RecentFolders(ctx, liveFoldersRead)
 	if err != nil {
-		return nil, liveLifecycleError("list repositories", err)
+		return nil, internalError("live folders", err)
 	}
-	if repos == nil {
-		repos = []lifecycle.Repo{}
+	for _, folder := range recent {
+		if len(folders) == liveFoldersShown {
+			break
+		}
+		if info, err := os.Stat(folder); err == nil && info.IsDir() && filepath.IsAbs(folder) {
+			folders = append(folders, folder)
+		}
 	}
-	return &jsonOutput[liveReposResponse]{Body: liveReposResponse{Repos: repos, RootsConfigured: true}}, nil
+	return &jsonOutput[liveFoldersResponse]{Body: liveFoldersResponse{Folders: folders}}, nil
 }
 
 type liveCreateSessionRequest struct {
-	Repo       string `json:"repo" minLength:"1" doc:"Path of a repository from GET /api/v1/live/repos"`
-	Branch     string `json:"branch,omitempty" doc:"Branch to work on, in its worktree next to the repository (<repo>-<branch>, or in worktree_dir); the worktree and branch are created when missing"`
+	Folder     string `json:"folder" minLength:"1" doc:"Folder to start in: an absolute path, or one under ~ (your home folder)"`
+	Branch     string `json:"branch,omitempty" doc:"Branch to work on, in its worktree next to the folder's git repository (<repo>-<branch>, or in worktree_dir); the worktree and branch are created when missing"`
 	BaseBranch string `json:"base_branch,omitempty" doc:"What a new branch starts from; the repository's HEAD when empty"`
 	Terminal   string `json:"terminal,omitempty" enum:"builtin,iterm,terminal-app,tmux" doc:"Where the session opens; default_terminal from the Live settings when empty"`
-	Tmux       bool   `json:"tmux,omitempty" doc:"Run claude in tmux: a new window of the repository's tmux session when that runs, else a new session. Always on for terminal tmux."`
+	Tmux       bool   `json:"tmux,omitempty" doc:"Run claude in tmux: a new window of the folder's tmux session (the repository's for a branch) when that runs, else a new session. Always on for terminal tmux."`
 }
 
 type liveCreateSessionInput struct {
 	Body liveCreateSessionRequest
 }
 
-// humaLiveCreateSession starts claude in a repository under the configured
-// folders, or in a branch's worktree next to it. The server builds the
-// command; the client names only the repository and the branch.
+// humaLiveCreateSession starts claude in a folder, or in a branch's
+// worktree next to the folder's repository. The server builds the command;
+// the client names only the folder and the branch.
 func (s *Server) humaLiveCreateSession(
 	ctx context.Context, in *liveCreateSessionInput,
 ) (*createdOutput[lifecycle.Created], error) {
@@ -304,7 +327,7 @@ func (s *Server) humaLiveCreateSession(
 		choice = settings.DefaultTerminal
 	}
 	req := lifecycle.CreateRequest{
-		RepoPath:   in.Body.Repo,
+		Folder:     in.Body.Folder,
 		Branch:     in.Body.Branch,
 		BaseBranch: in.Body.BaseBranch,
 		Terminal:   lifecycle.TerminalBuiltin,
@@ -314,15 +337,13 @@ func (s *Server) humaLiveCreateSession(
 		req.Terminal, req.App = lifecycle.TerminalApp, choice
 	}
 	created, err := svc.Create(ctx, req)
-	// Here the client named the folder: one outside the repository
-	// folders is bad input, not a session the action does not fit.
-	for _, bad := range []error{lifecycle.ErrOutsideRoots, lifecycle.ErrNotRepo} {
+	// Here the client named the folder: a missing one, or one outside a
+	// repository for a branch, is bad input, not a session the action
+	// does not fit.
+	for _, bad := range []error{lifecycle.ErrNotFolder, lifecycle.ErrNotRepo, lifecycle.ErrFolderNotPlain} {
 		if errors.Is(err, bad) {
 			return nil, apiError(http.StatusBadRequest, bad.Error())
 		}
-	}
-	if errors.Is(err, lifecycle.ErrNoRoots) {
-		return nil, apiErrorWithCode(http.StatusConflict, "no_repo_roots", lifecycle.ErrNoRoots.Error())
 	}
 	if err != nil {
 		return nil, liveLifecycleError("start session", err)
@@ -542,7 +563,6 @@ var liveLifecycleStatuses = []struct {
 	{lifecycle.ErrMainCheckout, http.StatusConflict},
 	{lifecycle.ErrNotWorktree, http.StatusConflict},
 	{lifecycle.ErrWorktreeInUse, http.StatusConflict},
-	{lifecycle.ErrOutsideRoots, http.StatusConflict},
 	{lifecycle.ErrNotRepo, http.StatusConflict},
 	{lifecycle.ErrPathTaken, http.StatusConflict},
 	{lifecycle.ErrFolderNotPlain, http.StatusConflict},

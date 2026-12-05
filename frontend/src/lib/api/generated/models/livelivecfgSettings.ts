@@ -6,12 +6,14 @@ import type { LivelivecfgSettingsDefaultTerminal } from "./livelivecfgSettingsDe
 export interface LivelivecfgSettings {
   /** Ask in the app before an agent (the MCP server's resume_session tool) resumes a past session; false resumes without asking */
   ask_before_agent_resume: boolean;
+  /** Ask for the folder each time a session starts; false starts it in default_folder right away */
+  ask_for_folder: boolean;
   /** What the open_pr next action types into a session, such as a slash command (/create-pr); empty types the built-in request to push the branch and open a pull request. Line breaks become spaces. */
   create_pr_prompt: string;
+  /** Folder new sessions start in unless you pick another ("~" is your home folder); empty means none */
+  default_folder: string;
   /** Where new sessions open: the built-in terminal, iTerm2, Terminal, or a detached tmux session */
   default_terminal: LivelivecfgSettingsDefaultTerminal;
-  /** Folders holding your git repositories ("~" is your home folder). New sessions start in repositories directly inside them or one level deeper; none configured means no repositories to pick from. */
-  repo_roots: string[];
   /** Allow session summaries, which run claude -p on a small model and spend tokens */
   summaries: boolean;
   /** Folder new branch worktrees go in; empty puts each next to its repository as <repo>-<branch> */

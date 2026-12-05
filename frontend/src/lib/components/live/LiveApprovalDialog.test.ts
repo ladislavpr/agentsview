@@ -52,7 +52,8 @@ function request(id: string, overrides: Partial<LiveapprovalPending> = {}): Live
 }
 
 const settings: LivelivecfgSettings = {
-  repo_roots: [],
+  default_folder: "",
+  ask_for_folder: true,
   worktree_dir: "",
   default_terminal: "builtin",
   summaries: false,

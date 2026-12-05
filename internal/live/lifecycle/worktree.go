@@ -70,8 +70,8 @@ func worktreeDirName(repo, branch string) string {
 // repository, or in the worktree folder when one is configured.
 func (s *Service) worktreePath(repo, branch string) string {
 	parent := filepath.Dir(repo)
-	if s.roots.base != "" {
-		parent = s.roots.base
+	if s.worktreeBase != "" {
+		parent = s.worktreeBase
 	}
 	return filepath.Join(parent, worktreeDirName(repo, branch))
 }
@@ -155,27 +155,29 @@ func (s *Service) ensureWorktree(ctx context.Context, repo, branch, base string)
 	return path, true, nil
 }
 
-// resolveRepo checks that path is the top folder of a git repository
-// inside a configured root and returns it with symbolic links resolved.
-func (s *Service) resolveRepo(ctx context.Context, path string) (string, error) {
-	if len(s.roots.roots) == 0 {
-		return "", ErrNoRoots
-	}
+// resolveFolder checks that path ("~" expanded) is a folder and returns
+// it with symbolic links resolved.
+func (s *Service) resolveFolder(path string) (string, error) {
+	path = ExpandHome(path, s.home)
 	if !plainPath(path) {
 		return "", ErrFolderNotPlain
 	}
-	repo := canonical(path)
-	if !s.roots.inRepoRoot(repo) {
-		return "", ErrOutsideRoots
+	folder := canonical(path)
+	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
+		return "", ErrNotFolder
 	}
-	if info, err := os.Stat(repo); err != nil || !info.IsDir() {
+	return folder, nil
+}
+
+// repoTop returns the top folder of the git checkout folder is in, with
+// symbolic links resolved.
+func (s *Service) repoTop(ctx context.Context, folder string) (string, error) {
+	out, err := s.git(ctx, commandTimeout, folder, "rev-parse", "--show-toplevel")
+	top := strings.TrimSpace(string(out))
+	if err != nil || top == "" {
 		return "", ErrNotRepo
 	}
-	out, err := s.git(ctx, commandTimeout, repo, "rev-parse", "--show-toplevel")
-	if err != nil || !samePath(strings.TrimSpace(string(out)), repo) {
-		return "", ErrNotRepo
-	}
-	return repo, nil
+	return canonical(top), nil
 }
 
 // plainPath reports whether dir is an absolute path of valid UTF-8 without

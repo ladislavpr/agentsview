@@ -16,9 +16,9 @@ func TestLiveCreateSessionInTerminalAppUnsupported(t *testing.T) {
 	f := newLiveFixture(t, &liveTestSource{})
 	w := newLifecycleWorld()
 	root, repo := testRepo(t, w)
-	useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "terminal-app"}, nil)
+	useLifecycle(t, f.srv, w, livecfg.Settings{DefaultTerminal: "terminal-app"}, nil)
 
-	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions", map[string]any{"repo": repo})
+	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions", map[string]any{"folder": repo})
 	require.Equal(t, http.StatusNotImplemented, rec.Code, rec.Body.String())
 	assert.Empty(t, w.commands("osascript"))
 }

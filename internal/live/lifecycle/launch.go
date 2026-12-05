@@ -70,10 +70,11 @@ type Launcher interface {
 
 // CreateRequest asks for a new session.
 type CreateRequest struct {
-	// RepoPath is a repository from Repos.
-	RepoPath string `json:"repo_path"`
+	// Folder is the folder to start in: an absolute path or one under
+	// "~".
+	Folder string `json:"folder"`
 	// Branch, when set, runs the session in the branch's worktree next
-	// to the repository, created when missing.
+	// to the git repository Folder is in, created when missing.
 	Branch string `json:"branch,omitempty"`
 	// BaseBranch is what a new branch starts from; HEAD when empty.
 	BaseBranch string `json:"base_branch,omitempty"`
@@ -82,7 +83,8 @@ type CreateRequest struct {
 	// App names the terminal app when Terminal is TerminalApp; it is
 	// passed on to the launcher.
 	App string `json:"app,omitempty"`
-	// Tmux runs claude inside tmux, in the repository's tmux session.
+	// Tmux runs claude inside tmux, in the tmux session named after the
+	// folder, or after the repository for a branch.
 	Tmux bool `json:"tmux,omitempty"`
 }
 
@@ -102,7 +104,7 @@ type Created struct {
 	TerminalID string `json:"terminal_id,omitempty"`
 }
 
-// tmuxNameFor names a repository's tmux session after its folder; other
+// tmuxNameFor names a folder's tmux session after the folder; other
 // characters become '_' (tmux itself turns '.' and ':' into '_').
 func tmuxNameFor(repo string) string {
 	name := []byte(filepath.Base(repo))
@@ -130,9 +132,9 @@ func validTerminal(terminal, app string) bool {
 // claude on its PATH.
 var claudeArgv = []string{"claude"}
 
-// Create starts a new Claude Code session in a repository: in the
-// branch's worktree when a branch is given, else in the repository
-// itself. Every check runs before anything is created.
+// Create starts a new Claude Code session in a folder: in the branch's
+// worktree of the folder's repository when a branch is given, else in the
+// folder itself. Every check runs before anything is created.
 func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error) {
 	if !validTerminal(req.Terminal, req.App) {
 		return Created{}, ErrInvalidTerminal
@@ -151,13 +153,19 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error
 	if s.launcher == nil {
 		return Created{}, ErrNoLauncher
 	}
-	repo, err := s.resolveRepo(ctx, req.RepoPath)
+	folder, err := s.resolveFolder(req.Folder)
 	if err != nil {
 		return Created{}, err
 	}
-	created := Created{Path: repo}
-	folder := repo
+	// The tmux session is the folder's, or the repository's for a branch.
+	tmuxOf := folder
+	created := Created{Path: folder}
+	var repo string
 	if req.Branch != "" {
+		if repo, err = s.repoTop(ctx, folder); err != nil {
+			return Created{}, err
+		}
+		tmuxOf = repo
 		folder = s.worktreePath(repo, req.Branch)
 	}
 	// Cleanup waits while a session starts in its worktree, and refuses
@@ -187,8 +195,8 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error
 		Title:    filepath.Base(created.Path),
 	}
 	if req.Tmux {
-		// The repository's tmux session: a running one gets a new window.
-		name := tmuxNameFor(repo)
+		// The folder's tmux session: a running one gets a new window.
+		name := tmuxNameFor(tmuxOf)
 		created.TmuxSession = name
 		// "=" matches the session name exactly, not as a prefix.
 		if _, err := s.output(ctx, commandTimeout, s.tmuxBin, "has-session", "-t", "="+name); err == nil {

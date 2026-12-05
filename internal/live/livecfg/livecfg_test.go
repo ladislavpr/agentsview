@@ -30,7 +30,9 @@ func TestRead(t *testing.T) {
 			content: `port = 8080
 
 [live]
-repo_roots = ["~/code", "/srv/repos"]
+default_folder = "~/code/shop"
+ask_for_folder = false
+repo_roots = ["~/code"]
 worktree_dir = "~/worktrees"
 default_terminal = "iterm"
 summaries = true
@@ -41,11 +43,12 @@ notifications = false
 mode = "auto"
 `,
 			want: Settings{
-				RepoRoots: []string{"~/code", "/srv/repos"}, WorktreeDir: "~/worktrees",
+				DefaultFolder: "~/code/shop", WorktreeDir: "~/worktrees",
 				DefaultTerminal: "iterm", Summaries: true, CreatePRPrompt: "/create-pr", AskBeforeAgentResume: true,
 			},
 			wantRaw: map[string]any{
-				"repo_roots": []any{"~/code", "/srv/repos"}, "worktree_dir": "~/worktrees",
+				"default_folder": "~/code/shop", "ask_for_folder": false, "repo_roots": []any{"~/code"},
+				"worktree_dir":     "~/worktrees",
 				"default_terminal": "iterm", "summaries": true, "create_pr_prompt": "/create-pr",
 				"notifications": false,
 			},
@@ -53,19 +56,19 @@ mode = "auto"
 		{
 			name:    "no table",
 			content: "port = 8080\n",
-			want:    Settings{RepoRoots: []string{}, DefaultTerminal: "builtin", AskBeforeAgentResume: true},
+			want:    Defaults(),
 			wantRaw: map[string]any{},
 		},
 		{
 			name:    "partial table",
 			content: "[live]\nsummaries = true\n",
-			want:    Settings{RepoRoots: []string{}, DefaultTerminal: "builtin", Summaries: true, AskBeforeAgentResume: true},
+			want:    Settings{AskForFolder: true, DefaultTerminal: "builtin", Summaries: true, AskBeforeAgentResume: true},
 			wantRaw: map[string]any{"summaries": true},
 		},
 		{
 			name:    "agent resumes without asking",
 			content: "[live]\nask_before_agent_resume = false\n",
-			want:    Settings{RepoRoots: []string{}, DefaultTerminal: "builtin"},
+			want:    Settings{AskForFolder: true, DefaultTerminal: "builtin"},
 			wantRaw: map[string]any{"ask_before_agent_resume": false},
 		},
 	}
@@ -82,7 +85,7 @@ mode = "auto"
 func TestReadMissingFile(t *testing.T) {
 	got, raw, err := Read(filepath.Join(t.TempDir(), "config.toml"))
 	require.NoError(t, err)
-	assert.Equal(t, Settings{RepoRoots: []string{}, DefaultTerminal: "builtin", AskBeforeAgentResume: true}, got)
+	assert.Equal(t, Defaults(), got)
 	assert.Empty(t, raw)
 }
 
@@ -93,7 +96,7 @@ func TestReadRejects(t *testing.T) {
 		want    error
 	}{
 		{"unknown terminal", "[live]\ndefault_terminal = \"xterm\"\n", ErrInvalidTerminal},
-		{"relative root", "[live]\nrepo_roots = [\"code\"]\n", ErrInvalidFolder},
+		{"relative default folder", "[live]\ndefault_folder = \"code\"\n", ErrInvalidFolder},
 		{"relative worktree folder", "[live]\nworktree_dir = \"wt\"\n", ErrInvalidFolder},
 		{"escape in the create-PR prompt", "[live]\ncreate_pr_prompt = \"/create-pr\\u001b[A\"\n", ErrInvalidPrompt},
 	}
@@ -114,10 +117,10 @@ func TestReadRejects(t *testing.T) {
 
 func TestValidateFolders(t *testing.T) {
 	for _, ok := range []string{"~", "~/code", "/srv/repos"} {
-		assert.NoError(t, Settings{RepoRoots: []string{ok}, DefaultTerminal: "tmux"}.Validate(), ok)
+		assert.NoError(t, Settings{DefaultFolder: ok, DefaultTerminal: "tmux"}.Validate(), ok)
 	}
 	for _, bad := range []string{"code", "~other/code", "/srv/re\npos", "./code"} {
-		assert.ErrorIs(t, Settings{RepoRoots: []string{bad}, DefaultTerminal: "tmux"}.Validate(), ErrInvalidFolder, bad)
+		assert.ErrorIs(t, Settings{DefaultFolder: bad, DefaultTerminal: "tmux"}.Validate(), ErrInvalidFolder, bad)
 	}
 }
 
@@ -132,22 +135,30 @@ func TestValidateCreatePRPrompt(t *testing.T) {
 
 func TestNormalize(t *testing.T) {
 	got := Settings{
-		RepoRoots: []string{" ~/code ", "", "~/code", "/srv"}, WorktreeDir: "  ", CreatePRPrompt: "\n /create-pr \n",
+		DefaultFolder: " ~/code ", WorktreeDir: "  ", CreatePRPrompt: "\n /create-pr \n",
 	}.Normalize()
-	assert.Equal(t, []string{"~/code", "/srv"}, got.RepoRoots)
+	assert.Equal(t, "~/code", got.DefaultFolder)
 	assert.Empty(t, got.WorktreeDir)
 	assert.Equal(t, "/create-pr", got.CreatePRPrompt)
 }
 
+func TestNormalizeAsksWithoutADefaultFolder(t *testing.T) {
+	assert.True(t, Settings{DefaultFolder: "  "}.Normalize().AskForFolder)
+	assert.False(t, Settings{DefaultFolder: "~/code"}.Normalize().AskForFolder)
+}
+
 func TestTableKeepsUnknownKeys(t *testing.T) {
-	existing := map[string]any{"notifications": false, "worktree_dir": "~/old", "summaries": true, "create_pr_prompt": "/old"}
-	s := Settings{RepoRoots: []string{"~/code"}, DefaultTerminal: "tmux"}
+	existing := map[string]any{
+		"notifications": false, "worktree_dir": "~/old", "summaries": true, "create_pr_prompt": "/old",
+		"repo_roots": []any{"~/code"}, "default_folder": "~/old",
+	}
+	s := Settings{AskForFolder: true, DefaultTerminal: "tmux"}
 
 	got := s.Table(existing)
 
 	assert.Equal(t, map[string]any{
 		"notifications":           false,
-		"repo_roots":              []string{"~/code"},
+		"ask_for_folder":          true,
 		"default_terminal":        "tmux",
 		"summaries":               false,
 		"ask_before_agent_resume": false,
@@ -156,7 +167,7 @@ func TestTableKeepsUnknownKeys(t *testing.T) {
 }
 
 func TestTableRoundTripsTheCreatePRPrompt(t *testing.T) {
-	s := Settings{RepoRoots: []string{}, DefaultTerminal: "builtin", CreatePRPrompt: "/create-pr"}
+	s := Settings{DefaultFolder: "~/code", DefaultTerminal: "builtin", CreatePRPrompt: "/create-pr"}
 	table := s.Table(nil)
 	assert.Equal(t, "/create-pr", table["create_pr_prompt"])
 

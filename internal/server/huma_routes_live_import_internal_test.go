@@ -70,8 +70,9 @@ func TestLiveImportLegacy(t *testing.T) {
 	got := decodeImport(t, rec.Body.Bytes())
 	assert.Equal(t, preview, got, "the preview tells what the import does")
 	assert.True(t, got.Available)
-	assert.Equal(t, liveImported{Settings: []string{"repo_roots", "create_pr_prompt", "default_terminal"}, Titles: 1}, got.Imported)
+	assert.Equal(t, liveImported{Settings: []string{"create_pr_prompt", "default_terminal"}, Titles: 1}, got.Imported)
 	assert.Equal(t, []legacy.Skip{
+		{Key: "codeDirectories", Reason: legacy.ReasonNotCarriedOver},
 		{Key: "editor", Reason: legacy.ReasonNotCarriedOver},
 		{Key: legacy.MetaFile, Reason: legacy.ReasonAlreadySet, Count: 1},
 	}, got.Skipped)
@@ -79,7 +80,7 @@ func TestLiveImportLegacy(t *testing.T) {
 
 	saved, _, err := livecfg.Read(configPath)
 	require.NoError(t, err)
-	assert.Equal(t, livecfg.Settings{RepoRoots: []string{code}, DefaultTerminal: "tmux", CreatePRPrompt: "/ship", AskBeforeAgentResume: true}, saved)
+	assert.Equal(t, livecfg.Settings{AskForFolder: true, DefaultTerminal: "tmux", CreatePRPrompt: "/ship", AskBeforeAgentResume: true}, saved)
 	_, served := f.srv.liveLifecycle.current()
 	assert.Equal(t, saved, served, "the server uses the imported settings at once")
 	all, err = f.srv.liveLifecycle.meta.All(t.Context())
@@ -98,6 +99,7 @@ func TestLiveImportLegacy(t *testing.T) {
 	again := decodeImport(t, rec.Body.Bytes())
 	assert.Equal(t, liveImported{Settings: []string{}, Titles: 0}, again.Imported, "a second import adds nothing")
 	assert.Equal(t, []legacy.Skip{
+		{Key: "codeDirectories", Reason: legacy.ReasonNotCarriedOver},
 		{Key: "editor", Reason: legacy.ReasonNotCarriedOver},
 		{Key: legacy.MetaFile, Reason: legacy.ReasonAlreadySet, Count: 2},
 	}, again.Skipped, "settings it already holds are no change")

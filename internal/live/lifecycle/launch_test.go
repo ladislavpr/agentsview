@@ -78,7 +78,6 @@ func newCreateFixture(t *testing.T, cfg Config) *createFixture {
 	isolateGit(t)
 	f := &createFixture{root: tempRoot(t), rec: &recorder{}, launcher: &fakeLauncher{id: "term-1"}}
 	f.repo = initRepo(t, filepath.Join(f.root, "app"))
-	cfg.Roots = []string{f.root}
 	cfg.Launcher = f.launcher
 	f.svc = newTestService(t, cfg, f.rec)
 	return f
@@ -87,7 +86,7 @@ func newCreateFixture(t *testing.T, cfg Config) *createFixture {
 func TestCreateInRepository(t *testing.T) {
 	f := newCreateFixture(t, Config{})
 
-	created, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Terminal: TerminalApp, App: "terminal-app"})
+	created, err := f.svc.Create(t.Context(), CreateRequest{Folder: f.repo, Terminal: TerminalApp, App: "terminal-app"})
 	require.NoError(t, err)
 
 	assert.Equal(t, Created{Path: f.repo, TerminalID: "term-1"}, created)
@@ -98,7 +97,7 @@ func TestCreateInRepository(t *testing.T) {
 func TestCreateNewBranchWorktree(t *testing.T) {
 	f := newCreateFixture(t, Config{})
 
-	created, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Branch: "feature/login", Terminal: TerminalBuiltin})
+	created, err := f.svc.Create(t.Context(), CreateRequest{Folder: f.repo, Branch: "feature/login", Terminal: TerminalBuiltin})
 	require.NoError(t, err)
 
 	want := filepath.Join(f.root, "app-feature-login")
@@ -115,7 +114,7 @@ func TestCreateFromBaseBranch(t *testing.T) {
 	gitIn(t, f.repo, "commit", "-q", "--allow-empty", "-m", "on release")
 	gitIn(t, f.repo, "checkout", "-q", "main")
 
-	created, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Branch: "hotfix", BaseBranch: "release", Terminal: TerminalApp})
+	created, err := f.svc.Create(t.Context(), CreateRequest{Folder: f.repo, Branch: "hotfix", BaseBranch: "release", Terminal: TerminalApp})
 	require.NoError(t, err)
 
 	assert.Equal(t, gitIn(t, f.repo, "rev-parse", "release"), gitIn(t, created.Path, "rev-parse", "HEAD"))
@@ -126,7 +125,7 @@ func TestCreateChecksOutExistingBranch(t *testing.T) {
 	f := newCreateFixture(t, Config{})
 	gitIn(t, f.repo, "branch", "existing")
 
-	created, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Branch: "existing", Terminal: TerminalApp})
+	created, err := f.svc.Create(t.Context(), CreateRequest{Folder: f.repo, Branch: "existing", Terminal: TerminalApp})
 	require.NoError(t, err)
 
 	assert.True(t, created.WorktreeCreated)
@@ -138,7 +137,7 @@ func TestCreateReusesBranchWorktree(t *testing.T) {
 	path := filepath.Join(f.root, "app-feature-x")
 	gitIn(t, f.repo, "worktree", "add", "-q", "-b", "feature/x", path)
 
-	created, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Branch: "feature/x", Terminal: TerminalApp})
+	created, err := f.svc.Create(t.Context(), CreateRequest{Folder: f.repo, Branch: "feature/x", Terminal: TerminalApp})
 	require.NoError(t, err)
 
 	assert.Equal(t, Created{Path: path, TerminalID: "term-1"}, created)
@@ -163,7 +162,7 @@ func TestCreateRefusesTakenFolder(t *testing.T) {
 			f := newCreateFixture(t, Config{})
 			setup(t, f, filepath.Join(f.root, "app-feature-x"))
 
-			_, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Branch: "feature/x", Terminal: TerminalApp})
+			_, err := f.svc.Create(t.Context(), CreateRequest{Folder: f.repo, Branch: "feature/x", Terminal: TerminalApp})
 
 			require.ErrorIs(t, err, ErrPathTaken)
 			assert.Empty(t, f.launcher.plans)
@@ -176,38 +175,70 @@ func TestCreateInWorktreeBase(t *testing.T) {
 	base := tempRoot(t)
 	f := newCreateFixture(t, Config{WorktreeBase: base})
 
-	created, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Branch: "x", Terminal: TerminalApp})
+	created, err := f.svc.Create(t.Context(), CreateRequest{Folder: f.repo, Branch: "x", Terminal: TerminalApp})
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(base, "app-x"), created.Path)
 	assert.True(t, exists(filepath.Join(base, "app-x", ".git")))
 }
 
-func TestCreateRefusesBadRepository(t *testing.T) {
-	outside := initRepo(t, filepath.Join(tempRoot(t), "elsewhere"))
+func TestCreateInAnyFolder(t *testing.T) {
+	f := newCreateFixture(t, Config{})
+	plain := filepath.Join(tempRoot(t), "notes")
+	require.NoError(t, os.MkdirAll(plain, 0o755))
+
+	created, err := f.svc.Create(t.Context(), CreateRequest{Folder: plain, Terminal: TerminalBuiltin})
+	require.NoError(t, err)
+
+	assert.Equal(t, Created{Path: plain, TerminalID: "term-1"}, created)
+	assert.Equal(t, []LaunchPlan{{Terminal: TerminalBuiltin, Cwd: plain, Argv: []string{"claude"}, Title: "notes"}}, f.launcher.plans)
+}
+
+func TestCreateExpandsHome(t *testing.T) {
+	f := newCreateFixture(t, Config{})
+	require.NoError(t, os.MkdirAll(filepath.Join(f.svc.home, "code"), 0o755))
+
+	created, err := f.svc.Create(t.Context(), CreateRequest{Folder: "~/code", Terminal: TerminalApp})
+	require.NoError(t, err)
+
+	assert.Equal(t, canonical(filepath.Join(f.svc.home, "code")), created.Path)
+}
+
+func TestCreateBranchFromASubfolderUsesTheRepository(t *testing.T) {
+	f := newCreateFixture(t, Config{})
+	sub := filepath.Join(f.repo, "pkg")
+	require.NoError(t, os.MkdirAll(sub, 0o755))
+
+	created, err := f.svc.Create(t.Context(), CreateRequest{Folder: sub, Branch: "feat", Terminal: TerminalApp})
+	require.NoError(t, err)
+
+	assert.Equal(t, filepath.Join(f.root, "app-feat"), created.Path)
+	assert.True(t, created.WorktreeCreated)
+}
+
+func TestCreateRefusesBadFolder(t *testing.T) {
 	for _, tt := range []struct {
-		name string
-		path func(f *createFixture) string
-		want error
+		name   string
+		path   func(f *createFixture) string
+		branch string
+		want   error
 	}{
-		{"outside the roots", func(*createFixture) string { return outside }, ErrOutsideRoots},
-		{"escaping with ..", func(f *createFixture) string { return f.root + "/../" + filepath.Base(f.root) + "-x" }, ErrOutsideRoots},
-		{"subfolder of a repository", func(f *createFixture) string {
-			dir := filepath.Join(f.repo, "sub")
-			require.NoError(t, os.MkdirAll(dir, 0o755))
-			return dir
-		}, ErrNotRepo},
-		{"folder that is no repository", func(f *createFixture) string {
+		{"missing folder", func(f *createFixture) string { return filepath.Join(f.root, "missing") }, "", ErrNotFolder},
+		{"a file", func(f *createFixture) string {
+			file := filepath.Join(f.root, "file.txt")
+			require.NoError(t, os.WriteFile(file, nil, 0o600))
+			return file
+		}, "", ErrNotFolder},
+		{"branch outside a repository", func(f *createFixture) string {
 			dir := filepath.Join(f.root, "plain")
 			require.NoError(t, os.MkdirAll(dir, 0o755))
 			return dir
-		}, ErrNotRepo},
-		{"missing folder", func(f *createFixture) string { return filepath.Join(f.root, "missing") }, ErrNotRepo},
-		{"relative path", func(*createFixture) string { return "app" }, ErrFolderNotPlain},
-		{"control character", func(f *createFixture) string { return f.repo + "\x1b[2J" }, ErrFolderNotPlain},
+		}, "b", ErrNotRepo},
+		{"relative path", func(*createFixture) string { return "app" }, "", ErrFolderNotPlain},
+		{"control character", func(f *createFixture) string { return f.repo + "\x1b[2J" }, "", ErrFolderNotPlain},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newCreateFixture(t, Config{})
-			_, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: tt.path(f), Branch: "b", Terminal: TerminalApp})
+			_, err := f.svc.Create(t.Context(), CreateRequest{Folder: tt.path(f), Branch: tt.branch, Terminal: TerminalApp})
 			require.ErrorIs(t, err, tt.want)
 			assert.Empty(t, f.launcher.plans)
 			assert.Empty(t, f.rec.called("git "+"-C "+f.repo+" worktree"))
@@ -232,8 +263,8 @@ func TestCreateValidatesRequestBeforeRunningAnything(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := &recorder{}
 			launcher := &fakeLauncher{}
-			svc := newTestService(t, Config{Roots: []string{tempRoot(t)}, Launcher: launcher}, rec)
-			tt.req.RepoPath = filepath.Join(svc.home, "app")
+			svc := newTestService(t, Config{Launcher: launcher}, rec)
+			tt.req.Folder = filepath.Join(svc.home, "app")
 
 			_, err := svc.Create(t.Context(), tt.req)
 
@@ -269,9 +300,9 @@ func TestCreateInTmux(t *testing.T) {
 				return nil, &exec.ExitError{}
 			}}
 			launcher := &fakeLauncher{}
-			svc := newTestService(t, Config{Roots: []string{root}, Launcher: launcher}, rec)
+			svc := newTestService(t, Config{Launcher: launcher}, rec)
 
-			created, err := svc.Create(t.Context(), CreateRequest{RepoPath: repo, Terminal: TerminalApp, Tmux: true})
+			created, err := svc.Create(t.Context(), CreateRequest{Folder: repo, Terminal: TerminalApp, Tmux: true})
 			require.NoError(t, err)
 
 			assert.Equal(t, tt.wantSession, created.TmuxSession)
@@ -306,7 +337,7 @@ func TestCreateRecordsTheWorktreesItMakes(t *testing.T) {
 		{"existing", &worktreeRecord{Branch: "existing"}},
 		{"by-hand", nil},
 	} {
-		created, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Branch: tt.branch, Terminal: TerminalApp})
+		created, err := f.svc.Create(t.Context(), CreateRequest{Folder: f.repo, Branch: tt.branch, Terminal: TerminalApp})
 		require.NoError(t, err, tt.branch)
 		rec, ok, err := f.svc.records.get(created.Path)
 		require.NoError(t, err)
@@ -322,7 +353,7 @@ func TestCreateRefusesBaseForExistingBranch(t *testing.T) {
 	f := newCreateFixture(t, Config{})
 	gitIn(t, f.repo, "branch", "existing")
 
-	_, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Branch: "existing", BaseBranch: "main", Terminal: TerminalApp})
+	_, err := f.svc.Create(t.Context(), CreateRequest{Folder: f.repo, Branch: "existing", BaseBranch: "main", Terminal: TerminalApp})
 
 	require.ErrorIs(t, err, ErrBranchExists)
 	assert.False(t, exists(filepath.Join(f.root, "app-existing")))
@@ -335,7 +366,7 @@ func TestCreateRefusesBaseForExistingBranch(t *testing.T) {
 func TestCreateRefusesBranchCheckedOutElsewhere(t *testing.T) {
 	f := newCreateFixture(t, Config{})
 
-	_, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Branch: "main", Terminal: TerminalApp})
+	_, err := f.svc.Create(t.Context(), CreateRequest{Folder: f.repo, Branch: "main", Terminal: TerminalApp})
 
 	require.ErrorIs(t, err, ErrBranchCheckedOut)
 	assert.Empty(t, f.launcher.plans)

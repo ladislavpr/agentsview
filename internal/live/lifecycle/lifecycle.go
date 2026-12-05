@@ -1,9 +1,9 @@
 // Package lifecycle starts, ends and cleans up Claude Code sessions, and
 // keeps what the user adds to them: summaries and title overrides.
 //
-// It lists the git repositories under the configured roots, creates a
-// sibling worktree for a new branch and plans the `claude` command a
-// terminal runs there; it ends a session's process and closes its tab,
+// It starts a session in a folder the user picks, or in a sibling
+// worktree for a new branch, and plans the `claude` command a terminal
+// runs there; it ends a session's process and closes its tab,
 // removes a worktree the app created along with its branch, opens a tab on
 // a detached tmux session, summarizes a session with a tool-less `claude -p`
 // run, and stores title and description overrides.
@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -58,12 +59,8 @@ type Sessions interface {
 
 // Config configures a Service.
 type Config struct {
-	// Roots are the folders holding the user's repositories ("~" is the
-	// home folder). A new session starts only in a repository under one,
-	// and only worktrees under one (or under WorktreeBase) are removed.
-	Roots []string
 	// WorktreeBase, when set, is where new worktrees go instead of next
-	// to their repository.
+	// to their repository ("~" is the home folder).
 	WorktreeBase string
 	// Home is the home folder "~" expands to; os.UserHomeDir when empty.
 	Home string
@@ -104,23 +101,25 @@ type Config struct {
 
 // Service is the façade the server calls.
 type Service struct {
-	sessions  Sessions
-	fresh     Sessions
-	run       live.Runner
-	gitBin    string
-	tmuxBin   string
-	roots     *Roots
-	home      string
-	launcher  Launcher
-	closer    TerminalCloser
-	ender     *processEnder
-	summaries *Summarizer
-	meta      *MetaStore
-	records   *WorktreeRecords
+	sessions Sessions
+	fresh    Sessions
+	run      live.Runner
+	gitBin   string
+	tmuxBin  string
+	// worktreeBase is Config.WorktreeBase, "~" expanded; empty when
+	// unset.
+	worktreeBase string
+	home         string
+	launcher     Launcher
+	closer       TerminalCloser
+	ender        *processEnder
+	summaries    *Summarizer
+	meta         *MetaStore
+	records      *WorktreeRecords
 }
 
-// New returns a Service. Roots that are not absolute after "~" expansion
-// are an error.
+// New returns a Service. A worktree base that is not absolute after "~"
+// expansion is an error.
 func New(cfg Config) (*Service, error) {
 	home := cfg.Home
 	if home == "" {
@@ -129,9 +128,13 @@ func New(cfg Config) (*Service, error) {
 			return nil, fmt.Errorf("lifecycle: home folder: %w", err)
 		}
 	}
-	roots, err := NewRoots(cfg.Roots, cfg.WorktreeBase, home)
-	if err != nil {
-		return nil, err
+	var worktreeBase string
+	if base := strings.TrimSpace(cfg.WorktreeBase); base != "" {
+		expanded := ExpandHome(base, home)
+		if !filepath.IsAbs(expanded) {
+			return nil, fmt.Errorf("lifecycle: worktree folder %q is not an absolute path", base)
+		}
+		worktreeBase = filepath.Clean(expanded)
 	}
 	run := cfg.Run
 	if run == nil {
@@ -166,19 +169,19 @@ func New(cfg Config) (*Service, error) {
 		summaries = NewSummarizer(nil)
 	}
 	return &Service{
-		sessions:  cfg.Sessions,
-		fresh:     fresh,
-		run:       run,
-		gitBin:    gitBin,
-		tmuxBin:   tmuxBin,
-		roots:     roots,
-		home:      home,
-		launcher:  cfg.Launcher,
-		closer:    cfg.Closer,
-		ender:     newProcessEnder(processes, signal),
-		summaries: summaries,
-		meta:      cfg.Meta,
-		records:   records,
+		sessions:     cfg.Sessions,
+		fresh:        fresh,
+		run:          run,
+		gitBin:       gitBin,
+		tmuxBin:      tmuxBin,
+		worktreeBase: worktreeBase,
+		home:         home,
+		launcher:     cfg.Launcher,
+		closer:       cfg.Closer,
+		ender:        newProcessEnder(processes, signal),
+		summaries:    summaries,
+		meta:         cfg.Meta,
+		records:      records,
 	}, nil
 }
 
@@ -268,9 +271,4 @@ func sleepContext(ctx context.Context, d time.Duration) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-}
-
-// Repos lists the git repositories under the configured roots.
-func (s *Service) Repos(ctx context.Context) ([]Repo, error) {
-	return s.roots.List(ctx)
 }

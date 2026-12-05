@@ -180,12 +180,11 @@ type Plan struct {
 }
 
 // Plan maps the files over the current Live settings and the [live] table
-// they were read from: a key the table sets keeps its value, repository
-// folders are added to the table's, and the earlier app's defaults that
-// differ from this app's are left out, browser prefs among them.
+// they were read from: a key the table sets keeps its value, and the
+// earlier app's defaults that differ from this app's are left out, browser
+// prefs among them.
 func (f Files) Plan(current livecfg.Settings, table map[string]any) Plan {
 	p := Plan{Settings: current, Meta: f.meta, Skipped: slices.Clone(f.skipped), metaInvalid: f.metaInvalid}
-	p.Settings.RepoRoots = slices.Clone(current.RepoRoots)
 	skip := func(key, reason string) { p.Skipped = append(p.Skipped, Skip{Key: key, Reason: reason}) }
 	// The earlier app ran its sessions in tmux inside its terminal app:
 	// here they open as detached tmux sessions, and the terminal app is not
@@ -198,29 +197,9 @@ func (f Files) Plan(current livecfg.Settings, table map[string]any) Plan {
 		raw := f.config[key]
 		switch key {
 		case "codeDirectories":
-			var dirs []string
-			if json.Unmarshal(raw, &dirs) != nil {
-				skip(key, ReasonInvalid)
-				continue
-			}
-			added, bad := false, false
-			for _, dir := range dirs {
-				dir = strings.TrimSpace(dir)
-				switch {
-				case dir == "":
-				case !validFolder(dir):
-					bad = true
-				case !slices.Contains(p.Settings.RepoRoots, dir):
-					p.Settings.RepoRoots = append(p.Settings.RepoRoots, dir)
-					added = true
-				}
-			}
-			if bad {
-				skip(key, ReasonInvalid)
-			}
-			if added {
-				p.Changed = append(p.Changed, "repo_roots")
-			}
+			// The folders holding the repositories to pick from: here new
+			// sessions offer the folders past sessions ran in instead.
+			skip(key, ReasonNotCarriedOver)
 		case "terminalApp":
 			var app string
 			switch {
@@ -328,13 +307,6 @@ func browserBool(raw jsontext.Value, key string, earlierDefault bool, skip func(
 		return nil
 	}
 	return &v
-}
-
-// validFolder reports a folder the Live settings take.
-func validFolder(dir string) bool {
-	probe := livecfg.Defaults()
-	probe.RepoRoots = []string{dir}
-	return probe.Validate() == nil
 }
 
 // setting takes the earlier app's value of key for the [live] key liveKey,

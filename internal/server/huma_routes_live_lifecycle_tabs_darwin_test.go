@@ -14,10 +14,10 @@ import (
 func TestLiveCreateSessionInITerm(t *testing.T) {
 	f := newLiveFixture(t, &liveTestSource{})
 	w := newLifecycleWorld()
-	root, repo := testRepo(t, w)
-	useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "builtin"}, nil)
+	_, repo := testRepo(t, w)
+	useLifecycle(t, f.srv, w, livecfg.Settings{DefaultTerminal: "builtin"}, nil)
 
-	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions", map[string]any{"repo": repo, "terminal": "iterm"})
+	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions", map[string]any{"folder": repo, "terminal": "iterm"})
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 
 	assert.Equal(t, lifecycle.Created{Path: repo}, decodeBody[lifecycle.Created](t, rec.Body.Bytes()))

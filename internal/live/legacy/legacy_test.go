@@ -58,26 +58,28 @@ func TestPlanMapsTheEarlierSettings(t *testing.T) {
 	f := Read(legacyDir(t, config, ""))
 	require.True(t, f.Found)
 	current := livecfg.Defaults()
-	current.RepoRoots = []string{"/Users/me/code", "~/src"}
+	current.DefaultFolder = "~/src"
 
-	p := f.Plan(current, map[string]any{"repo_roots": []any{"/Users/me/code", "~/src"}})
+	p := f.Plan(current, map[string]any{"default_folder": "~/src"})
 
 	assert.Equal(t, livecfg.Settings{
-		RepoRoots:       []string{"/Users/me/code", "~/src", "/Users/me/work"},
+		DefaultFolder:   "~/src",
+		AskForFolder:    true,
 		DefaultTerminal: "iterm",
 		CreatePRPrompt:  "/create-pr",
 	}, p.Settings)
-	assert.Equal(t, []string{"ask_before_agent_resume", "repo_roots", "create_pr_prompt", "default_terminal"}, p.Changed)
+	assert.Equal(t, []string{"ask_before_agent_resume", "create_pr_prompt", "default_terminal"}, p.Changed)
 	assert.Equal(t, []Skip{
 		{Key: "agentsviewToken", Reason: ReasonNotCarriedOver},
-		{Key: "codeDirectories", Reason: ReasonInvalid},
+		{Key: "codeDirectories", Reason: ReasonNotCarriedOver},
 		{Key: "editor", Reason: ReasonNotCarriedOver},
 	}, p.Skipped)
 	assert.Equal(t, BrowserPrefs{
 		Notifications: new(false), NotificationSound: new(false), AlwaysNotify: new(true),
 		ShowKeyboardHints: new(false), StaleThresholdMinutes: new(45),
 	}, p.Browser)
-	assert.Equal(t, []string{"/Users/me/code", "~/src"}, current.RepoRoots, "the current settings are left as they were")
+	assert.Equal(t, "iterm", p.Settings.DefaultTerminal)
+	assert.Equal(t, livecfg.DefaultTerminal, current.DefaultTerminal, "the current settings are left as they were")
 }
 
 func TestPlanSkips(t *testing.T) {
@@ -119,7 +121,7 @@ func TestPlanSkips(t *testing.T) {
 			config: `{"codeDirectories": "/Users/me/code", "terminalApp": 3, "askBeforeAgentResume": "no",
 				"notifications": "yes", "staleThresholdMinutes": 0}`,
 			wantSkipped: []Skip{
-				{Key: "askBeforeAgentResume", Reason: ReasonInvalid}, {Key: "codeDirectories", Reason: ReasonInvalid},
+				{Key: "askBeforeAgentResume", Reason: ReasonInvalid}, {Key: "codeDirectories", Reason: ReasonNotCarriedOver},
 				{Key: "notifications", Reason: ReasonInvalid}, {Key: "staleThresholdMinutes", Reason: ReasonInvalid},
 				{Key: "terminalApp", Reason: ReasonInvalid},
 			},

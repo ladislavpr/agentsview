@@ -6,15 +6,15 @@ import type { LiveCreateSessionRequestTerminal } from "./liveCreateSessionReques
 export interface LiveCreateSessionRequest {
   /** What a new branch starts from; the repository's HEAD when empty */
   base_branch?: string;
-  /** Branch to work on, in its worktree next to the repository (<repo>-<branch>, or in worktree_dir); the worktree and branch are created when missing */
+  /** Branch to work on, in its worktree next to the folder's git repository (<repo>-<branch>, or in worktree_dir); the worktree and branch are created when missing */
   branch?: string;
   /**
-   * Path of a repository from GET /api/v1/live/repos
+   * Folder to start in: an absolute path, or one under ~ (your home folder)
    * @minLength 1
    */
-  repo: string;
+  folder: string;
   /** Where the session opens; default_terminal from the Live settings when empty */
   terminal?: LiveCreateSessionRequestTerminal;
-  /** Run claude in tmux: a new window of the repository's tmux session when that runs, else a new session. Always on for terminal tmux. */
+  /** Run claude in tmux: a new window of the folder's tmux session (the repository's for a branch) when that runs, else a new session. Always on for terminal tmux. */
   tmux?: boolean;
 }

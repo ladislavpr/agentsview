@@ -38,7 +38,6 @@ func newCleanupFixture(t *testing.T, repoName string, sessions ...live.Session) 
 	f := &cleanupFixture{root: tempRoot(t), signaller: &recordingSignaller{}}
 	f.repo = initRepo(t, filepath.Join(f.root, repoName))
 	f.svc = newTestService(t, Config{
-		Roots:    []string{f.root},
 		Sessions: &fakeSessions{sessions: sessions},
 		Signal:   f.signaller,
 	}, noTTY())
@@ -266,10 +265,7 @@ func TestCleanupRefusals(t *testing.T) {
 			require.NoError(t, os.MkdirAll(sub, 0o755))
 			return sub, nil
 		}, ErrMainCheckout},
-		{"worktree outside the roots", func(t *testing.T, f *cleanupFixture) (string, []live.Session) {
-			t.Helper()
-			return f.appWorktree(t, "out", filepath.Join(tempRoot(t), "app-out")), nil
-		}, ErrOutsideRoots},
+
 		{"folder that is no checkout", func(t *testing.T, f *cleanupFixture) (string, []live.Session) {
 			t.Helper()
 			dir := filepath.Join(f.root, "plain")
@@ -400,7 +396,6 @@ func TestCleanupOfWorktreeCreateMade(t *testing.T) {
 	repo := initRepo(t, filepath.Join(root, "app"))
 	newService := func(sessions Sessions) *Service {
 		return newTestService(t, Config{
-			Roots:     []string{root},
 			Sessions:  sessions,
 			Launcher:  &fakeLauncher{},
 			Worktrees: NewWorktreeRecords(dataDir),
@@ -411,7 +406,7 @@ func TestCleanupOfWorktreeCreateMade(t *testing.T) {
 	svc := newService(sessions)
 	svc.records.now = func() time.Time { return now }
 
-	created, err := svc.Create(t.Context(), CreateRequest{RepoPath: repo, Branch: "feat", Terminal: TerminalApp})
+	created, err := svc.Create(t.Context(), CreateRequest{Folder: repo, Branch: "feat", Terminal: TerminalApp})
 	require.NoError(t, err)
 	info, err := os.Stat(filepath.Join(dataDir, "live-worktrees.json"))
 	require.NoError(t, err)
@@ -430,7 +425,7 @@ func TestCleanupOfWorktreeCreateMade(t *testing.T) {
 	assert.False(t, branchExists(t, repo, "feat"))
 
 	// A restarted server reads the records from the data dir.
-	created, err = svc.Create(t.Context(), CreateRequest{RepoPath: repo, Branch: "again", Terminal: TerminalApp})
+	created, err = svc.Create(t.Context(), CreateRequest{Folder: repo, Branch: "again", Terminal: TerminalApp})
 	require.NoError(t, err)
 	restarted := newService(&fakeSessions{sessions: []live.Session{{ID: "s2", PID: 2000, Cwd: created.Path, Status: live.StatusIdle}}})
 	result, err := restarted.Cleanup(t.Context(), "s2", CleanupRequest{})
@@ -446,7 +441,6 @@ func TestCleanupRefusesUnreadableRecords(t *testing.T) {
 	gitIn(t, repo, "worktree", "add", "-q", "-b", "x", wt)
 	require.NoError(t, os.WriteFile(filepath.Join(dataDir, "live-worktrees.json"), []byte("{not json"), 0o600))
 	svc := newTestService(t, Config{
-		Roots:     []string{root},
 		Sessions:  &fakeSessions{sessions: []live.Session{sessionIn(wt, live.StatusFinished)}},
 		Worktrees: NewWorktreeRecords(dataDir),
 	}, noTTY())
@@ -467,7 +461,7 @@ func TestCreateAndCleanupTakeTurnsPerWorktree(t *testing.T) {
 	// Create waits while another action has the worktree's turn.
 	created := make(chan error, 1)
 	go func() {
-		_, err := f.svc.Create(t.Context(), CreateRequest{RepoPath: f.repo, Branch: "x", Terminal: TerminalApp})
+		_, err := f.svc.Create(t.Context(), CreateRequest{Folder: f.repo, Branch: "x", Terminal: TerminalApp})
 		created <- err
 	}()
 	assert.Never(t, func() bool { return len(created) > 0 }, 300*time.Millisecond, 10*time.Millisecond)

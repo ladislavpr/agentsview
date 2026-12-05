@@ -26,7 +26,8 @@ const { liveServerSettings, normalizeSettings, validFolder } =
 const { livePrefs, LIVE_PREFS_KEY } = await import("../../stores/livePrefs.svelte.js");
 
 const stored: LivelivecfgSettings = {
-  repo_roots: ["~/Projects"],
+  default_folder: "~/Projects",
+  ask_for_folder: true,
   worktree_dir: "",
   default_terminal: "builtin",
   summaries: false,
@@ -74,14 +75,14 @@ async function render() {
   await settle();
 }
 
-function rootInputs(): HTMLInputElement[] {
-  return [...document.querySelectorAll<HTMLInputElement>(".live-server__root input")];
+function folderInput(): HTMLInputElement | null {
+  return document.querySelector<HTMLInputElement>('input[placeholder="~/Projects/my-app"]');
 }
 
-function rootInput(index: number): HTMLInputElement {
-  const found = rootInputs()[index];
-  if (!found) throw new Error(`no folder input ${index}`);
-  return found;
+function askFolderSwitch(): HTMLInputElement {
+  return document.querySelector<HTMLInputElement>(
+    'input[aria-label="Ask for a folder each time"]',
+  )!;
 }
 
 function type(el: HTMLInputElement, value: string) {
@@ -107,20 +108,28 @@ describe("validFolder", () => {
     expect(validFolder("/srv/re\npos")).toBe(false);
   });
 
-  it("trims the settings and drops empty or repeated folders", () => {
+  it("trims the settings", () => {
     expect(
       normalizeSettings({
         ...stored,
-        repo_roots: [" ~/Projects ", "", "~/Projects", "/srv"],
+        default_folder: " /srv/app ",
+        ask_for_folder: false,
         worktree_dir: " ~/wt ",
         create_pr_prompt: " /create-pr ",
       }),
     ).toEqual({
       ...stored,
-      repo_roots: ["~/Projects", "/srv"],
+      default_folder: "/srv/app",
+      ask_for_folder: false,
       worktree_dir: "~/wt",
       create_pr_prompt: "/create-pr",
     });
+  });
+
+  it("asks for the folder when there is no default one", () => {
+    expect(
+      normalizeSettings({ ...stored, default_folder: "  ", ask_for_folder: false }),
+    ).toMatchObject({ default_folder: "", ask_for_folder: true });
   });
 });
 
@@ -128,14 +137,35 @@ describe("LiveServerSettings", () => {
   it("loads the server's settings into the form", async () => {
     getSettings.mockResolvedValue({ ...stored, worktree_dir: "~/worktrees", summaries: true });
     await render();
-    expect(rootInputs().map((i) => i.value)).toEqual(["~/Projects"]);
+    expect(folderInput()!.value).toBe("~/Projects");
     const worktree = document.querySelector<HTMLInputElement>(
       'input[placeholder="Next to each repository"]',
     )!;
     expect(worktree.value).toBe("~/worktrees");
     expect(
-      document.querySelector<HTMLInputElement>('[role="switch"], input[type="checkbox"]')!.checked,
+      document.querySelector<HTMLInputElement>('input[aria-label="Summarize running sessions"]')!
+        .checked,
     ).toBe(true);
+  });
+
+  it("turns off asking for the folder only while there is a default one", async () => {
+    getSettings.mockResolvedValue({ ...stored, default_folder: "" });
+    putSettings.mockImplementation(async (body) => body);
+    await render();
+    expect(askFolderSwitch().checked).toBe(true);
+    expect(askFolderSwitch().disabled).toBe(true);
+
+    type(folderInput()!, "~/Projects/shop");
+    expect(askFolderSwitch().disabled).toBe(false);
+    askFolderSwitch().click();
+    flushSync();
+    button("Save").click();
+    await settle();
+    expect(putSettings).toHaveBeenCalledExactlyOnceWith({
+      ...stored,
+      default_folder: "~/Projects/shop",
+      ask_for_folder: false,
+    });
   });
 
   it("saves only the fields changed here over what the server holds now", async () => {
@@ -158,7 +188,8 @@ describe("LiveServerSettings", () => {
     button("Save").click();
     await settle();
     expect(putSettings).toHaveBeenCalledExactlyOnceWith({
-      repo_roots: ["~/Projects"],
+      default_folder: "~/Projects",
+      ask_for_folder: true,
       worktree_dir: "~/wt",
       default_terminal: "tmux",
       summaries: true,
@@ -171,9 +202,7 @@ describe("LiveServerSettings", () => {
     getSettings.mockResolvedValue(stored);
     putSettings.mockImplementation(async (body) => body);
     await render();
-    button("Add folder").click();
-    flushSync();
-    type(rootInput(1), " /srv/repos ");
+    type(folderInput()!, " /srv/repos ");
     type(
       document.querySelector<HTMLInputElement>('input[placeholder="/create-pr"]')!,
       "/create-pr",
@@ -182,7 +211,7 @@ describe("LiveServerSettings", () => {
     await settle();
     expect(putSettings).toHaveBeenCalledWith({
       ...stored,
-      repo_roots: ["~/Projects", "/srv/repos"],
+      default_folder: "/srv/repos",
       create_pr_prompt: "/create-pr",
     });
     expect(document.querySelector('.live-server [role="status"]')!.textContent).toBe("Saved");
@@ -191,13 +220,13 @@ describe("LiveServerSettings", () => {
   it("marks a folder the server would refuse and does not save", async () => {
     getSettings.mockResolvedValue(stored);
     await render();
-    type(rootInput(0), "Projects");
+    type(folderInput()!, "Projects");
     button("Save").click();
     await settle();
     expect(putSettings).not.toHaveBeenCalled();
     const error = document.querySelector('.live-server [role="alert"]')!;
     expect(error.textContent!.trim()).toBe("Use an absolute path, or one that starts with ~/");
-    expect(rootInput(0).getAttribute("aria-describedby")).toBe(error.id);
+    expect(folderInput()!.getAttribute("aria-describedby")).toBe(error.id);
   });
 
   it("shows the server's reason when it refuses the settings", async () => {
@@ -217,7 +246,7 @@ describe("LiveServerSettings", () => {
     expect(document.querySelector(".live-server")!.textContent).toContain(
       "This server can't keep these settings",
     );
-    expect(rootInputs()).toHaveLength(0);
+    expect(folderInput()).toBeNull();
   });
 });
 
@@ -263,7 +292,7 @@ describe("LiveServerSettings: asking before an agent resumes", () => {
 describe("LiveServerSettings: import from the earlier app", () => {
   const earlier: LiveImportResponse = {
     available: true,
-    imported: { settings: ["repo_roots", "ask_before_agent_resume"], titles: 3 },
+    imported: { settings: ["default_terminal", "ask_before_agent_resume"], titles: 3 },
     skipped: [
       { key: "terminalApp", reason: "unsupported_terminal" },
       { key: "session-meta.json", reason: "already_set", count: 2 },
@@ -303,7 +332,7 @@ describe("LiveServerSettings: import from the earlier app", () => {
     getSettings.mockResolvedValueOnce(stored);
     getSettings.mockResolvedValueOnce({
       ...stored,
-      repo_roots: ["~/Projects", "~/Code"],
+      default_terminal: "iterm",
       ask_before_agent_resume: false,
     });
     previewImport.mockResolvedValue(earlier);
@@ -311,7 +340,7 @@ describe("LiveServerSettings: import from the earlier app", () => {
     await render();
 
     expect(items("live-import-changes")).toEqual([
-      "Repository folders",
+      "New sessions open in",
       "Ask before an agent resumes a session",
       "Notify when a session needs you or finishes a turn",
       "Show keyboard shortcuts",
@@ -336,7 +365,11 @@ describe("LiveServerSettings: import from the earlier app", () => {
       showHints: false,
     });
     expect(getSettings).toHaveBeenCalledTimes(2);
-    expect(rootInputs().map((i) => i.value)).toEqual(["~/Projects", "~/Code"]);
+    expect(
+      document
+        .querySelector('[aria-label="New sessions open in"] [aria-checked="true"]')!
+        .textContent!.trim(),
+    ).toBe("iTerm2");
     expect(
       document.querySelector<HTMLInputElement>(
         'input[aria-label="Ask before an agent resumes a session"]',

@@ -42,20 +42,23 @@ var (
 
 // Settings are the Live view's server settings.
 type Settings struct {
-	RepoRoots       []string `toml:"repo_roots" json:"repo_roots" doc:"Folders holding your git repositories (\"~\" is your home folder). New sessions start in repositories directly inside them or one level deeper; none configured means no repositories to pick from."`
-	WorktreeDir     string   `toml:"worktree_dir" json:"worktree_dir" doc:"Folder new branch worktrees go in; empty puts each next to its repository as <repo>-<branch>"`
-	DefaultTerminal string   `toml:"default_terminal" json:"default_terminal" enum:"builtin,iterm,terminal-app,tmux" doc:"Where new sessions open: the built-in terminal, iTerm2, Terminal, or a detached tmux session"`
-	Summaries       bool     `toml:"summaries" json:"summaries" doc:"Allow session summaries, which run claude -p on a small model and spend tokens"`
-	CreatePRPrompt  string   `toml:"create_pr_prompt" json:"create_pr_prompt" doc:"What the open_pr next action types into a session, such as a slash command (/create-pr); empty types the built-in request to push the branch and open a pull request. Line breaks become spaces."`
+	DefaultFolder string `toml:"default_folder" json:"default_folder" doc:"Folder new sessions start in unless you pick another (\"~\" is your home folder); empty means none"`
+	// AskForFolder is true unless the table sets it false.
+	AskForFolder    bool   `toml:"ask_for_folder" json:"ask_for_folder" doc:"Ask for the folder each time a session starts; false starts it in default_folder right away"`
+	WorktreeDir     string `toml:"worktree_dir" json:"worktree_dir" doc:"Folder new branch worktrees go in; empty puts each next to its repository as <repo>-<branch>"`
+	DefaultTerminal string `toml:"default_terminal" json:"default_terminal" enum:"builtin,iterm,terminal-app,tmux" doc:"Where new sessions open: the built-in terminal, iTerm2, Terminal, or a detached tmux session"`
+	Summaries       bool   `toml:"summaries" json:"summaries" doc:"Allow session summaries, which run claude -p on a small model and spend tokens"`
+	CreatePRPrompt  string `toml:"create_pr_prompt" json:"create_pr_prompt" doc:"What the open_pr next action types into a session, such as a slash command (/create-pr); empty types the built-in request to push the branch and open a pull request. Line breaks become spaces."`
 	// AskBeforeAgentResume is true unless the table sets it false: only an
 	// explicit false resumes without asking.
 	AskBeforeAgentResume bool `toml:"ask_before_agent_resume" json:"ask_before_agent_resume" doc:"Ask in the app before an agent (the MCP server's resume_session tool) resumes a past session; false resumes without asking"`
 }
 
-// Defaults are the settings without a [live] table: no repository
-// folders, the built-in terminal, summaries off, agent resumes asked.
+// Defaults are the settings without a [live] table: no default folder
+// and asked each time, the built-in terminal, summaries off, agent resumes
+// asked.
 func Defaults() Settings {
-	return Settings{RepoRoots: []string{}, DefaultTerminal: DefaultTerminal, AskBeforeAgentResume: true}
+	return Settings{AskForFolder: true, DefaultTerminal: DefaultTerminal, AskBeforeAgentResume: true}
 }
 
 // Path is config.toml in agentsview's data directory.
@@ -89,9 +92,6 @@ func Read(path string) (Settings, map[string]any, error) {
 		return Defaults(), nil, fmt.Errorf("livecfg: the [live] table: %w", err)
 	}
 	s := typed.Live
-	if s.RepoRoots == nil {
-		s.RepoRoots = []string{}
-	}
 	if s.DefaultTerminal == "" {
 		s.DefaultTerminal = DefaultTerminal
 	}
@@ -104,16 +104,13 @@ func Read(path string) (Settings, map[string]any, error) {
 	return s, raw.Live, nil
 }
 
-// Normalize trims the folders and the create-PR prompt, and drops empty
-// folders.
+// Normalize trims the folders and the create-PR prompt. Without a default
+// folder there is nothing to start in unasked, so the folder is asked.
 func (s Settings) Normalize() Settings {
-	roots := []string{}
-	for _, root := range s.RepoRoots {
-		if root = strings.TrimSpace(root); root != "" && !slices.Contains(roots, root) {
-			roots = append(roots, root)
-		}
+	s.DefaultFolder = strings.TrimSpace(s.DefaultFolder)
+	if s.DefaultFolder == "" {
+		s.AskForFolder = true
 	}
-	s.RepoRoots = roots
 	s.WorktreeDir = strings.TrimSpace(s.WorktreeDir)
 	s.CreatePRPrompt = strings.TrimSpace(s.CreatePRPrompt)
 	return s
@@ -126,10 +123,8 @@ func (s Settings) Validate() error {
 	if !slices.Contains(Terminals, s.DefaultTerminal) {
 		return ErrInvalidTerminal
 	}
-	for _, root := range s.RepoRoots {
-		if !validFolder(root) {
-			return ErrInvalidFolder
-		}
+	if s.DefaultFolder != "" && !validFolder(s.DefaultFolder) {
+		return ErrInvalidFolder
 	}
 	if s.WorktreeDir != "" && !validFolder(s.WorktreeDir) {
 		return ErrInvalidFolder
@@ -154,13 +149,20 @@ func validFolder(path string) bool {
 }
 
 // Table returns the [live] table to write: existing with these settings'
-// keys replaced. An empty worktree_dir or create_pr_prompt is left out.
+// keys replaced. An empty default_folder, worktree_dir or create_pr_prompt
+// is left out, and so is repo_roots, which earlier versions wrote.
 func (s Settings) Table(existing map[string]any) map[string]any {
 	table := maps.Clone(existing)
 	if table == nil {
 		table = map[string]any{}
 	}
-	table["repo_roots"] = slices.Clone(s.RepoRoots)
+	delete(table, "repo_roots")
+	if s.DefaultFolder == "" {
+		delete(table, "default_folder")
+	} else {
+		table["default_folder"] = s.DefaultFolder
+	}
+	table["ask_for_folder"] = s.AskForFolder
 	table["default_terminal"] = s.DefaultTerminal
 	table["summaries"] = s.Summaries
 	table["ask_before_agent_resume"] = s.AskBeforeAgentResume

@@ -6019,10 +6019,10 @@ components:
           description: What a new branch starts from; the repository's HEAD when empty
           type: string
         branch:
-          description: Branch to work on, in its worktree next to the repository (<repo>-<branch>, or in worktree_dir); the worktree and branch are created when missing
+          description: Branch to work on, in its worktree next to the folder's git repository (<repo>-<branch>, or in worktree_dir); the worktree and branch are created when missing
           type: string
-        repo:
-          description: Path of a repository from GET /api/v1/live/repos
+        folder:
+          description: "Folder to start in: an absolute path, or one under ~ (your home folder)"
           minLength: 1
           type: string
         terminal:
@@ -6034,10 +6034,10 @@ components:
             - tmux
           type: string
         tmux:
-          description: "Run claude in tmux: a new window of the repository's tmux session when that runs, else a new session. Always on for terminal tmux."
+          description: "Run claude in tmux: a new window of the folder's tmux session (the repository's for a branch) when that runs, else a new session. Always on for terminal tmux."
           type: boolean
       required:
-        - repo
+        - folder
       type: object
     LiveFocusResponse:
       additionalProperties: false
@@ -6045,6 +6045,17 @@ components:
         builtin_terminal:
           description: "Built-in terminal ID when the session runs in one: the UI shows that terminal, as no window was raised"
           type: string
+      type: object
+    LiveFoldersResponse:
+      additionalProperties: false
+      properties:
+        folders:
+          description: Folders on this machine that sessions ran in, the most recently active first
+          items:
+            type: string
+          type: array
+      required:
+        - folders
       type: object
     LiveImportResponse:
       additionalProperties: false
@@ -6073,7 +6084,7 @@ components:
       additionalProperties: false
       properties:
         settings:
-          description: "Keys of the Live settings the import sets: repo_roots, default_terminal, create_pr_prompt, ask_before_agent_resume"
+          description: "Keys of the Live settings the import sets: default_terminal, create_pr_prompt, ask_before_agent_resume"
           items:
             type: string
           type: array
@@ -6188,21 +6199,6 @@ components:
             - iterm
             - terminal-app
           type: string
-      type: object
-    LiveReposResponse:
-      additionalProperties: false
-      properties:
-        repos:
-          description: Git repositories under the repository folders, sorted by name
-          items:
-            $ref: "#/components/schemas/LivelifecycleRepo"
-          type: array
-        roots_configured:
-          description: "False when no repository folders are set in the Live settings: the list is empty until some are"
-          type: boolean
-      required:
-        - repos
-        - roots_configured
       type: object
     LiveSession:
       additionalProperties: false
@@ -6537,17 +6533,6 @@ components:
         title:
           type: string
       type: object
-    LivelifecycleRepo:
-      additionalProperties: false
-      properties:
-        name:
-          type: string
-        path:
-          type: string
-      required:
-        - name
-        - path
-      type: object
     LivelifecycleSummary:
       additionalProperties: false
       properties:
@@ -6586,8 +6571,14 @@ components:
         ask_before_agent_resume:
           description: Ask in the app before an agent (the MCP server's resume_session tool) resumes a past session; false resumes without asking
           type: boolean
+        ask_for_folder:
+          description: Ask for the folder each time a session starts; false starts it in default_folder right away
+          type: boolean
         create_pr_prompt:
           description: What the open_pr next action types into a session, such as a slash command (/create-pr); empty types the built-in request to push the branch and open a pull request. Line breaks become spaces.
+          type: string
+        default_folder:
+          description: Folder new sessions start in unless you pick another ("~" is your home folder); empty means none
           type: string
         default_terminal:
           description: "Where new sessions open: the built-in terminal, iTerm2, Terminal, or a detached tmux session"
@@ -6597,11 +6588,6 @@ components:
             - terminal-app
             - tmux
           type: string
-        repo_roots:
-          description: Folders holding your git repositories ("~" is your home folder). New sessions start in repositories directly inside them or one level deeper; none configured means no repositories to pick from.
-          items:
-            type: string
-          type: array
         summaries:
           description: Allow session summaries, which run claude -p on a small model and spend tokens
           type: boolean
@@ -6609,7 +6595,8 @@ components:
           description: Folder new branch worktrees go in; empty puts each next to its repository as <repo>-<branch>
           type: string
       required:
-        - repo_roots
+        - default_folder
+        - ask_for_folder
         - worktree_dir
         - default_terminal
         - summaries
@@ -18699,6 +18686,79 @@ paths:
       summary: Watch running Claude Code sessions
       tags:
         - Live
+  /api/v1/live/folders:
+    get:
+      operationId: get-api-v1-live-folders
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveFoldersResponse"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Not Implemented
+        "502":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Bad Gateway
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Service Unavailable
+        "504":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Gateway Timeout
+      summary: List the folders recent sessions ran in
+      tags:
+        - Live
   /api/v1/live/import-legacy:
     get:
       operationId: get-api-v1-live-import-legacy
@@ -18915,79 +18975,6 @@ paths:
                 $ref: "#/components/schemas/ApiErrorResponse"
           description: Gateway Timeout
       summary: List session title and description overrides
-      tags:
-        - Live
-  /api/v1/live/repos:
-    get:
-      operationId: get-api-v1-live-repos
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/LiveReposResponse"
-          description: OK
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiErrorResponse"
-          description: Bad Request
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiErrorResponse"
-          description: Unauthorized
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiErrorResponse"
-          description: Forbidden
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiErrorResponse"
-          description: Not Found
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiErrorResponse"
-          description: Conflict
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiErrorResponse"
-          description: Internal Server Error
-        "501":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiErrorResponse"
-          description: Not Implemented
-        "502":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiErrorResponse"
-          description: Bad Gateway
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiErrorResponse"
-          description: Service Unavailable
-        "504":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiErrorResponse"
-          description: Gateway Timeout
-      summary: List the repositories new sessions can start in
       tags:
         - Live
   /api/v1/live/sessions:

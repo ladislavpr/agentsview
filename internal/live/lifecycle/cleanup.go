@@ -86,8 +86,8 @@ type CleanupResult struct {
 }
 
 // Cleanup removes a worktree the app made for a session, and the branch
-// when the app made that too. It refuses a main checkout, a folder outside
-// the configured roots, a worktree the app did not make, one other than
+// when the app made that too. It refuses a main checkout, a worktree the
+// app did not make, one other than
 // req.ExpectedPath, one a running session uses or started in within the
 // last minute and, unless req.Force, one whose removal would lose
 // uncommitted changes or unpushed commits; all checks run before anything
@@ -105,9 +105,6 @@ func (s *Service) Cleanup(ctx context.Context, id string, req CleanupRequest) (C
 	top, err := s.worktreeTop(ctx, sess.Cwd)
 	if err != nil {
 		return CleanupResult{}, err
-	}
-	if !s.roots.holdsWorktree(top) {
-		return CleanupResult{}, ErrOutsideRoots
 	}
 	if req.ExpectedPath != "" && (!plainPath(req.ExpectedPath) || !samePath(req.ExpectedPath, top)) {
 		return CleanupResult{}, &PathChangedError{Path: top}
@@ -289,7 +286,7 @@ func (s *Service) findMainRepo(ctx context.Context, top string) (string, worktre
 	}
 	for _, main := range candidates {
 		main = canonical(main)
-		if !isRepo(main) || !s.roots.inRepoRoot(main) {
+		if !isRepo(main) {
 			continue
 		}
 		list, err := s.worktrees(ctx, main)
@@ -373,16 +370,4 @@ func sessionFolders(sess live.Session) []string {
 		}
 	}
 	return folders
-}
-
-// holdsWorktree reports whether path (canonical) is strictly inside a
-// configured root or the worktree folder: a worktree may be removed only
-// there, and never a root itself.
-func (r *Roots) holdsWorktree(path string) bool {
-	for _, root := range r.roots {
-		if within(path, canonical(root), false) {
-			return true
-		}
-	}
-	return r.base != "" && within(path, canonical(r.base), false)
 }

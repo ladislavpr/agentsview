@@ -43,8 +43,6 @@ export function importChangesSomething(
 /** A Live settings key by its label in the settings form. */
 export function settingLabel(key: string): string {
   switch (key) {
-    case "repo_roots":
-      return m.settings_live_repo_roots();
     case "default_terminal":
       return m.settings_live_default_terminal();
     case "create_pr_prompt":

@@ -3,7 +3,7 @@
  */
 
 export interface LiveImported {
-  /** Keys of the Live settings the import sets: repo_roots, default_terminal, create_pr_prompt, ask_before_agent_resume */
+  /** Keys of the Live settings the import sets: default_terminal, create_pr_prompt, ask_before_agent_resume */
   settings: string[];
   /** Sessions whose title and description overrides the import adds */
   titles: number;

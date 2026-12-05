@@ -36,7 +36,7 @@ func (s *Server) registerLiveImportRoutes(group *huma.Group) {
 }
 
 type liveImported struct {
-	Settings []string `json:"settings" doc:"Keys of the Live settings the import sets: repo_roots, default_terminal, create_pr_prompt, ask_before_agent_resume"`
+	Settings []string `json:"settings" doc:"Keys of the Live settings the import sets: default_terminal, create_pr_prompt, ask_before_agent_resume"`
 	Titles   int      `json:"titles" doc:"Sessions whose title and description overrides the import adds"`
 }
 

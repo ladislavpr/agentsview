@@ -146,7 +146,8 @@ describe("liveSummaries", () => {
   it("keeps failures quiet and reads the settings again when summaries went off", async () => {
     summarize.mockRejectedValueOnce(new ApiError(409, "summaries are off", "summaries_off"));
     settings.mockResolvedValue({
-      repo_roots: [],
+      default_folder: "",
+      ask_for_folder: true,
       worktree_dir: "",
       default_terminal: "builtin",
       summaries: false,

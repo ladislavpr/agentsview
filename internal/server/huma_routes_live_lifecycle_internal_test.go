@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"go.kenn.io/agentsview/internal/db"
 	"go.kenn.io/agentsview/internal/live"
 	"go.kenn.io/agentsview/internal/live/lifecycle"
 	"go.kenn.io/agentsview/internal/live/livecfg"
@@ -138,7 +139,6 @@ func useLifecycle(t *testing.T, srv *Server, w *lifecycleWorld, settings livecfg
 		srv.liveLifecycle.summarizer = lifecycle.NewSummarizer(print)
 	}
 	cfg := lifecycle.Config{
-		Roots:        settings.RepoRoots,
 		WorktreeBase: settings.WorktreeDir,
 		Home:         t.TempDir(),
 		Sessions:     serverLiveSessions{srv},
@@ -180,10 +180,10 @@ func decodeBody[T any](t *testing.T, data []byte) T {
 func TestLiveCreateSessionInBuiltinTerminal(t *testing.T) {
 	f := newBuiltinFixture(t)
 	w := newLifecycleWorld()
-	root, repo := testRepo(t, w)
-	useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "builtin"}, nil)
+	_, repo := testRepo(t, w)
+	useLifecycle(t, f.srv, w, livecfg.Settings{DefaultTerminal: "builtin"}, nil)
 
-	status, data := f.do(t, http.MethodPost, "/api/v1/live/sessions", map[string]any{"repo": repo})
+	status, data := f.do(t, http.MethodPost, "/api/v1/live/sessions", map[string]any{"folder": repo})
 	require.Equal(t, http.StatusCreated, status, string(data))
 
 	created := decodeBody[lifecycle.Created](t, data)
@@ -205,10 +205,10 @@ func TestLiveCreateSessionInDetachedTmux(t *testing.T) {
 	t.Setenv("AGENTSVIEW_AUTH_TOKEN", "secret")
 	f := newLiveFixture(t, &liveTestSource{})
 	w := newLifecycleWorld()
-	root, repo := testRepo(t, w)
-	useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "tmux"}, nil)
+	_, repo := testRepo(t, w)
+	useLifecycle(t, f.srv, w, livecfg.Settings{DefaultTerminal: "tmux"}, nil)
 
-	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions", map[string]any{"repo": repo})
+	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions", map[string]any{"folder": repo})
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 
 	assert.Equal(t, lifecycle.Created{Path: repo, TmuxSession: "app"}, decodeBody[lifecycle.Created](t, rec.Body.Bytes()))
@@ -223,10 +223,10 @@ func TestLiveCreateSessionInRunningTmuxSession(t *testing.T) {
 	f := newLiveFixture(t, &liveTestSource{})
 	w := newLifecycleWorld()
 	w.tmux = true
-	root, repo := testRepo(t, w)
-	useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "iterm"}, nil)
+	_, repo := testRepo(t, w)
+	useLifecycle(t, f.srv, w, livecfg.Settings{DefaultTerminal: "iterm"}, nil)
 
-	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions", map[string]any{"repo": repo, "tmux": true})
+	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions", map[string]any{"folder": repo, "tmux": true})
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 
 	assert.Equal(t, lifecycle.Created{Path: repo, TmuxSession: "app", TmuxWindow: true}, decodeBody[lifecycle.Created](t, rec.Body.Bytes()))
@@ -240,34 +240,24 @@ func TestLiveCreateSessionInRunningTmuxSession(t *testing.T) {
 func TestLiveCreateSessionRefuses(t *testing.T) {
 	w := newLifecycleWorld()
 	root, repo := testRepo(t, w)
-	outside := t.TempDir()
 	tests := []struct {
-		name     string
-		settings livecfg.Settings
-		body     map[string]any
-		want     int
-		wantCode string
+		name string
+		body map[string]any
+		want int
 	}{
-		{name: "no repository folders", settings: livecfg.Defaults(), body: map[string]any{"repo": repo}, want: http.StatusConflict, wantCode: "no_repo_roots"},
-		{name: "outside the repository folders", body: map[string]any{"repo": outside}, want: http.StatusBadRequest},
-		{name: "not a repository", body: map[string]any{"repo": root}, want: http.StatusBadRequest},
-		{name: "invalid branch", body: map[string]any{"repo": repo, "branch": "x;rm -rf ~"}, want: http.StatusBadRequest},
-		{name: "base without branch", body: map[string]any{"repo": repo, "base_branch": "main"}, want: http.StatusBadRequest},
-		{name: "unknown terminal", body: map[string]any{"repo": repo, "terminal": "xterm"}, want: http.StatusBadRequest},
+		{name: "missing folder", body: map[string]any{"folder": filepath.Join(root, "missing")}, want: http.StatusBadRequest},
+		{name: "relative folder", body: map[string]any{"folder": "app"}, want: http.StatusBadRequest},
+		{name: "branch outside a repository", body: map[string]any{"folder": root, "branch": "b"}, want: http.StatusBadRequest},
+		{name: "invalid branch", body: map[string]any{"folder": repo, "branch": "x;rm -rf ~"}, want: http.StatusBadRequest},
+		{name: "base without branch", body: map[string]any{"folder": repo, "base_branch": "main"}, want: http.StatusBadRequest},
+		{name: "unknown terminal", body: map[string]any{"folder": repo, "terminal": "xterm"}, want: http.StatusBadRequest},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newLiveFixture(t, &liveTestSource{})
-			settings := tt.settings
-			if settings.DefaultTerminal == "" {
-				settings = livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "builtin"}
-			}
-			useLifecycle(t, f.srv, w, settings, nil)
+			useLifecycle(t, f.srv, w, livecfg.Settings{DefaultTerminal: "builtin"}, nil)
 			rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions", tt.body)
 			require.Equal(t, tt.want, rec.Code, rec.Body.String())
-			if tt.wantCode != "" {
-				assert.Contains(t, rec.Body.String(), `"code":"`+tt.wantCode+`"`)
-			}
 			assert.Empty(t, f.srv.builtin.host.List(), "no terminal opened")
 		})
 	}
@@ -378,9 +368,8 @@ func TestLiveCleanupSession(t *testing.T) {
 	src.set(session)
 	f := newLiveFixture(t, src)
 	w := newLifecycleWorld(101)
-	useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "builtin"}, nil)
+	useLifecycle(t, f.srv, w, livecfg.Settings{DefaultTerminal: "builtin"}, nil)
 	svc, err := lifecycle.New(lifecycle.Config{
-		Roots:    []string{root},
 		Home:     t.TempDir(),
 		Sessions: serverLiveSessions{f.srv},
 		// git is real; ps, tmux and osascript answer from the world.
@@ -396,7 +385,7 @@ func TestLiveCleanupSession(t *testing.T) {
 		Worktrees: lifecycle.NewWorktreeRecords(dataDir),
 	})
 	require.NoError(t, err)
-	f.srv.liveLifecycle.set(svc, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "builtin"})
+	f.srv.liveLifecycle.set(svc, livecfg.Settings{DefaultTerminal: "builtin"})
 	path := "/api/v1/live/sessions/" + session.ID + "/cleanup"
 
 	rec := serveJSON(t, f.handler, http.MethodPost, path, map[string]any{"expected_path": filepath.Join(root, "app-y")})
@@ -419,7 +408,7 @@ func TestLiveCleanupSession(t *testing.T) {
 }
 
 func TestLiveCleanupRefusesWorktreeMadeByHand(t *testing.T) {
-	root, wt := gitWorktreeOfApp(t, t.TempDir())
+	_, wt := gitWorktreeOfApp(t, t.TempDir())
 	session := liveTestSession(live.StatusIdle)
 	session.Cwd = wt
 	src := &liveTestSource{}
@@ -427,9 +416,8 @@ func TestLiveCleanupRefusesWorktreeMadeByHand(t *testing.T) {
 	f := newLiveFixture(t, src)
 	w := newLifecycleWorld(101)
 	// The server's own records, in its data dir, do not hold the worktree.
-	useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "builtin"}, nil)
+	useLifecycle(t, f.srv, w, livecfg.Settings{DefaultTerminal: "builtin"}, nil)
 	svc, err := lifecycle.New(lifecycle.Config{
-		Roots:     []string{root},
 		Home:      t.TempDir(),
 		Sessions:  serverLiveSessions{f.srv},
 		Processes: w,
@@ -437,7 +425,7 @@ func TestLiveCleanupRefusesWorktreeMadeByHand(t *testing.T) {
 		Worktrees: f.srv.liveLifecycle.worktrees,
 	})
 	require.NoError(t, err)
-	f.srv.liveLifecycle.set(svc, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "builtin"})
+	f.srv.liveLifecycle.set(svc, livecfg.Settings{DefaultTerminal: "builtin"})
 
 	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions/"+session.ID+"/cleanup", nil)
 
@@ -470,7 +458,7 @@ func TestLiveSessionActionErrors(t *testing.T) {
 			src.set(liveTmuxSessionAt(t.TempDir()))
 			f := newLiveFixture(t, src)
 			w := newLifecycleWorld(tt.running...)
-			useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{t.TempDir()}, DefaultTerminal: "builtin"}, nil)
+			useLifecycle(t, f.srv, w, livecfg.Settings{DefaultTerminal: "builtin"}, nil)
 
 			rec := serveJSON(t, f.handler, http.MethodPost, tt.path, tt.body)
 			require.Equal(t, tt.want, rec.Code, rec.Body.String())
@@ -480,25 +468,24 @@ func TestLiveSessionActionErrors(t *testing.T) {
 	}
 }
 
-func TestLiveRepos(t *testing.T) {
-	w := newLifecycleWorld()
-	root, repo := testRepo(t, w)
-	require.NoError(t, os.MkdirAll(filepath.Join(root, "notes"), 0o700))
+func TestLiveFoldersListsRecentFoldersThatExist(t *testing.T) {
+	f := newLiveFixture(t, &liveTestSource{})
+	shop, api := t.TempDir(), t.TempDir()
+	for _, s := range []struct{ id, cwd, ended string }{
+		{"s1", shop, "2026-11-01T10:00:00Z"},
+		{"s2", filepath.Join(shop, "gone"), "2026-11-03T10:00:00Z"},
+		{"s3", api, "2026-11-02T10:00:00Z"},
+		{"s4", shop, "2026-11-04T10:00:00Z"},
+	} {
+		require.NoError(t, f.db.UpsertSession(t.Context(), db.Session{
+			ID: s.id, Project: "p", Machine: "local", Agent: "claude", Cwd: s.cwd, EndedAt: &s.ended,
+		}))
+	}
 
-	t.Run("under the repository folders", func(t *testing.T) {
-		f := newLiveFixture(t, &liveTestSource{})
-		useLifecycle(t, f.srv, w, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "builtin"}, nil)
-		rec := serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/repos", nil)
-		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.JSONEq(t, `{"repos":[{"name":"app","path":"`+repo+`"}],"roots_configured":true}`, rec.Body.String())
-	})
-	t.Run("none configured", func(t *testing.T) {
-		f := newLiveFixture(t, &liveTestSource{})
-		useLifecycle(t, f.srv, w, livecfg.Defaults(), nil)
-		rec := serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/repos", nil)
-		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.JSONEq(t, `{"repos":[],"roots_configured":false}`, rec.Body.String())
-	})
+	rec := serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/folders", nil)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"folders":["`+shop+`","`+api+`"]}`, rec.Body.String())
 }
 
 func TestLiveSummaries(t *testing.T) {
@@ -525,7 +512,7 @@ func TestLiveSummaries(t *testing.T) {
 		src.set(session)
 		f := newLiveFixture(t, src)
 		print := &fakePrint{}
-		useLifecycle(t, f.srv, newLifecycleWorld(), livecfg.Settings{RepoRoots: []string{}, DefaultTerminal: "builtin", Summaries: true}, print)
+		useLifecycle(t, f.srv, newLifecycleWorld(), livecfg.Settings{DefaultTerminal: "builtin", Summaries: true}, print)
 		rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/summaries", body)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
@@ -558,14 +545,14 @@ func TestLiveSettingsSaveKeepsSummaries(t *testing.T) {
 	// own on the save would answer with its error.
 	f.srv.livePrint = &lifecycle.ExecPrintRunner{Bin: filepath.Join(t.TempDir(), "missing-claude")}
 	print := &fakePrint{}
-	settings := livecfg.Settings{RepoRoots: []string{}, DefaultTerminal: "builtin", Summaries: true}
+	settings := livecfg.Settings{DefaultTerminal: "builtin", Summaries: true}
 	useLifecycle(t, f.srv, newLifecycleWorld(), settings, print)
 	body := map[string]any{"ids": []string{session.ID}}
 
 	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/summaries", body)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	rec = serveJSON(t, f.handler, http.MethodPut, "/api/v1/live/settings", map[string]any{
-		"repo_roots": []string{}, "worktree_dir": "", "default_terminal": "iterm", "summaries": true, "create_pr_prompt": "", "ask_before_agent_resume": true,
+		"default_folder": "", "ask_for_folder": true, "worktree_dir": "", "default_terminal": "iterm", "summaries": true, "create_pr_prompt": "", "ask_before_agent_resume": true,
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	rec = serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/summaries", body)
@@ -605,25 +592,25 @@ func TestLiveMeta(t *testing.T) {
 func TestLiveSettings(t *testing.T) {
 	f := newLiveFixture(t, &liveTestSource{})
 	w := newLifecycleWorld()
-	root, repo := testRepo(t, w)
+	root, _ := testRepo(t, w)
 	configPath := filepath.Join(f.dir, "config.toml")
 	require.NoError(t, os.WriteFile(configPath, []byte("github_token = \"keep\"\n\n[live]\nnotifications = false\n"), 0o600))
 	f.srv.liveLifecycle = f.srv.loadLiveLifecycle()
 
 	rec := serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/settings", nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"repo_roots":[],"worktree_dir":"","default_terminal":"builtin","summaries":false,"create_pr_prompt":"","ask_before_agent_resume":true}`, rec.Body.String())
+	assert.JSONEq(t, `{"default_folder":"","ask_for_folder":true,"worktree_dir":"","default_terminal":"builtin","summaries":false,"create_pr_prompt":"","ask_before_agent_resume":true}`, rec.Body.String())
 
 	rec = serveJSON(t, f.handler, http.MethodPut, "/api/v1/live/settings", map[string]any{
-		"repo_roots": []string{" " + root + " ", ""}, "worktree_dir": "", "default_terminal": "tmux", "summaries": true,
+		"default_folder": " " + root + " ", "ask_for_folder": false, "worktree_dir": "", "default_terminal": "tmux", "summaries": true,
 		"create_pr_prompt": " /create-pr\n", "ask_before_agent_resume": false,
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"repo_roots":["`+root+`"],"worktree_dir":"","default_terminal":"tmux","summaries":true,"create_pr_prompt":"/create-pr","ask_before_agent_resume":false}`, rec.Body.String())
+	assert.JSONEq(t, `{"default_folder":"`+root+`","ask_for_folder":false,"worktree_dir":"","default_terminal":"tmux","summaries":true,"create_pr_prompt":"/create-pr","ask_before_agent_resume":false}`, rec.Body.String())
 
 	saved, raw, err := livecfg.Read(configPath)
 	require.NoError(t, err)
-	assert.Equal(t, livecfg.Settings{RepoRoots: []string{root}, DefaultTerminal: "tmux", Summaries: true, CreatePRPrompt: "/create-pr", AskBeforeAgentResume: false}, saved)
+	assert.Equal(t, livecfg.Settings{DefaultFolder: root, DefaultTerminal: "tmux", Summaries: true, CreatePRPrompt: "/create-pr", AskBeforeAgentResume: false}, saved)
 	rec = serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/settings", nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"create_pr_prompt":"/create-pr"`, "the saved settings are served")
@@ -632,16 +619,10 @@ func TestLiveSettings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(data), `github_token = "keep"`, "other settings stay")
 
-	// The service now lists the new folder's repositories. Its runner is
-	// the real one, which finds the .git folder without running git.
-	rec = serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/repos", nil)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"repos":[{"name":"app","path":"`+repo+`"}],"roots_configured":true}`, rec.Body.String())
-
 	for name, body := range map[string]map[string]any{
-		"relative folder":         {"repo_roots": []string{"code"}, "worktree_dir": "", "default_terminal": "builtin", "summaries": false, "create_pr_prompt": "", "ask_before_agent_resume": true},
-		"unknown terminal":        {"repo_roots": []string{}, "worktree_dir": "", "default_terminal": "xterm", "summaries": false, "create_pr_prompt": "", "ask_before_agent_resume": true},
-		"escape in the PR prompt": {"repo_roots": []string{}, "worktree_dir": "", "default_terminal": "builtin", "summaries": false, "create_pr_prompt": "/create-pr\x1b", "ask_before_agent_resume": true},
+		"relative folder":         {"default_folder": "code", "ask_for_folder": true, "worktree_dir": "", "default_terminal": "builtin", "summaries": false, "create_pr_prompt": "", "ask_before_agent_resume": true},
+		"unknown terminal":        {"default_folder": "", "ask_for_folder": true, "worktree_dir": "", "default_terminal": "xterm", "summaries": false, "create_pr_prompt": "", "ask_before_agent_resume": true},
+		"escape in the PR prompt": {"default_folder": "", "ask_for_folder": true, "worktree_dir": "", "default_terminal": "builtin", "summaries": false, "create_pr_prompt": "/create-pr\x1b", "ask_before_agent_resume": true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rec := serveJSON(t, f.handler, http.MethodPut, "/api/v1/live/settings", body)
@@ -662,7 +643,7 @@ func TestLiveLifecycleRoutesUnavailableOutsideLocalDaemon(t *testing.T) {
 
 	for _, route := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v1/live/settings"},
-		{http.MethodGet, "/api/v1/live/repos"},
+		{http.MethodGet, "/api/v1/live/folders"},
 		{http.MethodGet, "/api/v1/live/meta"},
 		{http.MethodPost, "/api/v1/live/sessions/aaaaaaaa-0000-4000-8000-000000000001/kill"},
 	} {
@@ -685,7 +666,7 @@ func TestLiveLifecycleRoutesRefuseCallersOffThisMachine(t *testing.T) {
 	routes := []struct{ method, path string }{
 		{http.MethodGet, "/api/v1/live/settings"},
 		{http.MethodPut, "/api/v1/live/settings"},
-		{http.MethodGet, "/api/v1/live/repos"},
+		{http.MethodGet, "/api/v1/live/folders"},
 		{http.MethodPost, "/api/v1/live/sessions"},
 		{http.MethodPost, session + "/close"},
 		{http.MethodPost, session + "/kill"},

@@ -6,13 +6,25 @@ import { ApiError } from "../../api/runtime.js";
 import { LIVE_RELEASE_DELAY_MS } from "../../stores/live.svelte.js";
 import { liveControl } from "../../stores/liveControl.svelte.js";
 import { livePrefs } from "../../stores/livePrefs.svelte.js";
+import { liveServerSettings } from "../../stores/liveServerSettings.svelte.js";
 import LivePage from "./LivePage.svelte";
 
 const getSessions = vi.hoisted(() => vi.fn());
 const getEvents = vi.hoisted(() => vi.fn());
+const lifecycleApi = vi.hoisted(() => ({
+  settings: vi.fn(),
+  folders: vi.fn(),
+  create: vi.fn(),
+}));
 
 vi.mock("../../api/generated/index", () => ({
-  LiveService: { getApiV1LiveSessions: getSessions, getApiV1LiveEvents: getEvents },
+  LiveService: {
+    getApiV1LiveSessions: getSessions,
+    getApiV1LiveEvents: getEvents,
+    getApiV1LiveSettings: lifecycleApi.settings,
+    getApiV1LiveFolders: lifecycleApi.folders,
+    postApiV1LiveSessions: lifecycleApi.create,
+  },
 }));
 
 let component: ReturnType<typeof mount> | undefined;
@@ -58,6 +70,10 @@ describe("LivePage", () => {
     getSessions.mockReset();
     getEvents.mockReset();
     getEvents.mockImplementation(async () => quietStream());
+    for (const fn of Object.values(lifecycleApi)) fn.mockReset();
+    lifecycleApi.settings.mockRejectedValue(new Error("no settings here"));
+    lifecycleApi.folders.mockResolvedValue({ folders: [] });
+    liveServerSettings.current = null;
   });
 
   afterEach(async () => {
@@ -191,5 +207,89 @@ describe("LivePage", () => {
     flushSync();
     expect(document.querySelector(".live-row")).not.toBeNull();
     expect(document.querySelector(".live-card")).toBeNull();
+  });
+
+  describe("New session", () => {
+    const settings = (patch: Record<string, unknown>) => ({
+      default_folder: "/work/shop",
+      ask_for_folder: false,
+      worktree_dir: "",
+      default_terminal: "iterm",
+      summaries: false,
+      create_pr_prompt: "",
+      ask_before_agent_resume: true,
+      ...patch,
+    });
+
+    async function renderEmpty() {
+      getSessions.mockResolvedValue({ scanned_at: "2026-12-03T10:00:00Z", sessions: [] });
+      await renderPage();
+    }
+
+    function newSessionButton(): HTMLButtonElement {
+      return [...document.querySelectorAll<HTMLButtonElement>(".live-new-split button")].find((b) =>
+        b.textContent!.includes("New session"),
+      )!;
+    }
+
+    function optionsButton(): HTMLButtonElement {
+      return document.querySelector<HTMLButtonElement>(
+        '.live-new-split button[aria-label="New session in another folder, or with a branch or terminal"]',
+      )!;
+    }
+
+    const dialog = () => document.querySelector('[data-testid="live-new-session"]');
+
+    it("starts in the default folder right away when the settings say not to ask", async () => {
+      lifecycleApi.settings.mockResolvedValue(settings({}));
+      lifecycleApi.create.mockResolvedValue({
+        path: "/work/shop",
+        worktree_created: false,
+        tmux_window: false,
+      });
+      await renderEmpty();
+      newSessionButton().click();
+      await vi.advanceTimersByTimeAsync(0);
+      flushSync();
+      expect(lifecycleApi.create).toHaveBeenCalledExactlyOnceWith({
+        folder: "/work/shop",
+        terminal: "iterm",
+      });
+      expect(dialog()).toBeNull();
+    });
+
+    it("asks for the folder when the settings say so", async () => {
+      lifecycleApi.settings.mockResolvedValue(settings({ ask_for_folder: true }));
+      await renderEmpty();
+      newSessionButton().click();
+      await vi.advanceTimersByTimeAsync(0);
+      flushSync();
+      expect(dialog()).not.toBeNull();
+      expect(lifecycleApi.create).not.toHaveBeenCalled();
+    });
+
+    it("asks, with the advanced options open, from the button next to it", async () => {
+      lifecycleApi.settings.mockResolvedValue(settings({}));
+      await renderEmpty();
+      optionsButton().click();
+      await vi.advanceTimersByTimeAsync(0);
+      flushSync();
+      expect(dialog()).not.toBeNull();
+      expect(document.querySelector<HTMLDetailsElement>('[role="dialog"] details')!.open).toBe(
+        true,
+      );
+      expect(lifecycleApi.create).not.toHaveBeenCalled();
+    });
+
+    it("asks for another folder when the default one can't be started in", async () => {
+      lifecycleApi.settings.mockResolvedValue(settings({}));
+      lifecycleApi.create.mockRejectedValue(new ApiError(400, "the folder does not exist"));
+      await renderEmpty();
+      newSessionButton().click();
+      await vi.advanceTimersByTimeAsync(0);
+      flushSync();
+      expect(lifecycleApi.create).toHaveBeenCalledOnce();
+      expect(dialog()).not.toBeNull();
+    });
   });
 });

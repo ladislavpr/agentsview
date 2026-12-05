@@ -25,17 +25,14 @@ export function validFolder(path: string): boolean {
   );
 }
 
-/** The settings as the server stores them: trimmed, no empty or repeated
- * repository folders. */
+/** The settings as the server stores them: trimmed, and asking for the
+ * folder when there is no default one. */
 export function normalizeSettings(settings: LivelivecfgSettings): LivelivecfgSettings {
-  const roots: string[] = [];
-  for (const root of settings.repo_roots) {
-    const clean = root.trim();
-    if (clean && !roots.includes(clean)) roots.push(clean);
-  }
+  const folder = settings.default_folder.trim();
   return {
     ...settings,
-    repo_roots: roots,
+    default_folder: folder,
+    ask_for_folder: settings.ask_for_folder || !folder,
     worktree_dir: settings.worktree_dir.trim(),
     create_pr_prompt: settings.create_pr_prompt.trim(),
   };
@@ -60,7 +57,7 @@ export function mergeSettings(
 }
 
 /**
- * Agent Session Control: the server's [live] settings (repository folders,
+ * Agent Session Control: the server's [live] settings (default folder,
  * worktree folder, default terminal, summaries, create-PR prompt), read
  * and saved through `/api/v1/live/settings`. The New session dialog, the
  * summaries and the Live settings panel share them.

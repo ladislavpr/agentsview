@@ -1,11 +1,25 @@
 <script lang="ts">
-  import { Button, EmptyState, SegmentedControl, StatusDot, Toggle } from "@kenn-io/kit-ui";
+  import {
+    Button,
+    EmptyState,
+    IconButton,
+    SegmentedControl,
+    StatusDot,
+    Toggle,
+    showFlash,
+  } from "@kenn-io/kit-ui";
   import { onMount } from "svelte";
   import { m } from "../../i18n/index.js";
-  import { ActivityIcon, LayoutGridIcon, LayoutListIcon, PlusIcon } from "../../icons.js";
+  import {
+    ActivityIcon,
+    ChevronDownIcon,
+    LayoutGridIcon,
+    LayoutListIcon,
+    PlusIcon,
+  } from "../../icons.js";
   import { liveSessions } from "../../stores/live.svelte.js";
   import { liveControl } from "../../stores/liveControl.svelte.js";
-  import { liveLifecycle } from "../../stores/liveLifecycle.svelte.js";
+  import { createError, liveLifecycle, startedNotice } from "../../stores/liveLifecycle.svelte.js";
   import { liveMeta } from "../../stores/liveMeta.svelte.js";
   import { livePrefs } from "../../stores/livePrefs.svelte.js";
   import { liveServerSettings } from "../../stores/liveServerSettings.svelte.js";
@@ -40,6 +54,39 @@
   // Relative times ("5m ago") refresh on this clock.
   let now = $state(Date.now());
   let newSessionOpen = $state(false);
+  /** The dialog opens with its Advanced options shown. */
+  let newSessionAdvanced = $state(false);
+  let quickStarting = $state(false);
+
+  function openNewSession(advanced: boolean) {
+    newSessionAdvanced = advanced;
+    newSessionOpen = true;
+  }
+
+  /** New session: starts in the default folder right away when the
+   * settings say not to ask, else asks for the folder. A start that fails
+   * says why and asks. */
+  async function newSession() {
+    if (liveSessions.unavailable || quickStarting) return;
+    const settings = await liveServerSettings.load();
+    if (!settings || settings.ask_for_folder || !settings.default_folder) {
+      openNewSession(false);
+      return;
+    }
+    quickStarting = true;
+    try {
+      const created = await liveLifecycle.create({
+        folder: settings.default_folder,
+        terminal: settings.default_terminal,
+      });
+      showFlash(startedNotice(created), { tone: "success" });
+    } catch (err) {
+      showFlash(createError(err), { tone: "danger" });
+      openNewSession(false);
+    } finally {
+      quickStarting = false;
+    }
+  }
 
   onMount(() => {
     const release = liveSessions.retain();
@@ -57,10 +104,8 @@
       staleCount: () => staleCount,
       toggleHideStale: () => setHideStale(!hideStale),
       setViewMode,
-      newSession: () => {
-        if (!liveSessions.unavailable) newSessionOpen = true;
-      },
-      blocked: () => ui.activeModal !== null || newSessionOpen,
+      newSession: () => void newSession(),
+      blocked: () => ui.activeModal !== null || newSessionOpen || quickStarting,
     });
     return () => {
       clearInterval(clock);
@@ -180,15 +225,29 @@
     {/snippet}
     {#snippet actions()}
       <div class="live-actions">
-        <Button
-          size="sm"
-          disabled={liveSessions.unavailable}
-          title={m.live_new_session_title()}
-          onclick={() => (newSessionOpen = true)}
-        >
-          <PlusIcon size="14" strokeWidth="2" aria-hidden="true" />
-          {m.live_new_session()}
-        </Button>
+        <span class="live-new-split">
+          <Button
+            size="sm"
+            disabled={liveSessions.unavailable}
+            busy={quickStarting}
+            busyLabel={m.live_new_starting()}
+            title={m.live_new_session_title()}
+            onclick={() => void newSession()}
+          >
+            <PlusIcon size="14" strokeWidth="2" aria-hidden="true" />
+            {m.live_new_session()}
+          </Button>
+          <IconButton
+            size="sm"
+            disabled={liveSessions.unavailable}
+            ariaLabel={m.live_new_options()}
+            ariaHaspopup="dialog"
+            title={m.live_new_options()}
+            onclick={() => openNewSession(true)}
+          >
+            <ChevronDownIcon size="14" strokeWidth="2" aria-hidden="true" />
+          </IconButton>
+        </span>
         {#if staleCount > 0}
           <Toggle
             checked={hideStale}
@@ -296,7 +355,10 @@
 </div>
 
 {#if newSessionOpen}
-  <LiveNewSessionDialog onclose={() => (newSessionOpen = false)} />
+  <LiveNewSessionDialog
+    advanced={newSessionAdvanced}
+    onclose={() => (newSessionOpen = false)}
+  />
 {/if}
 
 <style>
@@ -327,6 +389,13 @@
     display: flex;
     align-items: center;
     gap: 16px;
+  }
+
+  /* New session and its options button sit together. */
+  .live-new-split {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
   }
 
   .live-groups {
