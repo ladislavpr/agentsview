@@ -32,7 +32,7 @@
   class="item-live"
   class:active
   aria-selected={active}
-  aria-label={action === "focus" ? m.live_action_focus() : m.live_resume_here()}
+  aria-label={action === "focus" ? m.live_action_focus() : m.palette_live_resume()}
   title={action === "focus" ? m.palette_live_focus_title() : m.palette_live_resume_title()}
   onmousedown={(e) => e.preventDefault()}
   onclick={onrun}

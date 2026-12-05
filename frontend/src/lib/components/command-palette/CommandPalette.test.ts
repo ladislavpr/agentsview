@@ -103,11 +103,19 @@ vi.mock("../../api/generated/index.js", async (importOriginal) => {
   return {
     ...actual,
     EmbeddingsService: mockEmbeddingsService,
+    SessionsService: mockSessionsService,
   };
 });
 
 // Agent Session Control: running sessions, and the actions on them.
-const { mockLiveSessions, mockRelease, mockLiveControl, mockSessionTerminal } = vi.hoisted(() => {
+const {
+  mockLiveSessions,
+  mockRelease,
+  mockLiveControl,
+  mockSessionTerminal,
+  mockLiveServerSettings,
+  mockSessionsService,
+} = vi.hoisted(() => {
   const release = vi.fn();
   return {
     mockRelease: release,
@@ -122,8 +130,18 @@ const { mockLiveSessions, mockRelease, mockLiveControl, mockSessionTerminal } = 
     mockSessionTerminal: {
       resumeHere: vi.fn(async () => null),
     },
+    mockLiveServerSettings: {
+      load: vi.fn(async () => ({ default_terminal: "builtin" })),
+    },
+    mockSessionsService: {
+      postApiV1SessionsByIdResume: vi.fn(async () => ({ launched: true, terminal: "iTerm2" })),
+    },
   };
 });
+
+vi.mock("../../stores/liveServerSettings.svelte.js", () => ({
+  liveServerSettings: mockLiveServerSettings,
+}));
 
 vi.mock("../../stores/live.svelte.js", () => ({
   liveSessions: mockLiveSessions,
@@ -1331,6 +1349,7 @@ describe("CommandPalette live actions", () => {
       makeSession("stopped-1", "claude"),
       makeSession("s3", "cursor"),
     ];
+    mockLiveServerSettings.load.mockResolvedValue({ default_terminal: "builtin" });
     mockLiveSessions.byId = new Map([
       ["running-1", { id: "running-1", status: "working", stale: false }],
     ]);
@@ -1359,7 +1378,7 @@ describe("CommandPalette live actions", () => {
 
     const rows = Array.from(document.querySelectorAll<HTMLElement>(".palette-row"));
     expect(rows[0]?.querySelector(".item-live")?.getAttribute("aria-label")).toBe("Focus terminal");
-    expect(rows[1]?.querySelector(".item-live")?.getAttribute("aria-label")).toBe("Resume here");
+    expect(rows[1]?.querySelector(".item-live")?.getAttribute("aria-label")).toBe("Resume");
     expect(rows[2]?.querySelector(".item-live")).toBeNull();
     expect(mockLiveSessions.retain).toHaveBeenCalledOnce();
 
@@ -1381,20 +1400,52 @@ describe("CommandPalette live actions", () => {
     unmount(component);
   });
 
-  it("resumes a stopped Claude session on its page", async () => {
-    const component = mount(CommandPalette, { target: document.body });
-    await tick();
+  it.each(["builtin", "tmux"])(
+    "resumes a stopped Claude session on its page when new sessions open in %s",
+    async (terminal) => {
+      mockLiveServerSettings.load.mockResolvedValue({ default_terminal: terminal });
+      const component = mount(CommandPalette, { target: document.body });
+      await tick();
 
-    liveCells()[1]!.click();
-    await tick();
+      liveCells()[1]!.click();
+      await vi.waitFor(() =>
+        expect(mockSessionTerminal.resumeHere).toHaveBeenCalledWith("stopped-1"),
+      );
 
-    expect(mockRouter.navigateToSession).toHaveBeenCalledWith("stopped-1");
-    expect(mockSessionTerminal.resumeHere).toHaveBeenCalledWith("stopped-1");
-    expect(mockLiveControl.run).not.toHaveBeenCalled();
-    expect(mockUi.activeModal).toBeNull();
+      expect(mockRouter.navigateToSession).toHaveBeenCalledWith("stopped-1");
+      expect(mockSessionsService.postApiV1SessionsByIdResume).not.toHaveBeenCalled();
+      expect(mockLiveControl.run).not.toHaveBeenCalled();
+      expect(mockUi.activeModal).toBeNull();
 
-    unmount(component);
-  });
+      unmount(component);
+    },
+  );
+
+  it.each([
+    ["iterm", "iterm2"],
+    ["terminal-app", "terminal"],
+  ])(
+    "resumes a stopped Claude session in a new tab when new sessions open in %s",
+    async (terminal, opener) => {
+      mockLiveServerSettings.load.mockResolvedValue({ default_terminal: terminal });
+      const component = mount(CommandPalette, { target: document.body });
+      await tick();
+
+      liveCells()[1]!.click();
+      await vi.waitFor(() =>
+        expect(mockSessionsService.postApiV1SessionsByIdResume).toHaveBeenCalledWith(
+          { id: "stopped-1" },
+          { opener_id: opener },
+        ),
+      );
+
+      expect(mockSessionTerminal.resumeHere).not.toHaveBeenCalled();
+      expect(mockRouter.navigateToSession).not.toHaveBeenCalled();
+      expect(mockUi.activeModal).toBeNull();
+
+      unmount(component);
+    },
+  );
 
   it("runs the selected row's action with Cmd or Ctrl+Enter", async () => {
     const component = mount(CommandPalette, { target: document.body });
