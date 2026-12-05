@@ -220,7 +220,7 @@ func TestLiveCreateSessionInDetachedTmux(t *testing.T) {
 
 	assert.Equal(t, lifecycle.Created{Path: repo, TmuxSession: "app"}, decodeBody[lifecycle.Created](t, rec.Body.Bytes()))
 	assert.Equal(t, []string{
-		"tmux display-message -p -t =app #{session_path}",
+		"tmux display-message -p -t =app: #{session_path}",
 		"zsh -l -i -c unset AGENTSVIEW_AUTH_TOKEN; cd " + repo +
 			" && tmux new-session -d -s app -c " + repo + " claude",
 	}, w.commands("tmux", "zsh"))
@@ -239,7 +239,7 @@ func TestLiveCreateSessionInRunningTmuxSession(t *testing.T) {
 
 	assert.Equal(t, lifecycle.Created{Path: repo, TmuxSession: "app", TmuxWindow: true}, decodeBody[lifecycle.Created](t, rec.Body.Bytes()))
 	assert.Equal(t, []string{
-		"tmux display-message -p -t =app #{session_path}",
+		"tmux display-message -p -t =app: #{session_path}",
 		"tmux new-window -t =app: -c " + repo + " claude",
 	}, w.commands("tmux"))
 	assert.Empty(t, w.commands("osascript"), "a new window of a running tmux session opens no tab")

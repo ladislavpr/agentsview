@@ -76,6 +76,13 @@ func (s *Service) worktreePath(repo, branch string) string {
 	return filepath.Join(parent, worktreeDirName(repo, branch))
 }
 
+// isWorktreeOf reports whether path is where worktreePath puts a branch's
+// worktree of repo.
+func (s *Service) isWorktreeOf(path, repo string) bool {
+	return samePath(filepath.Dir(path), filepath.Dir(s.worktreePath(repo, "x"))) &&
+		strings.HasPrefix(filepath.Base(path), filepath.Base(repo)+"-")
+}
+
 // worktree is one entry of `git worktree list --porcelain`.
 type worktree struct {
 	path   string

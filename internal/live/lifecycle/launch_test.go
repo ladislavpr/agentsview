@@ -276,7 +276,7 @@ func TestCreateValidatesRequestBeforeRunningAnything(t *testing.T) {
 }
 
 func TestCreateInTmux(t *testing.T) {
-	ask := func(name string) string { return "tmux display-message -p -t =" + name + " #{session_path}" }
+	ask := func(name string) string { return "tmux display-message -p -t =" + name + ": #{session_path}" }
 	for _, tt := range []struct {
 		name        string
 		repoName    string
@@ -396,7 +396,7 @@ func TestCreateInTmuxKeepsOutOfAnotherFoldersSessionOfTheSameName(t *testing.T) 
 	repo := initRepo(t, filepath.Join(root, "web", "src"))
 	elsewhere := filepath.Join(root, "api", "src")
 	rec := &recorder{handle: func(name string, args []string) ([]byte, error) {
-		if name == "tmux" && args[0] == "display-message" && args[3] == "=src" {
+		if name == "tmux" && args[0] == "display-message" && args[3] == "=src:" {
 			return []byte(elsewhere + "\n"), nil
 		}
 		return nil, &exec.ExitError{}
@@ -412,6 +412,38 @@ func TestCreateInTmuxKeepsOutOfAnotherFoldersSessionOfTheSameName(t *testing.T) 
 	require.Len(t, launcher.plans, 1)
 	assert.Equal(t, []string{"tmux", "new-session", "-s", created.TmuxSession, "-c", repo, "claude"}, launcher.plans[0].Argv)
 	// The same folder gets the same name next time.
-	again, _ := svc.tmuxSessionFor(t.Context(), repo)
+	again, _ := svc.tmuxSessionFor(t.Context(), repo, func(p string) bool { return samePath(p, repo) })
 	assert.Equal(t, created.TmuxSession, again)
+}
+
+func TestCreateInTmuxPutsABranchSessionInTheRepositorysSession(t *testing.T) {
+	f := newCreateFixture(t, Config{})
+	// tmux sessions by name, and the folder each was started in.
+	running := map[string]string{}
+	f.rec.handle = func(name string, args []string) ([]byte, error) {
+		switch {
+		case name == "tmux" && args[0] == "display-message":
+			if path, ok := running[strings.TrimSuffix(strings.TrimPrefix(args[3], "="), ":")]; ok {
+				return []byte(path + "\n"), nil
+			}
+		case name == "tmux" && args[0] == "new-window":
+			return nil, nil
+		}
+		return nil, &exec.ExitError{}
+	}
+
+	first, err := f.svc.Create(t.Context(), CreateRequest{Folder: f.repo, Branch: "one", Terminal: TerminalApp, Tmux: true})
+	require.NoError(t, err)
+	require.Equal(t, "app", first.TmuxSession)
+	require.False(t, first.TmuxWindow)
+	// The session runs in the first branch's worktree, not the repository.
+	running["app"] = first.Path
+
+	second, err := f.svc.Create(t.Context(), CreateRequest{Folder: f.repo, Branch: "two", Terminal: TerminalApp, Tmux: true})
+	require.NoError(t, err)
+
+	assert.Equal(t, "app", second.TmuxSession)
+	assert.True(t, second.TmuxWindow)
+	assert.Contains(t, f.rec.called("tmux"), "tmux new-window -t =app: -c "+second.Path+" claude")
+	assert.Len(t, f.launcher.plans, 1, "the second branch opens no terminal of its own")
 }

@@ -126,18 +126,22 @@ func tmuxNameFor(repo string) string {
 
 // tmuxSessionFor names the tmux session of folder, and reports whether it
 // runs. It is named after the folder; when a session of that name runs in
-// another folder (src and app are common names), the name takes a suffix
-// from the folder's path.
-func (s *Service) tmuxSessionFor(ctx context.Context, folder string) (name string, running bool) {
+// a folder owns does not accept (src and app are common names), the name
+// takes a suffix from the folder's path. A session runs in the folder it
+// was started in: owns accepts the folder and, for a repository, the
+// worktrees branch sessions started in.
+func (s *Service) tmuxSessionFor(ctx context.Context, folder string, owns func(path string) bool) (name string, running bool) {
 	base := tmuxNameFor(folder)
 	sum := sha256.Sum256([]byte(canonical(folder)))
 	for _, name = range []string{base, base + "-" + hex.EncodeToString(sum[:3])} {
-		out, err := s.output(ctx, commandTimeout, s.tmuxBin, "display-message", "-p", "-t", "="+name, "#{session_path}")
+		// "=" matches the name exactly, not as a prefix; ":" makes it a
+		// session, not a window or pane of the current one.
+		out, err := s.output(ctx, commandTimeout, s.tmuxBin, "display-message", "-p", "-t", "="+name+":", "#{session_path}")
 		if err != nil {
 			// No such session.
 			return name, false
 		}
-		if samePath(strings.TrimSpace(string(out)), folder) {
+		if owns(strings.TrimSpace(string(out))) {
 			return name, true
 		}
 	}
@@ -183,6 +187,7 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error
 	}
 	// The tmux session is the folder's, or the repository's for a branch.
 	tmuxOf := folder
+	owns := func(path string) bool { return samePath(path, folder) }
 	created := Created{Path: folder}
 	var repo string
 	if req.Branch != "" {
@@ -190,6 +195,7 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error
 			return Created{}, err
 		}
 		tmuxOf = repo
+		owns = func(path string) bool { return samePath(path, repo) || s.isWorktreeOf(path, repo) }
 		folder = s.worktreePath(repo, req.Branch)
 		// Checked before git makes the worktree, which would stay.
 		if !plainPath(folder) {
@@ -225,7 +231,7 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error
 	if req.Tmux {
 		// The folder's tmux session: a running one gets a new window.
 		// "=" matches the session name exactly, not as a prefix.
-		name, running := s.tmuxSessionFor(ctx, tmuxOf)
+		name, running := s.tmuxSessionFor(ctx, tmuxOf, owns)
 		created.TmuxSession = name
 		if running {
 			// tmux 3.0 and later run a command given as several
