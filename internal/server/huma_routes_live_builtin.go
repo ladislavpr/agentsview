@@ -319,3 +319,20 @@ func (s *Server) ReopenBuiltinTerminals(ctx context.Context) {
 	}
 	log.Printf("built-in terminals: reopened %d of %d recorded sessions, %d kept", reopened, len(records), kept)
 }
+
+// refuseRunningResume answers 409 session_running, as a built-in resume
+// does, when a terminal app is asked to resume a local Claude session that
+// runs or was resumed moments ago: two claudes would write one transcript.
+// A fork starts a new session, so it goes ahead. Any other answer leaves
+// the resume to go ahead as it did.
+func (s *Server) refuseRunningResume(
+	ctx context.Context, session *db.Session, host, rawID string, req resumeRequest,
+) error {
+	if s.builtin == nil || session.Agent != "claude" || host != "" || req.ForkSession {
+		return nil
+	}
+	if _, _, err := s.builtin.launcher.Folder(ctx, rawID); errors.Is(err, pty.ErrRunning) {
+		return liveBuiltinError("resume", err)
+	}
+	return nil
+}

@@ -121,6 +121,8 @@ const {
     mockRelease: release,
     mockLiveSessions: {
       byId: new Map<string, { id: string; status: string; stale: boolean }>(),
+      scannedAt: null as string | null,
+      unavailable: false,
       retain: vi.fn(() => release),
     },
     mockLiveControl: {
@@ -1353,6 +1355,8 @@ describe("CommandPalette live actions", () => {
     mockLiveSessions.byId = new Map([
       ["running-1", { id: "running-1", status: "working", stale: false }],
     ]);
+    mockLiveSessions.scannedAt = "2026-01-01T00:00:00Z";
+    mockLiveSessions.unavailable = false;
   });
 
   function pressOnInput(key: string, init: KeyboardEventInit = {}) {
@@ -1384,6 +1388,25 @@ describe("CommandPalette live actions", () => {
 
     unmount(component);
     expect(mockRelease).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["before the first snapshot", { scannedAt: null, unavailable: false }],
+    [
+      "while live sessions cannot be read",
+      { scannedAt: "2026-01-01T00:00:00Z", unavailable: true },
+    ],
+  ])("offers no live action %s", async (_when, state) => {
+    // Nothing tells yet whether the stopped session runs.
+    mockLiveSessions.byId = new Map();
+    Object.assign(mockLiveSessions, state);
+    const component = mount(CommandPalette, { target: document.body });
+    await tick();
+
+    expect(document.querySelectorAll(".palette-row")).toHaveLength(3);
+    expect(liveCells()).toHaveLength(0);
+
+    unmount(component);
   });
 
   it("focuses a running session's terminal without opening its transcript", async () => {

@@ -292,6 +292,14 @@ func TestLiveBuiltinResumeOpener(t *testing.T) {
 	status, data = f.do(t, http.MethodPost, path, map[string]any{"opener_id": "builtin"})
 	assert.Equal(t, http.StatusConflict, status, string(data))
 	assert.Contains(t, string(data), "session_running")
+	// A terminal app is refused too, before any opener is looked up: this
+	// one does not exist, so a resume that went ahead would answer 400.
+	status, data = f.do(t, http.MethodPost, path, map[string]any{"opener_id": "no-such-opener"})
+	assert.Equal(t, http.StatusConflict, status, string(data))
+	assert.Contains(t, string(data), "session_running")
+	// A fork starts a new session.
+	status, data = f.do(t, http.MethodPost, path, map[string]any{"opener_id": "no-such-opener", "fork_session": true})
+	assert.Equal(t, http.StatusBadRequest, status, string(data))
 
 	status, data = f.do(t, http.MethodPost, "/api/v1/sessions/codex:other/resume", map[string]any{"opener_id": "builtin"})
 	assert.Equal(t, http.StatusBadRequest, status, string(data))

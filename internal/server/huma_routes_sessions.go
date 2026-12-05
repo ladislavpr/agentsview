@@ -1982,6 +1982,9 @@ func (s *Server) humaResumeSession(
 		return s.humaResumeBuiltin(ctx, session, rawID, responseCmd, req)
 	}
 	if req.OpenerID != "" {
+		if err := s.refuseRunningResume(ctx, session, host, rawID, req); err != nil {
+			return nil, err
+		}
 		return s.humaResumeWithOpener(ctx, session, rawID, cmd, responseCmd, launchDir, req.OpenerID)
 	}
 	s.mu.RLock()

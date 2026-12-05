@@ -7,7 +7,6 @@ import { liveServerSettings } from "../../stores/liveServerSettings.svelte.js";
 import { router } from "../../stores/router.svelte.js";
 import { sessionTerminal } from "../../stores/sessionTerminal.svelte.js";
 import { failureMessage } from "../../utils/failure.js";
-import { supportsResume } from "../../utils/resume.js";
 import { terminalChoiceLabel } from "../live/liveView.js";
 
 /**
@@ -27,9 +26,12 @@ const RESUME_OPENERS: Partial<Record<string, string>> = {
 };
 
 export function paletteLiveAction(sessionId: string, agent: string): PaletteLiveAction | null {
+  // Until a snapshot says which sessions run, a running one would read as
+  // ended and offer a second claude on its transcript.
+  if (!liveSessions.scannedAt || liveSessions.unavailable) return null;
   if (liveSessions.byId.has(sessionId)) return "focus";
   // Remote sessions ("~" in the ID) cannot be resumed here.
-  if (agent === "claude" && supportsResume(agent) && !sessionId.includes("~")) return "resume";
+  if (agent === "claude" && !sessionId.includes("~")) return "resume";
   return null;
 }
 
