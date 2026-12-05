@@ -276,6 +276,7 @@ func TestCreateValidatesRequestBeforeRunningAnything(t *testing.T) {
 }
 
 func TestCreateInTmux(t *testing.T) {
+	ask := func(name string) string { return "tmux display-message -p -t =" + name + " #{session_path}" }
 	for _, tt := range []struct {
 		name        string
 		repoName    string
@@ -291,8 +292,8 @@ func TestCreateInTmux(t *testing.T) {
 			root := tempRoot(t)
 			repo := initRepo(t, filepath.Join(root, tt.repoName))
 			rec := &recorder{handle: func(name string, args []string) ([]byte, error) {
-				if name == "tmux" && args[0] == "has-session" && tt.running {
-					return nil, nil
+				if name == "tmux" && args[0] == "display-message" && tt.running {
+					return []byte(repo + "\n"), nil
 				}
 				if name == "tmux" && args[0] == "new-window" {
 					return nil, nil
@@ -309,13 +310,13 @@ func TestCreateInTmux(t *testing.T) {
 			assert.Equal(t, tt.running, created.TmuxWindow)
 			if tt.running {
 				assert.Equal(t, []string{
-					"tmux has-session -t =app",
+					ask("app"),
 					"tmux new-window -t =app: -c " + repo + " claude",
 				}, rec.called("tmux"))
 				assert.Empty(t, launcher.plans)
 				return
 			}
-			assert.Equal(t, []string{"tmux has-session -t =" + tt.wantSession}, rec.called("tmux"))
+			assert.Equal(t, []string{ask(tt.wantSession)}, rec.called("tmux"))
 			require.Len(t, launcher.plans, 1)
 			assert.Equal(t, []string{"tmux", "new-session", "-s", tt.wantSession, "-c", repo, "claude"}, launcher.plans[0].Argv)
 			assert.Equal(t, repo, launcher.plans[0].Cwd)
@@ -387,4 +388,30 @@ func TestGitUserError(t *testing.T) {
 	} {
 		assert.Equal(t, tt.want, gitUserError(tt.stderr), tt.stderr)
 	}
+}
+
+func TestCreateInTmuxKeepsOutOfAnotherFoldersSessionOfTheSameName(t *testing.T) {
+	isolateGit(t)
+	root := tempRoot(t)
+	repo := initRepo(t, filepath.Join(root, "web", "src"))
+	elsewhere := filepath.Join(root, "api", "src")
+	rec := &recorder{handle: func(name string, args []string) ([]byte, error) {
+		if name == "tmux" && args[0] == "display-message" && args[3] == "=src" {
+			return []byte(elsewhere + "\n"), nil
+		}
+		return nil, &exec.ExitError{}
+	}}
+	launcher := &fakeLauncher{}
+	svc := newTestService(t, Config{Launcher: launcher}, rec)
+
+	created, err := svc.Create(t.Context(), CreateRequest{Folder: repo, Terminal: TerminalApp, Tmux: true})
+	require.NoError(t, err)
+
+	assert.Regexp(t, `^src-[0-9a-f]{6}$`, created.TmuxSession)
+	assert.False(t, created.TmuxWindow)
+	require.Len(t, launcher.plans, 1)
+	assert.Equal(t, []string{"tmux", "new-session", "-s", created.TmuxSession, "-c", repo, "claude"}, launcher.plans[0].Argv)
+	// The same folder gets the same name next time.
+	again, _ := svc.tmuxSessionFor(t.Context(), repo)
+	assert.Equal(t, created.TmuxSession, again)
 }

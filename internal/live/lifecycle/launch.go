@@ -2,6 +2,8 @@ package lifecycle
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -122,6 +124,28 @@ func tmuxNameFor(repo string) string {
 	return string(name)
 }
 
+// tmuxSessionFor names the tmux session of folder, and reports whether it
+// runs. It is named after the folder; when a session of that name runs in
+// another folder (src and app are common names), the name takes a suffix
+// from the folder's path.
+func (s *Service) tmuxSessionFor(ctx context.Context, folder string) (name string, running bool) {
+	base := tmuxNameFor(folder)
+	sum := sha256.Sum256([]byte(canonical(folder)))
+	for _, name = range []string{base, base + "-" + hex.EncodeToString(sum[:3])} {
+		out, err := s.output(ctx, commandTimeout, s.tmuxBin, "display-message", "-p", "-t", "="+name, "#{session_path}")
+		if err != nil {
+			// No such session.
+			return name, false
+		}
+		if samePath(strings.TrimSpace(string(out)), folder) {
+			return name, true
+		}
+	}
+	// The suffixed name runs elsewhere too: a window there still starts in
+	// folder.
+	return name, true
+}
+
 // validTerminal reports whether terminal is TerminalBuiltin without an app
 // or TerminalApp.
 func validTerminal(terminal, app string) bool {
@@ -167,6 +191,10 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error
 		}
 		tmuxOf = repo
 		folder = s.worktreePath(repo, req.Branch)
+		// Checked before git makes the worktree, which would stay.
+		if !plainPath(folder) {
+			return Created{}, ErrFolderNotPlain
+		}
 	}
 	// Cleanup waits while a session starts in its worktree, and refuses
 	// for a minute after: the new claude shows in the live scan only
@@ -196,10 +224,10 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error
 	}
 	if req.Tmux {
 		// The folder's tmux session: a running one gets a new window.
-		name := tmuxNameFor(tmuxOf)
-		created.TmuxSession = name
 		// "=" matches the session name exactly, not as a prefix.
-		if _, err := s.output(ctx, commandTimeout, s.tmuxBin, "has-session", "-t", "="+name); err == nil {
+		name, running := s.tmuxSessionFor(ctx, tmuxOf)
+		created.TmuxSession = name
+		if running {
 			// tmux 3.0 and later run a command given as several
 			// arguments directly, without a shell.
 			args := append([]string{"new-window", "-t", "=" + name + ":", "-c", created.Path}, claudeArgv...)
