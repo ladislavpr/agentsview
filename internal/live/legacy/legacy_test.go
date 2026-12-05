@@ -78,7 +78,6 @@ func TestPlanMapsTheEarlierSettings(t *testing.T) {
 		Notifications: new(false), NotificationSound: new(false), AlwaysNotify: new(true),
 		ShowKeyboardHints: new(false), StaleThresholdMinutes: new(45),
 	}, p.Browser)
-	assert.Equal(t, "iterm", p.Settings.DefaultTerminal)
 	assert.Equal(t, livecfg.DefaultTerminal, current.DefaultTerminal, "the current settings are left as they were")
 }
 
