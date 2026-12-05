@@ -67,6 +67,7 @@
   "palette_live_resume": "Reanudar",
   "palette_live_resume_title": "Reanudar esta sesión donde se abren las sesiones nuevas (Cmd o Ctrl+Enter)",
   "palette_live_resume_failed": "No se pudo reanudar en {terminal}: {detail}",
+  "live_resume_running": "Esta sesión ya se está ejecutando o se reanudó hace un momento: enfoca su terminal.",
   "live_action_approve_failed": "No se pudo aprobar: {detail}",
   "live_action_reject_failed": "No se pudo rechazar: {detail}",
   "live_action_reply_failed": "No se pudo enviar la respuesta: {detail}",

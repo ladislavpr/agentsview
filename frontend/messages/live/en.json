@@ -67,6 +67,7 @@
   "palette_live_resume": "Resume",
   "palette_live_resume_title": "Resume this session where new sessions open (Cmd or Ctrl+Enter)",
   "palette_live_resume_failed": "Couldn't resume in {terminal}: {detail}",
+  "live_resume_running": "This session runs already, or was resumed moments ago: focus its terminal instead.",
   "live_action_approve_failed": "Couldn't approve: {detail}",
   "live_action_reject_failed": "Couldn't reject: {detail}",
   "live_action_reply_failed": "Couldn't send the reply: {detail}",

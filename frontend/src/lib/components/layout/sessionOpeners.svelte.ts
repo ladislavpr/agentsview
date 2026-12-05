@@ -7,7 +7,7 @@ import {
   type Opener,
   type ResumeRequest,
 } from "../../api/generated/index";
-import { isAbortError } from "../../api/runtime.js";
+import { ApiError, isAbortError } from "../../api/runtime.js";
 import { m } from "../../i18n/index.js";
 import { messages as messagesStore } from "../../stores/messages.svelte.js";
 import { sync } from "../../stores/sync.svelte.js";
@@ -252,10 +252,21 @@ export class SessionOpeners {
         );
         return;
       }
-    } catch {
+    } catch (err) {
+      if (this.refusedAsRunning(err)) return;
       // Fall back to local command build.
     }
     await this.copyLocalResumeCommand(session);
+  }
+
+  /** The server refused a second claude on a session that runs: says so,
+   * and never hands out the command that would start it. */
+  private refusedAsRunning(err: unknown): boolean {
+    if (!(err instanceof ApiError && err.status === 409 && err.code === "session_running")) {
+      return false;
+    }
+    this.showFeedback(m.live_resume_running(), "error");
+    return true;
   }
 
   async resumeHere() {
@@ -341,7 +352,8 @@ export class SessionOpeners {
         );
         return;
       }
-    } catch {
+    } catch (err) {
+      if (this.refusedAsRunning(err)) return;
       // Fall back to local command build.
     }
     await this.copyLocalResumeCommand(session);

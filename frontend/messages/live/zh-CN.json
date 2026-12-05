@@ -67,6 +67,7 @@
   "palette_live_resume": "恢复",
   "palette_live_resume_title": "在新会话打开的位置恢复此会话 (Cmd 或 Ctrl+Enter)",
   "palette_live_resume_failed": "无法在 {terminal} 中恢复：{detail}",
+  "live_resume_running": "此会话已在运行，或刚刚已恢复：请切换到它的终端。",
   "live_action_approve_failed": "无法批准：{detail}",
   "live_action_reject_failed": "无法拒绝：{detail}",
   "live_action_reply_failed": "无法发送回复：{detail}",

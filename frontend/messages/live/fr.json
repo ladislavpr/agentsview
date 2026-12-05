@@ -67,6 +67,7 @@
   "palette_live_resume": "Reprendre",
   "palette_live_resume_title": "Reprendre cette session là où s'ouvrent les nouvelles sessions (Cmd ou Ctrl+Entrée)",
   "palette_live_resume_failed": "Impossible de reprendre dans {terminal} : {detail}",
+  "live_resume_running": "Cette session tourne déjà ou vient d'être reprise : affichez plutôt son terminal.",
   "live_action_approve_failed": "Impossible d'approuver : {detail}",
   "live_action_reject_failed": "Impossible de refuser : {detail}",
   "live_action_reply_failed": "Impossible d'envoyer la réponse : {detail}",

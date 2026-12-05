@@ -67,6 +67,7 @@
   "palette_live_resume": "재개",
   "palette_live_resume_title": "새 세션이 열리는 곳에서 이 세션 재개 (Cmd 또는 Ctrl+Enter)",
   "palette_live_resume_failed": "{terminal}에서 재개하지 못했습니다: {detail}",
+  "live_resume_running": "이 세션은 이미 실행 중이거나 방금 재개되었습니다. 해당 터미널로 이동하세요.",
   "live_action_approve_failed": "승인하지 못했습니다: {detail}",
   "live_action_reject_failed": "거부하지 못했습니다: {detail}",
   "live_action_reply_failed": "답장을 보내지 못했습니다: {detail}",

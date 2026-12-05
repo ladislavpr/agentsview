@@ -904,6 +904,33 @@ describe("SessionBreadcrumb", () => {
     messages.clear();
   });
 
+  it("never copies the resume command of a session that runs", async () => {
+    vi.mocked(copyToClipboard).mockClear();
+    sessionsService.postApiV1SessionsByIdResume.mockRejectedValue(
+      new ApiError(409, "the session is running", "session_running"),
+    );
+    const component = mount(SessionBreadcrumb, {
+      target: document.body,
+      props: { session: makeSession("claude"), onBack: () => {} },
+    });
+    try {
+      await tick();
+      document.querySelector<HTMLButtonElement>(".resume-btn")?.click();
+      await tick();
+      Array.from(document.querySelectorAll<HTMLButtonElement>(".open-menu-item"))
+        .find((button) => button.textContent?.includes("Default terminal"))!
+        .click();
+      await vi.waitFor(() =>
+        expect(document.querySelector(".resume-btn")?.textContent).toContain(
+          "This session runs already",
+        ),
+      );
+      expect(copyToClipboard).not.toHaveBeenCalled();
+    } finally {
+      unmount(component);
+    }
+  });
+
   it("pins the active model when the backend resume request fails", async () => {
     vi.mocked(copyToClipboard).mockClear();
     messages.sessionId = "run:123456789abcdef";

@@ -67,6 +67,7 @@
   "palette_live_resume": "Davam et",
   "palette_live_resume_title": "Bu sessiyanı yeni sessiyaların açıldığı yerdə davam etdir (Cmd və ya Ctrl+Enter)",
   "palette_live_resume_failed": "{terminal} daxilində davam etdirmək alınmadı: {detail}",
+  "live_resume_running": "Bu sessiya artıq işləyir və ya bir az əvvəl davam etdirilib: onun terminalına keçin.",
   "live_action_approve_failed": "Təsdiqləmək alınmadı: {detail}",
   "live_action_reject_failed": "Rədd etmək alınmadı: {detail}",
   "live_action_reply_failed": "Cavabı göndərmək alınmadı: {detail}",

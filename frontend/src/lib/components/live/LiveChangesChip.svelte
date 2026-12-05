@@ -38,7 +38,10 @@
   const actionState = $derived(liveNextActions.state(session.id));
   const key = $derived(actionKey(kind, changes.path));
   let reviewing = $state(false);
-  const unnamed = $derived(changes.other_files - changes.other_paths.length);
+  /** The changes as the dialog opened: what the user reads is what is
+   * sent, while the card's list moves on. */
+  let reviewed = $state({ files: 0, paths: [] as string[] });
+  const unnamed = $derived(reviewed.files - reviewed.paths.length);
   const sent = $derived(actionable && actionState.done === key);
   const busy = $derived(actionState.busy === key);
   const tip = $derived(
@@ -54,14 +57,18 @@
   function commit(event: MouseEvent) {
     // The chip sits on the card: the click must not also select it.
     event.stopPropagation();
-    if (own) void liveNextActions.send(session.id, "commit", changes.path);
-    else reviewing = true;
+    if (own) {
+      void liveNextActions.send(session.id, "commit", changes.path);
+      return;
+    }
+    reviewed = { files: changes.other_files, paths: [...changes.other_paths] };
+    reviewing = true;
   }
 
   function commitAll() {
     reviewing = false;
     // The server asks the session only while these are still the changes.
-    void liveNextActions.send(session.id, "commit_all", changes.path, [...changes.other_paths]);
+    void liveNextActions.send(session.id, "commit_all", changes.path, reviewed.paths);
   }
 </script>
 
@@ -103,11 +110,11 @@
         <p>
           {m.live_commit_all_body({
             repo: changes.path,
-            countLabel: formatCount(changes.other_files),
+            countLabel: formatCount(reviewed.files),
           })}
         </p>
         <ul class="live-commit-all__files">
-          {#each changes.other_paths as path (path)}
+          {#each reviewed.paths as path (path)}
             <li>{path}</li>
           {/each}
           {#if unnamed > 0}

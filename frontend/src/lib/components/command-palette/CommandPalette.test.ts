@@ -145,6 +145,13 @@ vi.mock("../../stores/liveServerSettings.svelte.js", () => ({
   liveServerSettings: mockLiveServerSettings,
 }));
 
+const mockFlash = vi.hoisted(() => vi.fn());
+
+vi.mock("@kenn-io/kit-ui", async (original) => ({
+  ...(await original<typeof import("@kenn-io/kit-ui")>()),
+  showFlash: mockFlash,
+}));
+
 vi.mock("../../stores/live.svelte.js", () => ({
   liveSessions: mockLiveSessions,
 }));
@@ -1469,6 +1476,36 @@ describe("CommandPalette live actions", () => {
       unmount(component);
     },
   );
+
+  it("says a session runs already when the server refuses its resume", async () => {
+    mockLiveServerSettings.load.mockResolvedValue({ default_terminal: "iterm" });
+    mockSessionsService.postApiV1SessionsByIdResume.mockRejectedValueOnce(
+      new ApiError(409, "the session is running", "session_running"),
+    );
+    const component = mount(CommandPalette, { target: document.body });
+    await tick();
+
+    liveCells()[1]!.click();
+    await vi.waitFor(() =>
+      expect(mockFlash).toHaveBeenCalledWith(expect.stringContaining("This session runs already"), {
+        tone: "danger",
+      }),
+    );
+
+    unmount(component);
+  });
+
+  it("offers Resume, not Focus, on a session whose process finished", async () => {
+    mockLiveSessions.byId = new Map([
+      ["running-1", { id: "running-1", status: "finished", stale: false }],
+    ]);
+    const component = mount(CommandPalette, { target: document.body });
+    await tick();
+
+    expect(liveCells()[0]?.getAttribute("aria-label")).toBe("Resume");
+
+    unmount(component);
+  });
 
   it("runs the selected row's action with Cmd or Ctrl+Enter", async () => {
     const component = mount(CommandPalette, { target: document.body });

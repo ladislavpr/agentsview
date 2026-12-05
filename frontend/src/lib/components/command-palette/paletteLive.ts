@@ -1,5 +1,6 @@
 import { showFlash } from "@kenn-io/kit-ui";
 import { SessionsService, type ResumeRequest } from "../../api/generated/index.js";
+import { ApiError } from "../../api/runtime.js";
 import { m } from "../../i18n/index.js";
 import { liveSessions } from "../../stores/live.svelte.js";
 import { liveControl } from "../../stores/liveControl.svelte.js";
@@ -29,7 +30,9 @@ export function paletteLiveAction(sessionId: string, agent: string): PaletteLive
   // Until a snapshot says which sessions run, a running one would read as
   // ended and offer a second claude on its transcript.
   if (!liveSessions.scannedAt || liveSessions.unavailable) return null;
-  if (liveSessions.byId.has(sessionId)) return "focus";
+  const live = liveSessions.byId.get(sessionId);
+  // A finished one's process is gone: it resumes.
+  if (live && live.status !== "finished") return "focus";
   // Remote sessions ("~" in the ID) cannot be resumed here.
   if (agent === "claude" && !sessionId.includes("~")) return "resume";
   return null;
@@ -72,6 +75,10 @@ async function resumeIn(sessionId: string, opener: string, name: string): Promis
     }
     detail = resp.error || m.session_breadcrumb_failed();
   } catch (err) {
+    if (err instanceof ApiError && err.status === 409 && err.code === "session_running") {
+      showFlash(m.live_resume_running(), { tone: "danger" });
+      return;
+    }
     detail = failureMessage(err);
   }
   showFlash(m.palette_live_resume_failed({ terminal: name, detail }), { tone: "danger" });

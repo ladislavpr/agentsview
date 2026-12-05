@@ -67,6 +67,7 @@
   "palette_live_resume": "再開",
   "palette_live_resume_title": "新しいセッションが開く場所でこのセッションを再開 (Cmd または Ctrl+Enter)",
   "palette_live_resume_failed": "{terminal} で再開できませんでした: {detail}",
+  "live_resume_running": "このセッションはすでに実行中か、少し前に再開されました。そのターミナルにフォーカスしてください。",
   "live_action_approve_failed": "承認できませんでした: {detail}",
   "live_action_reject_failed": "拒否できませんでした: {detail}",
   "live_action_reply_failed": "返信を送信できませんでした: {detail}",
