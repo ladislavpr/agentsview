@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -158,7 +159,11 @@ func TestChangedFilesRunsOneGitStatusPerRepoAtATime(t *testing.T) {
 	started := make(chan struct{}, 8)
 	var mu sync.Mutex
 	calls := 0
-	git := func(_ context.Context, _ string, _ ...string) ([]byte, error) {
+	git := func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		if slices.Contains(args, "config") {
+			// No filter drivers.
+			return nil, exitCodeError{code: 1}
+		}
 		mu.Lock()
 		calls++
 		mu.Unlock()

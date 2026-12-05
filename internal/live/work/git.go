@@ -325,9 +325,13 @@ func (g *gitInfo) mainWorktree(ctx context.Context, root string) string {
 func (g *gitInfo) readChangedFiles(ctx context.Context, root string) changedFiles {
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
+	off, ok := g.filtersOff(ctx, root)
+	if !ok {
+		return changedFiles{}
+	}
 	// -z: raw paths (no quoting), NUL-separated; status lines start with a
 	// space, so no trimming.
-	out, err := g.git(ctx, root, "status", "--porcelain", "-z")
+	out, err := g.git(ctx, root, append(off, "status", "--porcelain", "-z")...)
 	if err != nil {
 		return changedFiles{}
 	}
@@ -501,4 +505,46 @@ func dropStale[V any](m map[string]cached[V], now time.Time) {
 			delete(m, k)
 		}
 	}
+}
+
+// filtersOff returns `-c` options that turn off every filter driver the
+// repo at root configures. `git status` runs a driver's clean command on
+// files whose index entry is stale, and the repo's config is not trusted
+// (see gitSafetyArgs); reading the config runs nothing. ok is false when
+// the config cannot be read, or names a driver the options cannot
+// express.
+func (g *gitInfo) filtersOff(ctx context.Context, root string) (args []string, ok bool) {
+	out, err := g.git(ctx, root, "config", "-z", "--get-regexp", `^filter\.`)
+	if err != nil {
+		// Exit status 1: no filter.* keys.
+		return nil, exitCode(err) == 1
+	}
+	seen := map[string]bool{}
+	for entry := range strings.SplitSeq(string(out), "\x00") {
+		key, _, _ := strings.Cut(entry, "\n")
+		name, ok := strings.CutPrefix(key, "filter.")
+		if !ok {
+			continue
+		}
+		dot := strings.LastIndexByte(name, '.')
+		if dot <= 0 {
+			// filter.<var> with no driver name configures nothing.
+			continue
+		}
+		name = name[:dot]
+		if seen[name] {
+			continue
+		}
+		// `-c` splits at the first "=", so a name holding one cannot be
+		// set; such a repo goes without a status.
+		if strings.Contains(name, "=") {
+			return nil, false
+		}
+		seen[name] = true
+		args = append(args,
+			"-c", "filter."+name+".clean=",
+			"-c", "filter."+name+".process=",
+			"-c", "filter."+name+".required=false")
+	}
+	return args, true
 }

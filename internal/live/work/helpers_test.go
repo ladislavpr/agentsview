@@ -72,6 +72,9 @@ func (f *fakeGit) run(_ context.Context, dir string, args ...string) ([]byte, er
 			return []byte(strconv.Itoa(n) + "\n"), nil
 		}
 		return nil, exitCodeError{code: 128}
+	case cmd == `config -z --get-regexp ^filter\.`:
+		// No filter drivers.
+		return nil, exitCodeError{code: 1}
 	case cmd == "status --porcelain -z":
 		entries, ok := f.status[dir]
 		if !ok {

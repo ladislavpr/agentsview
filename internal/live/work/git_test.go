@@ -145,6 +145,52 @@ func TestReadChangedFilesNeverRunsAPlantedFSMonitor(t *testing.T) {
 	assert.NoFileExists(t, marker, "git status ran the repo's fsmonitor hook")
 }
 
+func TestReadChangedFilesNeverRunsAPlantedFilterDriver(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the planted drivers are shell commands")
+	}
+	git := newRealGit(t)
+	base := tempBase(t)
+	repo := filepath.Join(base, "repo")
+	require.NoError(t, os.Mkdir(repo, 0o755))
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	require.NoError(t, os.WriteFile(filepath.Join(repo, ".gitattributes"),
+		[]byte("cleaned.ts filter=plain\nprocessed.ts filter=a.dotted.name\n"), 0o600))
+	gitIn(t, repo, "add", ".gitattributes")
+	commitFile(t, repo, "cleaned.ts")
+	commitFile(t, repo, "processed.ts")
+	// A file whose size is unchanged but whose time is not is read
+	// through its driver to compare: git status would run both.
+	later := time.Now().Add(time.Hour)
+	for _, name := range []string{"cleaned.ts", "processed.ts"} {
+		require.NoError(t, os.Chtimes(filepath.Join(repo, name), later, later))
+	}
+	commitFile(t, repo, "base")
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "base"), []byte("edited"), 0o600))
+	cleanMarker := filepath.Join(base, "clean-ran")
+	processMarker := filepath.Join(base, "process-ran")
+	gitIn(t, repo, "config", "filter.plain.clean", "touch '"+cleanMarker+"'; cat")
+	gitIn(t, repo, "config", "filter.a.dotted.name.process", "touch '"+processMarker+"'")
+	gitIn(t, repo, "config", "filter.a.dotted.name.required", "true")
+	g := newGitInfo(git.runner, nil, time.Now)
+
+	got := g.readChangedFiles(t.Context(), repo)
+
+	require.True(t, got.ok)
+	assert.Equal(t, []string{filepath.Join(repo, "base")}, got.files)
+	assert.NoFileExists(t, cleanMarker, "git status ran the repo's clean filter")
+	assert.NoFileExists(t, processMarker, "git status ran the repo's process filter")
+}
+
+func TestReadChangedFilesSkipsARepoWhoseFilterCannotBeTurnedOff(t *testing.T) {
+	git := newRealGit(t)
+	repo := newRepo(t)
+	gitIn(t, repo, "config", "filter.a=b.clean", "cat")
+	g := newGitInfo(git.runner, nil, time.Now)
+
+	assert.False(t, g.readChangedFiles(t.Context(), repo).ok)
+}
+
 func TestRepoRootAndMainWorktreeAreAskedAgainAfterFiveMinutes(t *testing.T) {
 	git := newRealGit(t)
 	dir := tempBase(t)
