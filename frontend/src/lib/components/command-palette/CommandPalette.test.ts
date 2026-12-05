@@ -106,6 +106,37 @@ vi.mock("../../api/generated/index.js", async (importOriginal) => {
   };
 });
 
+// Agent Session Control: running sessions, and the actions on them.
+const { mockLiveSessions, mockRelease, mockLiveControl, mockSessionTerminal } = vi.hoisted(() => {
+  const release = vi.fn();
+  return {
+    mockRelease: release,
+    mockLiveSessions: {
+      byId: new Map<string, { id: string; status: string; stale: boolean }>(),
+      retain: vi.fn(() => release),
+    },
+    mockLiveControl: {
+      run: vi.fn(async () => true),
+      state: vi.fn(() => ({ busy: null, done: null, error: null })),
+    },
+    mockSessionTerminal: {
+      resumeHere: vi.fn(async () => null),
+    },
+  };
+});
+
+vi.mock("../../stores/live.svelte.js", () => ({
+  liveSessions: mockLiveSessions,
+}));
+
+vi.mock("../../stores/liveControl.svelte.js", () => ({
+  liveControl: mockLiveControl,
+}));
+
+vi.mock("../../stores/sessionTerminal.svelte.js", () => ({
+  sessionTerminal: mockSessionTerminal,
+}));
+
 // @ts-ignore
 import CommandPalette from "./CommandPalette.svelte";
 
@@ -1279,5 +1310,162 @@ describe("CommandPalette", () => {
     expect(mark?.textContent).toBe("needle");
 
     unmount(component);
+  });
+});
+
+describe("CommandPalette live actions", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    document.body.replaceChildren();
+    Element.prototype.scrollIntoView = vi.fn();
+    mockSearchStore.results = [];
+    mockSearchStore.isSearching = false;
+    mockSearchStore.error = null;
+    mockSearchStore.mode = "fulltext";
+    mockEmbeddingsService.getApiV1EmbeddingsStatus.mockImplementation(() => new Promise(() => {}));
+    mockUi.activeModal = "commandPalette";
+    mockSessions.filters.project = "";
+    // A running Claude session, a stopped one, and one of another agent.
+    mockSessions.sessions = [
+      makeSession("running-1", "claude"),
+      makeSession("stopped-1", "claude"),
+      makeSession("s3", "cursor"),
+    ];
+    mockLiveSessions.byId = new Map([
+      ["running-1", { id: "running-1", status: "working", stale: false }],
+    ]);
+  });
+
+  function pressOnInput(key: string, init: KeyboardEventInit = {}) {
+    const input = document.querySelector<HTMLInputElement>(".palette-input")!;
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+    );
+  }
+
+  function activeCell(): HTMLElement | null {
+    const input = document.querySelector<HTMLInputElement>(".palette-input")!;
+    const id = input.getAttribute("aria-activedescendant");
+    return id ? document.getElementById(id) : null;
+  }
+
+  function liveCells(): HTMLElement[] {
+    return Array.from(document.querySelectorAll<HTMLElement>(".item-live"));
+  }
+
+  it("offers Focus on running sessions and Resume on stopped Claude sessions", async () => {
+    const component = mount(CommandPalette, { target: document.body });
+    await tick();
+
+    const rows = Array.from(document.querySelectorAll<HTMLElement>(".palette-row"));
+    expect(rows[0]?.querySelector(".item-live")?.getAttribute("aria-label")).toBe("Focus terminal");
+    expect(rows[1]?.querySelector(".item-live")?.getAttribute("aria-label")).toBe("Resume here");
+    expect(rows[2]?.querySelector(".item-live")).toBeNull();
+    expect(mockLiveSessions.retain).toHaveBeenCalledOnce();
+
+    unmount(component);
+    expect(mockRelease).toHaveBeenCalledOnce();
+  });
+
+  it("focuses a running session's terminal without opening its transcript", async () => {
+    const component = mount(CommandPalette, { target: document.body });
+    await tick();
+
+    liveCells()[0]!.click();
+    await tick();
+
+    expect(mockLiveControl.run).toHaveBeenCalledWith("running-1", "focus");
+    expect(mockRouter.navigateToSession).not.toHaveBeenCalled();
+    expect(mockUi.activeModal).toBeNull();
+
+    unmount(component);
+  });
+
+  it("resumes a stopped Claude session on its page", async () => {
+    const component = mount(CommandPalette, { target: document.body });
+    await tick();
+
+    liveCells()[1]!.click();
+    await tick();
+
+    expect(mockRouter.navigateToSession).toHaveBeenCalledWith("stopped-1");
+    expect(mockSessionTerminal.resumeHere).toHaveBeenCalledWith("stopped-1");
+    expect(mockLiveControl.run).not.toHaveBeenCalled();
+    expect(mockUi.activeModal).toBeNull();
+
+    unmount(component);
+  });
+
+  it("runs the selected row's action with Cmd or Ctrl+Enter", async () => {
+    const component = mount(CommandPalette, { target: document.body });
+    await tick();
+
+    pressOnInput("Enter", { metaKey: true });
+    await tick();
+    expect(mockLiveControl.run).toHaveBeenCalledWith("running-1", "focus");
+    expect(mockRouter.navigateToSession).not.toHaveBeenCalled();
+
+    unmount(component);
+  });
+
+  it("leaves the palette open on Ctrl+Enter for a row without an action", async () => {
+    const component = mount(CommandPalette, { target: document.body });
+    await tick();
+
+    pressOnInput("ArrowDown");
+    pressOnInput("ArrowDown");
+    await tick();
+    pressOnInput("Enter", { ctrlKey: true });
+    await tick();
+
+    expect(mockLiveControl.run).not.toHaveBeenCalled();
+    expect(mockSessionTerminal.resumeHere).not.toHaveBeenCalled();
+    expect(mockRouter.navigateToSession).not.toHaveBeenCalled();
+    expect(mockUi.activeModal).toBe("commandPalette");
+
+    unmount(component);
+  });
+
+  it("reaches the action cell with the arrows, before the copy cell on search results", async () => {
+    mockSearchStore.results = [
+      makeSearchResult({ session_id: "running-1", agent: "claude" }),
+      makeSearchResult({ session_id: "codex:other000000", agent: "codex" }),
+    ];
+    const component = mount(CommandPalette, { target: document.body });
+    await enterSearchQuery("match");
+    document.querySelector<HTMLInputElement>(".palette-input")!.setSelectionRange(5, 5);
+
+    pressOnInput("ArrowRight");
+    await tick();
+    expect(activeCell()?.classList.contains("item-live")).toBe(true);
+    expect(activeCell()?.getAttribute("aria-selected")).toBe("true");
+
+    pressOnInput("ArrowRight");
+    await tick();
+    expect(activeCell()?.classList.contains("item-id")).toBe(true);
+
+    // The next row has no action: the copy cell stays selected.
+    pressOnInput("ArrowDown");
+    await tick();
+    expect(activeCell()?.classList.contains("item-id")).toBe(true);
+    pressOnInput("ArrowLeft");
+    await tick();
+    expect(activeCell()?.classList.contains("palette-item")).toBe(true);
+
+    pressOnInput("ArrowUp");
+    pressOnInput("ArrowRight");
+    await tick();
+    pressOnInput("Enter");
+    await tick();
+    expect(mockLiveControl.run).toHaveBeenCalledWith("running-1", "focus");
+    expect(mockSearchStore.retain).not.toHaveBeenCalled();
+    expect(mockUi.activeModal).toBeNull();
+
+    unmount(component);
+    expect(mockSearchStore.retain).toHaveBeenCalledWith({
+      query: "match",
+      project: "",
+      selectedIndex: 0,
+    });
   });
 });

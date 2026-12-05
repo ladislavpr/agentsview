@@ -10,7 +10,7 @@
     type SegmentedControlOption,
   } from "@kenn-io/kit-ui";
   import { EraserIcon, SearchIcon } from "../../icons.js";
-  import { tick, onDestroy, untrack } from "svelte";
+  import { tick, onDestroy, onMount, untrack } from "svelte";
   import { ui } from "../../stores/ui.svelte.js";
   import { sessions } from "../../stores/sessions.svelte.js";
   import { searchStore } from "../../stores/search.svelte.js";
@@ -29,6 +29,9 @@
   import SemanticSetupHelp from "./SemanticSetupHelp.svelte";
   import ProjectTypeahead from "../layout/ProjectTypeahead.svelte";
   import RangePicker from "../shared/RangePicker.svelte";
+  import PaletteLiveCell from "./PaletteLiveCell.svelte";
+  import { paletteLiveAction, runPaletteLiveAction } from "./paletteLive.js";
+  import { liveSessions } from "../../stores/live.svelte.js";
   import type { Session } from "../../api/types.js";
   import type {
     PaletteSearchResult,
@@ -64,8 +67,10 @@
   const restored = searchStore.restore();
   let project = $state(restored?.project ?? sessions.filters.project);
   let selectedIndex: number = $state(restored?.selectedIndex ?? 0);
-  // 0: the result itself; 1: its copy-session-ID cell.
-  let selectedColumn = $state<0 | 1>(0);
+  // The cells of a row: the result itself; its Focus or Resume cell, when
+  // it has one; its copy-session-ID cell, on search results.
+  type PaletteCell = "open" | "live" | "copy";
+  let selectedCell = $state<PaletteCell>("open");
   const uid = $props.id();
   const gridId = `${uid}-results`;
   let inputValue: string = $state(restored?.query ?? "");
@@ -141,16 +146,31 @@
   }
   let resultsListed = $derived(areResultsListed());
 
-  // Only search results have a copy cell.
-  let activeColumn = $derived<0 | 1>(
-    selectedColumn === 1 &&
-      showSearchResults &&
-      resultsListed &&
-      selectedIndex >= 0 &&
-      selectedIndex < searchStore.results.length
-      ? 1
-      : 0,
+  // The session of a listed row, from search results or recent sessions.
+  function rowSession(index: number): { id: string; agent: string } | null {
+    if (showSearchResults) {
+      const result = searchStore.results[index];
+      return result ? { id: result.session_id, agent: result.agent } : null;
+    }
+    return recentSessions[index] ?? null;
+  }
+
+  function rowCells(index: number): PaletteCell[] {
+    const session = rowSession(index);
+    const cells: PaletteCell[] = ["open"];
+    if (session && paletteLiveAction(session.id, session.agent)) cells.push("live");
+    if (showSearchResults) cells.push("copy");
+    return cells;
+  }
+
+  let activeCell = $derived<PaletteCell>(
+    resultsListed && selectedIndex >= 0 && selectedIndex < totalItems && rowCells(selectedIndex).includes(selectedCell)
+      ? selectedCell
+      : "open",
   );
+
+  // Running sessions are known from the live stream while the palette is open.
+  onMount(() => liveSessions.retain());
 
   // A shorter result list can leave the selection past its end; keep it on
   // a row that exists so the input's active cell and Enter still work.
@@ -159,15 +179,15 @@
     if (selectedIndex > last) selectedIndex = last;
   });
 
-  function cellId(row: number, column: 0 | 1): string {
-    return `${uid}-cell-${row}-${column}`;
+  function cellId(row: number, cell: PaletteCell): string {
+    return `${uid}-cell-${row}-${cell}`;
   }
 
   function handleInput(e: Event) {
     const target = e.target as HTMLInputElement;
     inputValue = target.value;
     selectedIndex = 0;
-    selectedColumn = 0;
+    selectedCell = "open";
 
     if (isServerSearchQuery(inputValue)) {
       searchStore.search(inputValue, project);
@@ -182,7 +202,7 @@
     inputValue = "";
     project = sessions.filters.project;
     selectedIndex = 0;
-    selectedColumn = 0;
+    selectedCell = "open";
     searchStore.clear();
     searchStore.resetSort();
     searchStore.resetRange();
@@ -191,11 +211,14 @@
 
   // Result rows form a grid the input controls (the ARIA combobox pattern):
   // focus stays in the input, and arrows move the active cell. Column 0
-  // opens the result; column 1, on search results, copies its session ID.
+  // opens the result; the live cell focuses or resumes its session, as
+  // Cmd or Ctrl+Enter does from any cell; the copy cell copies its ID.
   function handleKeydown(e: KeyboardEvent) {
     // While a search runs, the store still holds the previous results, which
     // are not shown; arrows and Enter must not act on those hidden rows.
     const listed = areResultsListed();
+    const cells = listed ? rowCells(selectedIndex) : ["open"];
+    const at = cells.indexOf(activeCell);
     if ((e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter") && !listed) {
       e.preventDefault();
     } else if (e.key === "ArrowDown") {
@@ -204,26 +227,40 @@
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       selectedIndex = Math.max(selectedIndex - 1, 0);
-    } else if (e.key === "ArrowRight" && activeColumn === 0 && showSearchResults && listed) {
+    } else if (e.key === "ArrowRight" && at < cells.length - 1) {
       // Only past the end of the text, so the caret still moves within it.
       const input = e.currentTarget as HTMLInputElement;
       const end = input.value.length;
       if (input.selectionStart === end && input.selectionEnd === end) {
         e.preventDefault();
-        selectedColumn = 1;
+        selectedCell = cells[at + 1] as PaletteCell;
       }
-    } else if (e.key === "ArrowLeft" && activeColumn === 1) {
+    } else if (e.key === "ArrowLeft" && at > 0) {
       e.preventDefault();
-      selectedColumn = 0;
+      selectedCell = cells[at - 1] as PaletteCell;
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (activeColumn === 1) {
+      if (e.metaKey || e.ctrlKey || activeCell === "live") {
+        runLive(selectedIndex);
+      } else if (activeCell === "copy") {
         const result = searchStore.results[selectedIndex];
         if (result) copySessionId(result);
       } else {
         selectCurrent();
       }
     }
+  }
+
+  // Focuses or resumes the row's session and closes, keeping the search
+  // for the next open as a picked result does.
+  function runLive(index: number) {
+    if (showSearchResults && searchStore.isSearching) return;
+    const session = rowSession(index);
+    const action = session && paletteLiveAction(session.id, session.agent);
+    if (!session || !action) return;
+    retainSelection(index);
+    close();
+    void runPaletteLiveAction(session.id, action);
   }
 
   function copySessionId(r: PaletteSearchResult) {
@@ -362,7 +399,7 @@
         aria-expanded={resultsListed}
         aria-controls={resultsListed ? gridId : undefined}
         aria-activedescendant={resultsListed && selectedIndex >= 0
-          ? cellId(selectedIndex, activeColumn)
+          ? cellId(selectedIndex, activeCell)
           : undefined}
         placeholder={m.command_palette_placeholder()}
         value={inputValue}
@@ -388,7 +425,7 @@
         onchange={(value) => {
           searchStore.setMode(value as SearchMode);
           selectedIndex = 0;
-          selectedColumn = 0;
+          selectedCell = "open";
         }}
         ariaLabel={m.command_palette_search_mode_label()}
       />
@@ -400,7 +437,7 @@
             project = value;
             searchStore.search(inputValue, project);
             selectedIndex = 0;
-            selectedColumn = 0;
+            selectedCell = "open";
           }}
         />
         <RangePicker
@@ -408,7 +445,7 @@
           onSelect={(selection) => {
             searchStore.setRange(selection);
             selectedIndex = 0;
-            selectedColumn = 0;
+            selectedCell = "open";
           }}
           align="right"
         />
@@ -421,7 +458,7 @@
             class:active={searchStore.sort === "relevance"}
             aria-pressed={searchStore.sort === "relevance"}
             onmousedown={(e: MouseEvent) => e.preventDefault()}
-            onclick={() => { searchStore.setSort("relevance"); selectedIndex = 0; selectedColumn = 0; }}
+            onclick={() => { searchStore.setSort("relevance"); selectedIndex = 0; selectedCell = "open"; }}
           >{m.command_palette_relevance()}</button>
           <button
             type="button"
@@ -429,7 +466,7 @@
             class:active={searchStore.sort === "recency"}
             aria-pressed={searchStore.sort === "recency"}
             onmousedown={(e: MouseEvent) => e.preventDefault()}
-            onclick={() => { searchStore.setSort("recency"); selectedIndex = 0; selectedColumn = 0; }}
+            onclick={() => { searchStore.setSort("recency"); selectedIndex = 0; selectedCell = "open"; }}
           >{m.command_palette_recency()}</button>
         </div>
       {/if}
@@ -488,7 +525,7 @@
                 onclick={() => {
                   inputRef?.focus();
                   selectedIndex = 0;
-                  selectedColumn = 0;
+                  selectedCell = "open";
                   searchStore.retry();
                 }}
               />
@@ -503,20 +540,22 @@
           <div role="grid" id={gridId} aria-label={m.command_palette_search_results()}>
             {#each searchStore.results as result, i}
               {@const shortId = stripIdPrefix(result.session_id, result.agent).slice(0, 8)}
+              {@const liveAction = paletteLiveAction(result.session_id, result.agent)}
               <div class="palette-row" role="row">
                 <button
                   type="button"
                   role="gridcell"
-                  id={cellId(i, 0)}
+                  id={cellId(i, "open")}
                   tabindex="-1"
                   class="palette-item has-copy"
+                  class:has-live={liveAction}
                   class:selected={i === selectedIndex}
-                  aria-selected={i === selectedIndex && activeColumn === 0}
+                  aria-selected={i === selectedIndex && activeCell === "open"}
                   onmousedown={(e) => e.preventDefault()}
                   onclick={() => selectSearchResult(result)}
                   onmouseenter={() => {
                     selectedIndex = i;
-                    selectedColumn = 0;
+                    selectedCell = "open";
                   }}
                 >
                   <span class="item-body">
@@ -540,14 +579,24 @@
                     {#if result.timestamp}<span class="item-date">{'\u00a0· '}{formatRelativeTime(result.timestamp, ui.alwaysShowYear)}</span>{/if}
                   </span>
                 </button>
+                {#if liveAction}
+                  <PaletteLiveCell
+                    id={cellId(i, "live")}
+                    sessionId={result.session_id}
+                    action={liveAction}
+                    active={i === selectedIndex && activeCell === "live"}
+                    onrun={() => runLive(i)}
+                    onhover={() => (selectedIndex = i)}
+                  />
+                {/if}
                 <button
                   type="button"
                   role="gridcell"
-                  id={cellId(i, 1)}
+                  id={cellId(i, "copy")}
                   tabindex="-1"
                   class="item-id"
-                  class:active={i === selectedIndex && activeColumn === 1}
-                  aria-selected={i === selectedIndex && activeColumn === 1}
+                  class:active={i === selectedIndex && activeCell === "copy"}
+                  aria-selected={i === selectedIndex && activeCell === "copy"}
                   aria-label={m.command_palette_copy_session_id_value({ id: shortId })}
                   title={m.command_palette_copy_session_id()}
                   onmousedown={(e) => e.preventDefault()}
@@ -564,18 +613,23 @@
           <div role="grid" id={gridId} aria-labelledby="{uid}-recent-label">
             {#each recentSessions as session, i}
               {@const preview = session.display_name ?? normalizeMessagePreview(sessions.view(session).first_message)}
+              {@const liveAction = paletteLiveAction(session.id, session.agent)}
               <div class="palette-row" role="row">
                 <button
                   type="button"
                   role="gridcell"
-                  id={cellId(i, 0)}
+                  id={cellId(i, "open")}
                   tabindex="-1"
                   class="palette-item"
+                  class:has-live={liveAction}
                   class:selected={i === selectedIndex}
-                  aria-selected={i === selectedIndex}
+                  aria-selected={i === selectedIndex && activeCell === "open"}
                   onmousedown={(e) => e.preventDefault()}
                   onclick={() => selectSession(session)}
-                  onmouseenter={() => (selectedIndex = i)}
+                  onmouseenter={() => {
+                    selectedIndex = i;
+                    selectedCell = "open";
+                  }}
                 >
                   <span class="item-body">
                     <span class="item-name">{preview
@@ -587,6 +641,16 @@
                     {formatRelativeTime(session.ended_at ?? session.started_at, ui.alwaysShowYear)}
                   </span>
                 </button>
+                {#if liveAction}
+                  <PaletteLiveCell
+                    id={cellId(i, "live")}
+                    sessionId={session.id}
+                    action={liveAction}
+                    active={i === selectedIndex && activeCell === "live"}
+                    onrun={() => runLive(i)}
+                    onhover={() => (selectedIndex = i)}
+                  />
+                {/if}
               </div>
             {/each}
           </div>
@@ -660,6 +724,7 @@
   .palette-results {
     --palette-fade: 28px;
     --palette-id-width: 72px;
+    --palette-live-width: 96px;
     overflow-y: auto;
     flex: 1;
     padding: 4px 0 var(--palette-fade);
@@ -738,6 +803,19 @@
 
   .palette-item.has-copy {
     padding-right: calc(14px + var(--palette-id-width) + var(--space-4));
+  }
+
+  /* The Focus or Resume cell sits left of the copy-ID cell, if any. */
+  .palette-row {
+    --palette-live-right: 14px;
+  }
+
+  .palette-row:has(.palette-item.has-copy) {
+    --palette-live-right: calc(14px + var(--palette-id-width) + var(--space-4));
+  }
+
+  .palette-item.has-live {
+    padding-right: calc(var(--palette-live-right) + var(--palette-live-width) + var(--space-4));
   }
 
 :global(:root.dark) .item-snippet :global(mark) {
@@ -1035,9 +1113,22 @@
       margin-right: calc(var(--palette-id-width) + var(--space-4));
     }
 
+    .palette-item.has-live {
+      padding-right: 14px;
+    }
+
+    .palette-item.has-live .item-meta {
+      margin-right: calc(var(--palette-live-right) - 14px + var(--palette-live-width) + var(--space-4));
+    }
+
     .item-id {
       top: auto;
       bottom: 7px;
+    }
+
+    .palette-row :global(.item-live) {
+      top: auto;
+      bottom: 5px;
     }
 
     .search-meta {
