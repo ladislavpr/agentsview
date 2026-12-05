@@ -330,8 +330,11 @@ func (g *gitInfo) readChangedFiles(ctx context.Context, root string) changedFile
 		return changedFiles{}
 	}
 	// -z: raw paths (no quoting), NUL-separated; status lines start with a
-	// space, so no trimming.
-	out, err := g.git(ctx, root, append(off, "status", "--porcelain", "-z")...)
+	// space, so no trimming. --ignore-submodules=dirty: git would read the
+	// files of each submodule through the submodule's own drivers, which
+	// filtersOff does not turn off. A submodule moved to another commit is
+	// still listed.
+	out, err := g.git(ctx, root, append(off, "status", "--porcelain", "-z", "--ignore-submodules=dirty")...)
 	if err != nil {
 		return changedFiles{}
 	}
@@ -508,29 +511,39 @@ func dropStale[V any](m map[string]cached[V], now time.Time) {
 }
 
 // filtersOff returns `-c` options that turn off every filter driver the
-// repo at root configures. `git status` runs a driver's clean command on
-// files whose index entry is stale, and the repo's config is not trusted
-// (see gitSafetyArgs); reading the config runs nothing. ok is false when
-// the config cannot be read, or names a driver the options cannot
-// express.
+// repo at root configures in its own config. `git status` runs a driver's
+// clean command on files whose index entry is stale, and the repo's config
+// is not trusted (see gitSafetyArgs); reading the config runs nothing.
+// Drivers from the user's global or system config, such as Git LFS, stay
+// on: without them every stale large file would read as changed. ok is
+// false when the config cannot be read, or names a driver the options
+// cannot express.
 func (g *gitInfo) filtersOff(ctx context.Context, root string) (args []string, ok bool) {
-	out, err := g.git(ctx, root, "config", "-z", "--get-regexp", `^filter\.`)
+	out, err := g.git(ctx, root, "config", "-z", "--show-scope", "--get-regexp", `^filter\.`)
 	if err != nil {
 		// Exit status 1: no filter.* keys.
 		return nil, exitCode(err) == 1
 	}
 	seen := map[string]bool{}
-	for entry := range strings.SplitSeq(string(out), "\x00") {
-		key, _, _ := strings.Cut(entry, "\n")
+	// Each key is two NUL-terminated fields: its scope, then the key and
+	// its value separated by a newline.
+	fields := strings.Split(string(out), "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		if scope := fields[i]; scope == "global" || scope == "system" {
+			continue
+		}
+		key, _, _ := strings.Cut(fields[i+1], "\n")
 		name, ok := strings.CutPrefix(key, "filter.")
 		if !ok {
 			continue
 		}
 		dot := strings.LastIndexByte(name, '.')
-		if dot <= 0 {
+		if dot < 0 {
 			// filter.<var> with no driver name configures nothing.
 			continue
 		}
+		// An empty name (filter..clean) is a driver too: a file whose
+		// attribute is `filter=` runs it.
 		name = name[:dot]
 		if seen[name] {
 			continue

@@ -155,14 +155,15 @@ func TestReadChangedFilesNeverRunsAPlantedFilterDriver(t *testing.T) {
 	require.NoError(t, os.Mkdir(repo, 0o755))
 	gitIn(t, repo, "init", "-q", "-b", "main")
 	require.NoError(t, os.WriteFile(filepath.Join(repo, ".gitattributes"),
-		[]byte("cleaned.ts filter=plain\nprocessed.ts filter=a.dotted.name\n"), 0o600))
+		[]byte("cleaned.ts filter=plain\nprocessed.ts filter=a.dotted.name\nunnamed.ts filter=\n"), 0o600))
 	gitIn(t, repo, "add", ".gitattributes")
 	commitFile(t, repo, "cleaned.ts")
 	commitFile(t, repo, "processed.ts")
+	commitFile(t, repo, "unnamed.ts")
 	// A file whose size is unchanged but whose time is not is read
-	// through its driver to compare: git status would run both.
+	// through its driver to compare: git status would run each.
 	later := time.Now().Add(time.Hour)
-	for _, name := range []string{"cleaned.ts", "processed.ts"} {
+	for _, name := range []string{"cleaned.ts", "processed.ts", "unnamed.ts"} {
 		require.NoError(t, os.Chtimes(filepath.Join(repo, name), later, later))
 	}
 	commitFile(t, repo, "base")
@@ -172,6 +173,8 @@ func TestReadChangedFilesNeverRunsAPlantedFilterDriver(t *testing.T) {
 	gitIn(t, repo, "config", "filter.plain.clean", "touch '"+cleanMarker+"'; cat")
 	gitIn(t, repo, "config", "filter.a.dotted.name.process", "touch '"+processMarker+"'")
 	gitIn(t, repo, "config", "filter.a.dotted.name.required", "true")
+	unnamedMarker := filepath.Join(base, "unnamed-ran")
+	gitIn(t, repo, "config", "filter..clean", "touch '"+unnamedMarker+"'; cat")
 	g := newGitInfo(git.runner, nil, time.Now)
 
 	got := g.readChangedFiles(t.Context(), repo)
@@ -180,6 +183,58 @@ func TestReadChangedFilesNeverRunsAPlantedFilterDriver(t *testing.T) {
 	assert.Equal(t, []string{filepath.Join(repo, "base")}, got.files)
 	assert.NoFileExists(t, cleanMarker, "git status ran the repo's clean filter")
 	assert.NoFileExists(t, processMarker, "git status ran the repo's process filter")
+	assert.NoFileExists(t, unnamedMarker, "git status ran the repo's unnamed filter")
+}
+
+func TestReadChangedFilesNeverRunsAFilterDriverOfASubmodule(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the planted driver is a shell command")
+	}
+	git := newRealGit(t)
+	base := tempBase(t)
+	lib := filepath.Join(base, "lib")
+	require.NoError(t, os.Mkdir(lib, 0o755))
+	gitIn(t, lib, "init", "-q", "-b", "main")
+	require.NoError(t, os.WriteFile(filepath.Join(lib, ".gitattributes"), []byte("cleaned.ts filter=plain\n"), 0o600))
+	gitIn(t, lib, "add", ".gitattributes")
+	commitFile(t, lib, "cleaned.ts")
+	repo := filepath.Join(base, "repo")
+	require.NoError(t, os.Mkdir(repo, 0o755))
+	gitIn(t, repo, "init", "-q", "-b", "main")
+	commitFile(t, repo, "base")
+	gitIn(t, repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", lib, "lib")
+	gitIn(t, repo, "commit", "-qm", "lib")
+	sub := filepath.Join(repo, "lib")
+	marker := filepath.Join(base, "ran")
+	gitIn(t, sub, "config", "filter.plain.clean", "touch '"+marker+"'; cat")
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(sub, "cleaned.ts"), later, later))
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "base"), []byte("edited"), 0o600))
+	g := newGitInfo(git.runner, nil, time.Now)
+
+	got := g.readChangedFiles(t.Context(), repo)
+
+	require.True(t, got.ok)
+	assert.Equal(t, []string{filepath.Join(repo, "base")}, got.files)
+	assert.NoFileExists(t, marker, "git status ran the submodule's clean filter")
+}
+
+func TestFiltersOffKeepsTheUsersOwnDrivers(t *testing.T) {
+	git := newRealGit(t)
+	repo := newRepo(t)
+	// Git LFS installs its driver in the user's global config.
+	gitIn(t, repo, "config", "--global", "filter.lfs.clean", "git-lfs clean -- %f")
+	gitIn(t, repo, "config", "filter.planted.clean", "cat")
+	g := newGitInfo(git.runner, nil, time.Now)
+
+	args, ok := g.filtersOff(t.Context(), repo)
+
+	require.True(t, ok)
+	assert.Equal(t, []string{
+		"-c", "filter.planted.clean=",
+		"-c", "filter.planted.process=",
+		"-c", "filter.planted.required=false",
+	}, args)
 }
 
 func TestReadChangedFilesSkipsARepoWhoseFilterCannotBeTurnedOff(t *testing.T) {

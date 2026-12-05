@@ -30,7 +30,8 @@ type fakeGit struct {
 	// counts maps a ref to `rev-list --count ref..branch`; a missing ref
 	// fails.
 	counts map[string]int
-	// status maps a root to its `git status --porcelain -z` entries.
+	// status maps a root to its `git status --porcelain -z
+	// --ignore-submodules=dirty` entries.
 	status map[string][]string
 	// contains lists "commit branch" pairs where the branch contains the
 	// commit (`merge-base --is-ancestor`).
@@ -72,10 +73,10 @@ func (f *fakeGit) run(_ context.Context, dir string, args ...string) ([]byte, er
 			return []byte(strconv.Itoa(n) + "\n"), nil
 		}
 		return nil, exitCodeError{code: 128}
-	case cmd == `config -z --get-regexp ^filter\.`:
+	case cmd == `config -z --show-scope --get-regexp ^filter\.`:
 		// No filter drivers.
 		return nil, exitCodeError{code: 1}
-	case cmd == "status --porcelain -z":
+	case cmd == "status --porcelain -z --ignore-submodules=dirty":
 		entries, ok := f.status[dir]
 		if !ok {
 			return nil, exitCodeError{code: 128}
