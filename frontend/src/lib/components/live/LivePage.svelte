@@ -57,9 +57,12 @@
   /** The dialog opens with its Advanced options shown. */
   let newSessionAdvanced = $state(false);
   let quickStarting = $state(false);
+  /** The default folder a quick start just failed in. */
+  let newSessionFailedFolder = $state("");
 
-  function openNewSession(advanced: boolean) {
+  function openNewSession(advanced: boolean, failedFolder = "") {
     newSessionAdvanced = advanced;
+    newSessionFailedFolder = failedFolder;
     newSessionOpen = true;
   }
 
@@ -68,21 +71,25 @@
    * says why and asks. */
   async function newSession() {
     if (liveSessions.unavailable || quickStarting) return;
-    const settings = await liveServerSettings.load();
-    if (!settings || settings.ask_for_folder || !settings.default_folder) {
-      openNewSession(false);
-      return;
-    }
+    // Taken before the settings load: a second press meanwhile would
+    // start a second session.
     quickStarting = true;
     try {
-      const created = await liveLifecycle.create({
-        folder: settings.default_folder,
-        terminal: settings.default_terminal,
-      });
-      showFlash(startedNotice(created), { tone: "success" });
-    } catch (err) {
-      showFlash(createError(err), { tone: "danger" });
-      openNewSession(false);
+      const settings = await liveServerSettings.load();
+      if (!settings || settings.ask_for_folder || !settings.default_folder) {
+        openNewSession(false);
+        return;
+      }
+      try {
+        const created = await liveLifecycle.create({
+          folder: settings.default_folder,
+          terminal: settings.default_terminal,
+        });
+        showFlash(startedNotice(created), { tone: "success" });
+      } catch (err) {
+        showFlash(createError(err), { tone: "danger" });
+        openNewSession(false, settings.default_folder);
+      }
     } finally {
       quickStarting = false;
     }
@@ -357,6 +364,7 @@
 {#if newSessionOpen}
   <LiveNewSessionDialog
     advanced={newSessionAdvanced}
+    failedFolder={newSessionFailedFolder}
     onclose={() => (newSessionOpen = false)}
   />
 {/if}

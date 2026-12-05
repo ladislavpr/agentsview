@@ -30,7 +30,11 @@
   import ProjectTypeahead from "../layout/ProjectTypeahead.svelte";
   import RangePicker from "../shared/RangePicker.svelte";
   import PaletteLiveCell from "./PaletteLiveCell.svelte";
-  import { paletteLiveAction, runPaletteLiveAction } from "./paletteLive.js";
+  import {
+    paletteLiveAction,
+    runPaletteLiveAction,
+    type PaletteLiveAction,
+  } from "./paletteLive.js";
   import { liveSessions } from "../../stores/live.svelte.js";
   import type { Session } from "../../api/types.js";
   import type {
@@ -168,6 +172,12 @@
       ? selectedCell
       : "open",
   );
+
+  // A cell the row lost (its session stopped running, say) is not kept to
+  // come back to.
+  $effect(() => {
+    if (selectedCell !== activeCell) selectedCell = activeCell;
+  });
 
   // Running sessions are known from the live stream while the palette is open.
   onMount(() => liveSessions.retain());
@@ -367,6 +377,17 @@
 </script>
 
 <svelte:window onkeydown={handleEscape} />
+
+{#snippet liveCell(i: number, sessionId: string, action: PaletteLiveAction)}
+  <PaletteLiveCell
+    id={cellId(i, "live")}
+    {sessionId}
+    {action}
+    active={i === selectedIndex && activeCell === "live"}
+    onrun={() => runLive(i)}
+    onhover={() => (selectedIndex = i)}
+  />
+{/snippet}
 
 <!-- The backdrop: a press that starts and ends on it closes the palette;
      keyboard users close it with Escape (handled on the window). -->
@@ -579,16 +600,7 @@
                     {#if result.timestamp}<span class="item-date">{'\u00a0· '}{formatRelativeTime(result.timestamp, ui.alwaysShowYear)}</span>{/if}
                   </span>
                 </button>
-                {#if liveAction}
-                  <PaletteLiveCell
-                    id={cellId(i, "live")}
-                    sessionId={result.session_id}
-                    action={liveAction}
-                    active={i === selectedIndex && activeCell === "live"}
-                    onrun={() => runLive(i)}
-                    onhover={() => (selectedIndex = i)}
-                  />
-                {/if}
+                {#if liveAction}{@render liveCell(i, result.session_id, liveAction)}{/if}
                 <button
                   type="button"
                   role="gridcell"
@@ -641,16 +653,7 @@
                     {formatRelativeTime(session.ended_at ?? session.started_at, ui.alwaysShowYear)}
                   </span>
                 </button>
-                {#if liveAction}
-                  <PaletteLiveCell
-                    id={cellId(i, "live")}
-                    sessionId={session.id}
-                    action={liveAction}
-                    active={i === selectedIndex && activeCell === "live"}
-                    onrun={() => runLive(i)}
-                    onhover={() => (selectedIndex = i)}
-                  />
-                {/if}
+                {#if liveAction}{@render liveCell(i, session.id, liveAction)}{/if}
               </div>
             {/each}
           </div>

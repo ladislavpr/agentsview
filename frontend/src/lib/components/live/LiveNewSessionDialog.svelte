@@ -34,9 +34,12 @@
     onclose: () => void;
     /** Opens with Advanced expanded (the button next to New session). */
     advanced?: boolean;
+    /** The default folder a quick start just failed in: not preselected,
+     * so the dialog does not offer the same failure again. */
+    failedFolder?: string;
   }
 
-  let { onclose, advanced = false }: Props = $props();
+  let { onclose, advanced = false, failedFolder = "" }: Props = $props();
 
   let recent: string[] = $state([]);
   let loading = $state(true);
@@ -93,7 +96,9 @@
     void liveServerSettings.load().then((settings) => {
       if (!settings) return;
       if (!terminalPicked) terminal = settings.default_terminal;
-      if (!folderPicked && settings.default_folder) folder = settings.default_folder;
+      if (!folderPicked && settings.default_folder && settings.default_folder !== failedFolder) {
+        folder = settings.default_folder;
+      }
     });
   });
 

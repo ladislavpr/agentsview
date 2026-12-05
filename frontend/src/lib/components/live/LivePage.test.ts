@@ -17,6 +17,13 @@ const lifecycleApi = vi.hoisted(() => ({
   create: vi.fn(),
 }));
 
+const flash = vi.hoisted(() => vi.fn());
+
+vi.mock("@kenn-io/kit-ui", async (original) => ({
+  ...(await original<typeof import("@kenn-io/kit-ui")>()),
+  showFlash: flash,
+}));
+
 vi.mock("../../api/generated/index", () => ({
   LiveService: {
     getApiV1LiveSessions: getSessions,
@@ -285,11 +292,35 @@ describe("LivePage", () => {
       lifecycleApi.settings.mockResolvedValue(settings({}));
       lifecycleApi.create.mockRejectedValue(new ApiError(400, "the folder does not exist"));
       await renderEmpty();
+      flash.mockClear();
       newSessionButton().click();
       await vi.advanceTimersByTimeAsync(0);
       flushSync();
       expect(lifecycleApi.create).toHaveBeenCalledOnce();
+      expect(flash).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining("the folder does not exist"),
+        { tone: "danger" },
+      );
       expect(dialog()).not.toBeNull();
+      // Not the folder that just failed, again.
+      expect(dialog()!.textContent).not.toContain("/work/shop");
+    });
+
+    it("starts one session when pressed twice before the settings load", async () => {
+      let answer!: (s: unknown) => void;
+      lifecycleApi.settings.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      lifecycleApi.create.mockResolvedValue({
+        path: "/work/shop",
+        worktree_created: false,
+        tmux_window: false,
+      });
+      await renderEmpty();
+      newSessionButton().click();
+      newSessionButton().click();
+      answer(settings({}));
+      await vi.advanceTimersByTimeAsync(0);
+      flushSync();
+      expect(lifecycleApi.create).toHaveBeenCalledOnce();
     });
   });
 });
