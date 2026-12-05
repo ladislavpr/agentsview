@@ -625,3 +625,23 @@ func TestCleanupRefusesARepoWhoseFilterCannotBeTurnedOff(t *testing.T) {
 	require.ErrorIs(t, err, ErrUnsafeFilter)
 	assert.True(t, exists(wt))
 }
+
+func TestCleanupRefusesAWorktreeWithAnInitializedSubmoduleEvenWhenForced(t *testing.T) {
+	f := newCleanupFixture(t, "app")
+	lib := initRepo(t, filepath.Join(f.root, "lib"))
+	gitIn(t, f.repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", lib, "lib")
+	gitIn(t, f.repo, "commit", "-q", "-m", "lib")
+	wt := f.appWorktree(t, "x", filepath.Join(f.root, "app-x"))
+	// Not initialized yet: nothing of it would be lost.
+	_, err := f.svc.CleanupEnded(t.Context(), wt, CleanupRequest{})
+	require.NoError(t, err)
+
+	wt = f.appWorktree(t, "y", filepath.Join(f.root, "app-y"))
+	gitIn(t, wt, "-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init")
+	require.NoError(t, os.WriteFile(filepath.Join(wt, "lib", "draft.txt"), []byte("draft"), 0o600))
+
+	_, err = f.svc.CleanupEnded(t.Context(), wt, CleanupRequest{Force: true})
+
+	require.ErrorIs(t, err, ErrSubmodules)
+	assert.FileExists(t, filepath.Join(wt, "lib", "draft.txt"))
+}

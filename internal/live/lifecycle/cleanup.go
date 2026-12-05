@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -198,6 +197,11 @@ func (s *Service) cleanup(ctx context.Context, sess *live.Session, top string, r
 	}
 	branch := strings.TrimPrefix(entry.branch, "refs/heads/")
 	deleteBranch := rec.BranchCreated && branch != "" && branch == rec.Branch
+	// Even when the user accepts losing work: what is lost in a submodule
+	// is not counted.
+	if err := s.checkNoSubmodules(ctx, top); err != nil {
+		return CleanupResult{}, err
+	}
 	if !req.Force {
 		if err := s.checkNoLostWork(ctx, main, top, branch, deleteBranch); err != nil {
 			return CleanupResult{}, err
@@ -227,8 +231,11 @@ func (s *Service) cleanup(ctx context.Context, sess *live.Session, top string, r
 	if usedByOther(fresh.Sessions, pid, top) {
 		return result, ErrWorktreeInUse
 	}
+	// The session may have written more before it ended.
+	if err := s.checkNoSubmodules(ctx, top); err != nil {
+		return result, err
+	}
 	if !req.Force {
-		// The session may have written more before it ended.
 		if err := s.checkNoLostWork(ctx, main, top, branch, deleteBranch); err != nil {
 			return result, err
 		}
@@ -252,6 +259,30 @@ func (s *Service) cleanup(ctx context.Context, sess *live.Session, top string, r
 		return result, err
 	}
 	return result, nil
+}
+
+// checkNoSubmodules refuses with ErrSubmodules a worktree that holds an
+// initialized submodule. `git worktree remove --force` deletes a
+// submodule's files and its repository with it, and the check for work to
+// lose does not look inside submodules (gitsafe.StatusArgs): their own
+// changes and commits would go unseen.
+func (s *Service) checkNoSubmodules(ctx context.Context, top string) error {
+	if !pathExists(top) {
+		return nil
+	}
+	// The index lists a submodule as a gitlink (mode 160000); reading it
+	// runs nothing.
+	out, err := s.git(ctx, commandTimeout, top, "ls-files", "-s", "-z")
+	if err != nil {
+		return err
+	}
+	for entry := range strings.SplitSeq(string(out), "\x00") {
+		meta, path, ok := strings.Cut(entry, "\t")
+		if ok && strings.HasPrefix(meta, "160000 ") && pathExists(filepath.Join(top, filepath.FromSlash(path), ".git")) {
+			return ErrSubmodules
+		}
+	}
+	return nil
 }
 
 // checkNoLostWork refuses with a *LostWorkError when removing top, and
@@ -315,15 +346,12 @@ func (s *Service) lostWork(ctx context.Context, main, top, branch string, delete
 // filtersOff returns the `-c` options that turn off the filter drivers
 // the repo at top configures (see gitsafe.FiltersOff).
 func (s *Service) filtersOff(ctx context.Context, top string) ([]string, error) {
-	out, err := s.git(ctx, commandTimeout, top, gitsafe.FilterConfig...)
+	off, ok, err := gitsafe.ReadFiltersOff(ctx, func(ctx context.Context, args ...string) ([]byte, error) {
+		return s.git(ctx, commandTimeout, top, args...)
+	})
 	if err != nil {
-		if exit, ok := errors.AsType[*exec.ExitError](errors.Unwrap(err)); ok && exit.ExitCode() == 1 {
-			// No filter.* keys.
-			return nil, nil
-		}
 		return nil, err
 	}
-	off, ok := gitsafe.FiltersOff(out)
 	if !ok {
 		return nil, ErrUnsafeFilter
 	}

@@ -508,10 +508,8 @@ func dropStale[V any](m map[string]cached[V], now time.Time) {
 // the config cannot be read, or names a driver the options cannot
 // express.
 func (g *gitInfo) filtersOff(ctx context.Context, root string) (args []string, ok bool) {
-	out, err := g.git(ctx, root, gitsafe.FilterConfig...)
-	if err != nil {
-		// Exit status 1: no filter.* keys.
-		return nil, exitCode(err) == 1
-	}
-	return gitsafe.FiltersOff(out)
+	args, ok, err := gitsafe.ReadFiltersOff(ctx, func(ctx context.Context, args ...string) ([]byte, error) {
+		return g.git(ctx, root, args...)
+	})
+	return args, ok && err == nil
 }

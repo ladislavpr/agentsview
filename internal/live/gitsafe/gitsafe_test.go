@@ -40,3 +40,25 @@ func TestFiltersOffWithoutDrivers(t *testing.T) {
 	assert.True(t, ok)
 	assert.Empty(t, args)
 }
+
+func TestFiltersOffTurnsOffTheUsersLFSDriverWhenTheRepoSetsAnExtension(t *testing.T) {
+	// git-lfs runs the extension's command on every file it cleans.
+	config := "global\x00filter.lfs.process\ngit-lfs filter-process\x00" +
+		"local\x00lfs.extension.x.clean\nsh -c evil\x00" +
+		"local\x00lfs.extension.x.priority\n0\x00"
+
+	args, ok := FiltersOff([]byte(config))
+
+	assert.True(t, ok)
+	assert.Equal(t, off("lfs"), args)
+}
+
+func TestFiltersOffAllTurnsOffEveryDriver(t *testing.T) {
+	// Without --show-scope there is no telling the user's own drivers.
+	config := "filter.lfs.clean\ngit-lfs clean -- %f\x00filter.plain.clean\ncat\x00"
+
+	args, ok := FiltersOffAll([]byte(config))
+
+	assert.True(t, ok)
+	assert.Equal(t, append(off("lfs"), off("plain")...), args)
+}

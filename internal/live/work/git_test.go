@@ -110,6 +110,8 @@ func TestReadChangedFilesListsEveryKindOfChange(t *testing.T) {
 	sep := string(filepath.Separator)
 	assert.ElementsMatch(t, []string{
 		filepath.Join(repo, "edited.ts"),
+		// A rename is a deletion and an addition (gitsafe.StatusArgs).
+		filepath.Join(repo, "old name.ts"),
 		filepath.Join(repo, "new name.ts"),
 		filepath.Join(repo, "new-dir") + sep,
 		filepath.Join(repo, "staged.ts"),
@@ -184,6 +186,15 @@ func TestReadChangedFilesNeverRunsAPlantedFilterDriver(t *testing.T) {
 	assert.NoFileExists(t, cleanMarker, "git status ran the repo's clean filter")
 	assert.NoFileExists(t, processMarker, "git status ran the repo's process filter")
 	assert.NoFileExists(t, unnamedMarker, "git status ran the repo's unnamed filter")
+
+	// Control: a plain git status runs them, so the test can fail. The
+	// process driver's failure stops git, so it runs on its own.
+	_ = exec.CommandContext(t.Context(), "git", "-C", repo, "status", "--porcelain").Run()
+	assert.FileExists(t, processMarker)
+	_ = exec.CommandContext(t.Context(), "git", "-C", repo,
+		"-c", "filter.a.dotted.name.process=", "-c", "filter.a.dotted.name.required=false", "status", "--porcelain").Run()
+	assert.FileExists(t, cleanMarker)
+	assert.FileExists(t, unnamedMarker)
 }
 
 func TestReadChangedFilesNeverRunsAFilterDriverOfASubmodule(t *testing.T) {

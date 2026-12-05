@@ -225,9 +225,21 @@ func (s *Service) git(ctx context.Context, timeout time.Duration, dir string, ar
 				return out, known
 			}
 		}
-		return out, fmt.Errorf("lifecycle: git %s: %w", args[0], err)
+		return out, fmt.Errorf("lifecycle: git %s: %w", subcommand(args), err)
 	}
 	return out, nil
+}
+
+// subcommand names the git command args run, past the `-c <key=value>`
+// options before it.
+func subcommand(args []string) string {
+	for len(args) > 1 && args[0] == "-c" {
+		args = args[2:]
+	}
+	if len(args) == 0 {
+		return ""
+	}
+	return args[0]
 }
 
 // gitUserErrors map what git prints for failures the user can fix to
