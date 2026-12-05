@@ -19,12 +19,26 @@ func TestRecentFoldersListsEachFolderOnceByLatestActivity(t *testing.T) {
 	insertSession(t, d, "none", "misc", func(s *Session) { s.Cwd = "" })
 	insertSession(t, d, "gone", "old", at("/work/old", "2026-12-01T10:00:00Z"))
 	require.NoError(t, d.SoftDeleteSession(t.Context(), "gone"))
+	// Another machine's session, and a subagent's.
+	insertSession(t, d, "far", "far", at("/far/away", "2026-12-02T10:00:00Z"), func(s *Session) { s.Machine = "laptop" })
+	parent := "a2"
+	insertSession(t, d, "sub", "sub", at("/work/sub", "2026-12-03T10:00:00Z"), func(s *Session) { s.ParentSessionID = &parent })
+	// An empty end time sorts by the start time.
+	insertSession(t, d, "web", "web", func(s *Session) {
+		empty, started := "", "2026-10-15T10:00:00Z"
+		s.Cwd, s.EndedAt, s.StartedAt = "/work/web", &empty, &started
+	})
+	local := []string{"local", "this-machine"}
 
-	got, err := d.RecentFolders(t.Context(), 2)
+	got, err := d.RecentFolders(t.Context(), local, 2)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"/work/shop", "/work/api"}, got)
 
-	all, err := d.RecentFolders(t.Context(), 10)
+	all, err := d.RecentFolders(t.Context(), local, 10)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"/work/shop", "/work/api", "/work/docs"}, all)
+	assert.Equal(t, []string{"/work/shop", "/work/api", "/work/web", "/work/docs"}, all)
+
+	far, err := d.RecentFolders(t.Context(), []string{"laptop"}, 10)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/far/away"}, far)
 }

@@ -6,7 +6,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 
@@ -268,15 +267,16 @@ const (
 // recentFolders is the archive's list of the folders sessions ran in; the
 // SQLite archive has it, which a live daemon always has.
 type recentFolders interface {
-	RecentFolders(ctx context.Context, limit int) ([]string, error)
+	RecentFolders(ctx context.Context, machines []string, limit int) ([]string, error)
 }
 
 type liveFoldersResponse struct {
 	Folders []string `json:"folders" doc:"Folders on this machine that sessions ran in, the most recently active first"`
 }
 
-// humaLiveFolders lists the folders recent sessions ran in that still
-// exist here, for the new-session folder field to suggest.
+// humaLiveFolders lists the folders recent sessions of this machine ran
+// in that still exist and that a new session can start in, for the
+// new-session folder field to suggest.
 func (s *Server) humaLiveFolders(ctx context.Context, _ *emptyInput) (*jsonOutput[liveFoldersResponse], error) {
 	if err := s.requireLiveSessions(ctx); err != nil {
 		return nil, err
@@ -286,7 +286,7 @@ func (s *Server) humaLiveFolders(ctx context.Context, _ *emptyInput) (*jsonOutpu
 	if !ok {
 		return &jsonOutput[liveFoldersResponse]{Body: liveFoldersResponse{Folders: folders}}, nil
 	}
-	recent, err := archive.RecentFolders(ctx, liveFoldersRead)
+	recent, err := archive.RecentFolders(ctx, []string{"local", s.localMachineName()}, liveFoldersRead)
 	if err != nil {
 		return nil, internalError("live folders", err)
 	}
@@ -294,7 +294,10 @@ func (s *Server) humaLiveFolders(ctx context.Context, _ *emptyInput) (*jsonOutpu
 		if len(folders) == liveFoldersShown {
 			break
 		}
-		if info, err := os.Stat(folder); err == nil && info.IsDir() && filepath.IsAbs(folder) {
+		if !lifecycle.PlainPath(folder) {
+			continue
+		}
+		if info, err := os.Stat(folder); err == nil && info.IsDir() {
 			folders = append(folders, folder)
 		}
 	}

@@ -180,6 +180,10 @@ func (s *Service) repoTop(ctx context.Context, folder string) (string, error) {
 	return canonical(top), nil
 }
 
+// PlainPath reports whether dir is a folder Create would start in: see
+// plainPath.
+func PlainPath(dir string) bool { return plainPath(dir) }
+
 // plainPath reports whether dir is an absolute path of valid UTF-8 without
 // control, format, or line and paragraph separator characters: it goes
 // into a terminal and the UI, where those could act or hide text.

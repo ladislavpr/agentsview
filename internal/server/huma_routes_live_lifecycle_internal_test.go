@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ import (
 
 	"go.kenn.io/agentsview/internal/db"
 	"go.kenn.io/agentsview/internal/live"
+	"go.kenn.io/agentsview/internal/live/gitsafe"
 	"go.kenn.io/agentsview/internal/live/lifecycle"
 	"go.kenn.io/agentsview/internal/live/livecfg"
 	"go.kenn.io/agentsview/internal/live/pty"
@@ -36,7 +38,8 @@ type lifecycleWorld struct {
 	running  map[int]bool
 	signals  []string
 	toplevel map[string]string
-	tmux     bool // a tmux server with session "app" runs
+	tmux     bool   // a tmux server with session "app" runs
+	tmuxPath string // the folder session "app" runs in
 }
 
 func newLifecycleWorld(running ...int) *lifecycleWorld {
@@ -54,6 +57,10 @@ func (w *lifecycleWorld) run(_ context.Context, name string, args ...string) ([]
 	defer w.mu.Unlock()
 	base := filepath.Base(name)
 	w.lines = append(w.lines, strings.Join(append([]string{base}, args...), " "))
+	if base == "git" && len(args) > len(gitsafe.Args) && slices.Equal(args[:len(gitsafe.Args)], gitsafe.Args) {
+		// The lifecycle's own options, before every git command.
+		args = args[len(gitsafe.Args):]
+	}
 	switch {
 	case base == "ps" && len(args) == 4 && args[0] == "-o" && args[1] == "tty=":
 		if w.running[101] {
@@ -70,9 +77,9 @@ func (w *lifecycleWorld) run(_ context.Context, name string, args ...string) ([]
 			return []byte(top + "\n"), nil
 		}
 		return nil, errors.New("exit status 128")
-	case base == "tmux" && args[0] == "has-session":
+	case base == "tmux" && args[0] == "display-message":
 		if w.tmux {
-			return nil, nil
+			return []byte(w.tmuxPath + "\n"), nil
 		}
 		return nil, errors.New("exit status 1")
 	case base == "tmux" && args[0] == "list-panes":
@@ -213,7 +220,7 @@ func TestLiveCreateSessionInDetachedTmux(t *testing.T) {
 
 	assert.Equal(t, lifecycle.Created{Path: repo, TmuxSession: "app"}, decodeBody[lifecycle.Created](t, rec.Body.Bytes()))
 	assert.Equal(t, []string{
-		"tmux has-session -t =app",
+		"tmux display-message -p -t =app #{session_path}",
 		"zsh -l -i -c unset AGENTSVIEW_AUTH_TOKEN; cd " + repo +
 			" && tmux new-session -d -s app -c " + repo + " claude",
 	}, w.commands("tmux", "zsh"))
@@ -224,6 +231,7 @@ func TestLiveCreateSessionInRunningTmuxSession(t *testing.T) {
 	w := newLifecycleWorld()
 	w.tmux = true
 	_, repo := testRepo(t, w)
+	w.tmuxPath = repo
 	useLifecycle(t, f.srv, w, livecfg.Settings{DefaultTerminal: "iterm"}, nil)
 
 	rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions", map[string]any{"folder": repo, "tmux": true})
@@ -231,7 +239,7 @@ func TestLiveCreateSessionInRunningTmuxSession(t *testing.T) {
 
 	assert.Equal(t, lifecycle.Created{Path: repo, TmuxSession: "app", TmuxWindow: true}, decodeBody[lifecycle.Created](t, rec.Body.Bytes()))
 	assert.Equal(t, []string{
-		"tmux has-session -t =app",
+		"tmux display-message -p -t =app #{session_path}",
 		"tmux new-window -t =app: -c " + repo + " claude",
 	}, w.commands("tmux"))
 	assert.Empty(t, w.commands("osascript"), "a new window of a running tmux session opens no tab")
@@ -517,14 +525,20 @@ func TestLiveSessionActionErrors(t *testing.T) {
 func TestLiveFoldersListsRecentFoldersThatExist(t *testing.T) {
 	f := newLiveFixture(t, &liveTestSource{})
 	shop, api := t.TempDir(), t.TempDir()
-	for _, s := range []struct{ id, cwd, ended string }{
-		{"s1", shop, "2026-11-01T10:00:00Z"},
-		{"s2", filepath.Join(shop, "gone"), "2026-11-03T10:00:00Z"},
-		{"s3", api, "2026-11-02T10:00:00Z"},
-		{"s4", shop, "2026-11-04T10:00:00Z"},
+	// Folders a new session cannot start in, though they exist here.
+	hidden := filepath.Join(t.TempDir(), "zero​width")
+	require.NoError(t, os.Mkdir(hidden, 0o755))
+	elsewhere := t.TempDir()
+	for _, s := range []struct{ id, cwd, ended, machine string }{
+		{"s1", shop, "2026-11-01T10:00:00Z", "local"},
+		{"s2", filepath.Join(shop, "gone"), "2026-11-03T10:00:00Z", "local"},
+		{"s3", api, "2026-11-02T10:00:00Z", "local"},
+		{"s4", shop, "2026-11-04T10:00:00Z", "local"},
+		{"s5", hidden, "2026-11-05T10:00:00Z", "local"},
+		{"s6", elsewhere, "2026-11-06T10:00:00Z", "laptop"},
 	} {
 		require.NoError(t, f.db.UpsertSession(t.Context(), db.Session{
-			ID: s.id, Project: "p", Machine: "local", Agent: "claude", Cwd: s.cwd, EndedAt: &s.ended,
+			ID: s.id, Project: "p", Machine: s.machine, Agent: "claude", Cwd: s.cwd, EndedAt: &s.ended,
 		}))
 	}
 
