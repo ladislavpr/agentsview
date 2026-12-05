@@ -529,7 +529,18 @@ func TestLiveFoldersListsRecentFoldersThatExist(t *testing.T) {
 	hidden := filepath.Join(t.TempDir(), "zero​width")
 	require.NoError(t, os.Mkdir(hidden, 0o755))
 	elsewhere := t.TempDir()
+	// This machine's sessions under its identity, and under a former key
+	// recorded as its alias.
+	identity, renamed := t.TempDir(), t.TempDir()
+	f.srv.cfg.InstallationID = "this-mac"
+	local := f.srv.localMachineName()
+	require.Equal(t, "this-mac", local)
+	require.NoError(t, f.db.SetSyncState(t.Context(), db.MachineAliasKeyPrefix+"old-mac", local))
+	require.NoError(t, f.db.SetSyncState(t.Context(), db.MachineAliasKeyPrefix+"other-old", "laptop"))
 	for _, s := range []struct{ id, cwd, ended, machine string }{
+		{"s7", identity, "2026-10-02T10:00:00Z", local},
+		{"s8", renamed, "2026-10-01T10:00:00Z", "old-mac"},
+		{"s9", elsewhere, "2026-10-03T10:00:00Z", "other-old"},
 		{"s1", shop, "2026-11-01T10:00:00Z", "local"},
 		{"s2", filepath.Join(shop, "gone"), "2026-11-03T10:00:00Z", "local"},
 		{"s3", api, "2026-11-02T10:00:00Z", "local"},
@@ -545,7 +556,7 @@ func TestLiveFoldersListsRecentFoldersThatExist(t *testing.T) {
 	rec := serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/folders", nil)
 
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"folders":["`+shop+`","`+api+`"]}`, rec.Body.String())
+	assert.JSONEq(t, `{"folders":["`+shop+`","`+api+`","`+identity+`","`+renamed+`"]}`, rec.Body.String())
 }
 
 func TestLiveSummaries(t *testing.T) {

@@ -274,6 +274,24 @@ type liveFoldersResponse struct {
 	Folders []string `json:"folders" doc:"Folders on this machine that sessions ran in, the most recently active first"`
 }
 
+// localMachineKeys lists the machine values this machine's sessions carry
+// in the archive: its identity, "local" and "" from before it had one, and
+// the former keys recorded as its aliases.
+func (s *Server) localMachineKeys(ctx context.Context) ([]string, error) {
+	local := s.localMachineName()
+	keys := []string{"", "local", local}
+	aliases, err := s.db.GetMachineAliases(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for former, canonical := range aliases {
+		if canonical == local {
+			keys = append(keys, former)
+		}
+	}
+	return keys, nil
+}
+
 // humaLiveFolders lists the folders recent sessions of this machine ran
 // in that still exist and that a new session can start in, for the
 // new-session folder field to suggest.
@@ -286,7 +304,11 @@ func (s *Server) humaLiveFolders(ctx context.Context, _ *emptyInput) (*jsonOutpu
 	if !ok {
 		return &jsonOutput[liveFoldersResponse]{Body: liveFoldersResponse{Folders: folders}}, nil
 	}
-	recent, err := archive.RecentFolders(ctx, []string{"local", s.localMachineName()}, liveFoldersRead)
+	machines, err := s.localMachineKeys(ctx)
+	if err != nil {
+		return nil, internalError("live folders", err)
+	}
+	recent, err := archive.RecentFolders(ctx, machines, liveFoldersRead)
 	if err != nil {
 		return nil, internalError("live folders", err)
 	}
