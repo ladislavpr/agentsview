@@ -306,6 +306,17 @@ describe("LivePage", () => {
       expect(dialog()!.textContent).not.toContain("/work/shop");
     });
 
+    it("offers the default folder again when the start failed for another reason", async () => {
+      lifecycleApi.settings.mockResolvedValue(settings({}));
+      lifecycleApi.create.mockRejectedValue(new ApiError(409, "the terminal app is busy"));
+      await renderEmpty();
+      newSessionButton().click();
+      await vi.advanceTimersByTimeAsync(0);
+      flushSync();
+      expect(lifecycleApi.create).toHaveBeenCalledOnce();
+      expect(dialog()!.textContent).toContain("/work/shop");
+    });
+
     it("starts one session when pressed twice before the settings load", async () => {
       let answer!: (s: unknown) => void;
       lifecycleApi.settings.mockReturnValue(new Promise((resolve) => (answer = resolve)));

@@ -9,6 +9,7 @@
     showFlash,
   } from "@kenn-io/kit-ui";
   import { onMount } from "svelte";
+  import { ApiError } from "../../api/runtime.js";
   import { m } from "../../i18n/index.js";
   import {
     ActivityIcon,
@@ -88,7 +89,11 @@
         showFlash(startedNotice(created), { tone: "success" });
       } catch (err) {
         showFlash(createError(err), { tone: "danger" });
-        openNewSession(false, settings.default_folder);
+        // A 400 is the folder's fault: don't offer it again. A start that
+        // failed for another reason (the terminal, the server) may work
+        // in it on a second try.
+        const folderFailed = err instanceof ApiError && err.status === 400;
+        openNewSession(false, folderFailed ? settings.default_folder : "");
       }
     } finally {
       quickStarting = false;
