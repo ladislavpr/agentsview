@@ -106,6 +106,53 @@ func (s *Service) Cleanup(ctx context.Context, id string, req CleanupRequest) (C
 	if err != nil {
 		return CleanupResult{}, err
 	}
+	return s.cleanup(ctx, &sess, top, req)
+}
+
+// AppWorktree is a worktree the app made.
+type AppWorktree struct {
+	// Path is the worktree's folder.
+	Path string `json:"path"`
+	// Branch is the branch the app checked out in it.
+	Branch string `json:"branch"`
+}
+
+// EndedWorktree returns the worktree the app made that folder (an ended
+// session's working directory) is in, if one is and its folder still
+// exists. It reads the app's records only: no git runs in folder.
+func (s *Service) EndedWorktree(folder string) (AppWorktree, bool, error) {
+	if !plainPath(folder) {
+		return AppWorktree{}, false, nil
+	}
+	top, rec, ok, err := s.records.find(canonical(folder))
+	if err != nil || !ok || !pathExists(top) {
+		return AppWorktree{}, false, err
+	}
+	return AppWorktree{Path: top, Branch: rec.Branch}, true, nil
+}
+
+// CleanupEnded removes the worktree the app made that folder (an ended
+// session's working directory) is in, as Cleanup does for a running
+// session: with the same checks, and refusing with ErrWorktreeInUse while
+// any running session works there. ErrNotAppWorktree when folder is in
+// none.
+func (s *Service) CleanupEnded(ctx context.Context, folder string, req CleanupRequest) (CleanupResult, error) {
+	if !plainPath(folder) {
+		return CleanupResult{}, ErrFolderNotPlain
+	}
+	top, _, ok, err := s.records.find(canonical(folder))
+	if err != nil {
+		return CleanupResult{}, err
+	}
+	if !ok {
+		return CleanupResult{}, ErrNotAppWorktree
+	}
+	return s.cleanup(ctx, nil, top, req)
+}
+
+// cleanup removes worktree top; sess is the running session that works
+// there, closed first, or nil for one that ended.
+func (s *Service) cleanup(ctx context.Context, sess *live.Session, top string, req CleanupRequest) (CleanupResult, error) {
 	if req.ExpectedPath != "" && (!plainPath(req.ExpectedPath) || !samePath(req.ExpectedPath, top)) {
 		return CleanupResult{}, &PathChangedError{Path: top}
 	}
@@ -132,7 +179,12 @@ func (s *Service) Cleanup(ctx context.Context, id string, req CleanupRequest) (C
 	if err != nil {
 		return CleanupResult{}, fmt.Errorf("lifecycle: live sessions: %w", err)
 	}
-	if usedByOther(snap.Sessions, sess.PID, top) {
+	// An ended session has no process: every running session is another.
+	pid := 0
+	if sess != nil {
+		pid = sess.PID
+	}
+	if usedByOther(snap.Sessions, pid, top) {
 		return CleanupResult{}, ErrWorktreeInUse
 	}
 	branch := strings.TrimPrefix(entry.branch, "refs/heads/")
@@ -144,8 +196,8 @@ func (s *Service) Cleanup(ctx context.Context, id string, req CleanupRequest) (C
 	}
 
 	result := CleanupResult{Terminal: TerminalNone, Branch: branch}
-	if sess.Status != live.StatusFinished {
-		closed, err := s.closeSession(ctx, sess)
+	if sess != nil && sess.Status != live.StatusFinished {
+		closed, err := s.closeSession(ctx, *sess)
 		switch {
 		case errors.Is(err, ErrEnded):
 			// It ended meanwhile.
@@ -163,7 +215,7 @@ func (s *Service) Cleanup(ctx context.Context, id string, req CleanupRequest) (C
 	if err != nil {
 		return result, fmt.Errorf("lifecycle: live sessions: %w", err)
 	}
-	if usedByOther(fresh.Sessions, sess.PID, top) {
+	if usedByOther(fresh.Sessions, pid, top) {
 		return result, ErrWorktreeInUse
 	}
 	if !req.Force {

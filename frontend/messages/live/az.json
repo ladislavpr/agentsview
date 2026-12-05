@@ -317,6 +317,7 @@
   "live_kill_confirm": "Sessiyanı bitir",
   "live_cleanup_title": "Bu worktree təmizlənsin?",
   "live_cleanup_body": "Sessiya bitir, tabı bağlanır və {path} worktree-si içindəki commit edilməmiş dəyişikliklərlə birlikdə silinir.",
+  "live_cleanup_body_ended": "{path} worktree-si içindəki commit edilməmiş dəyişikliklərlə birlikdə silinir.",
   "live_cleanup_branch": "Worktree-ni tətbiq yaradıbsa, {branch} budağı da silinir; əllə yaradılan worktree budağını saxlayır. Əsas checkout-a heç vaxt toxunulmur.",
   "live_cleanup_confirm": "Təmizlə",
   "live_cleanup_risk_uncommitted": [

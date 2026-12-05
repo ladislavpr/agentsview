@@ -407,6 +407,52 @@ func TestLiveCleanupSession(t *testing.T) {
 	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 
+func TestLiveCleanupOfAnEndedSession(t *testing.T) {
+	dataDir := t.TempDir()
+	_, wt := gitWorktreeOfApp(t, dataDir)
+	f := newLiveFixture(t, &liveTestSource{})
+	const id = "aaaaaaaa-0000-4000-8000-0000000000e1"
+	ended := "2026-11-04T10:00:00Z"
+	require.NoError(t, f.db.UpsertSession(t.Context(), db.Session{
+		ID: id, Project: "p", Machine: "local", Agent: "claude", Cwd: filepath.Join(wt, "pkg"), EndedAt: &ended,
+	}))
+	require.NoError(t, f.db.UpsertSession(t.Context(), db.Session{
+		ID: "elsewhere", Project: "p", Machine: "local", Agent: "claude", Cwd: t.TempDir(), EndedAt: &ended,
+	}))
+	w := newLifecycleWorld()
+	useLifecycle(t, f.srv, w, livecfg.Settings{DefaultTerminal: "builtin"}, nil)
+	svc, err := lifecycle.New(lifecycle.Config{
+		Home:      t.TempDir(),
+		Sessions:  serverLiveSessions{f.srv},
+		Processes: w,
+		Signal:    w,
+		Worktrees: lifecycle.NewWorktreeRecords(dataDir),
+	})
+	require.NoError(t, err)
+	f.srv.liveLifecycle.set(svc, livecfg.Settings{DefaultTerminal: "builtin"})
+	session := "/api/v1/live/sessions/" + id
+
+	rec := serveJSON(t, f.handler, http.MethodGet, session+"/worktree", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"path":"`+wt+`","branch":"x"}`, rec.Body.String())
+	for _, other := range []string{"elsewhere", "unknown"} {
+		rec = serveJSON(t, f.handler, http.MethodGet, "/api/v1/live/sessions/"+other+"/worktree", nil)
+		assert.Equal(t, http.StatusNotFound, rec.Code, other)
+	}
+
+	rec = serveJSON(t, f.handler, http.MethodPost, session+"/cleanup", map[string]any{"expected_path": wt})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"terminal":"none","branch":"x","branch_deleted":true}`, rec.Body.String())
+	assert.Empty(t, w.sent(), "no process was signalled")
+	_, err = os.Stat(wt)
+	require.ErrorIs(t, err, os.ErrNotExist)
+
+	rec = serveJSON(t, f.handler, http.MethodGet, session+"/worktree", nil)
+	assert.Equal(t, http.StatusNotFound, rec.Code, "the worktree is gone")
+	rec = serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/sessions/unknown/cleanup", nil)
+	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+}
+
 func TestLiveCleanupRefusesWorktreeMadeByHand(t *testing.T) {
 	_, wt := gitWorktreeOfApp(t, t.TempDir())
 	session := liveTestSession(live.StatusIdle)
@@ -671,6 +717,7 @@ func TestLiveLifecycleRoutesRefuseCallersOffThisMachine(t *testing.T) {
 		{http.MethodPost, session + "/close"},
 		{http.MethodPost, session + "/kill"},
 		{http.MethodPost, session + "/cleanup"},
+		{http.MethodGet, session + "/worktree"},
 		{http.MethodPost, session + "/reattach"},
 		{http.MethodPost, "/api/v1/live/summaries"},
 		{http.MethodPut, session + "/meta"},

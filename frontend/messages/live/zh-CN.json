@@ -317,6 +317,7 @@
   "live_kill_confirm": "结束会话",
   "live_cleanup_title": "清理此工作树？",
   "live_cleanup_body": "会话将结束，标签页关闭，工作树 {path} 连同其中所有未提交的修改一起删除。",
+  "live_cleanup_body_ended": "工作树 {path} 将连同其中所有未提交的修改一起删除。",
   "live_cleanup_branch": "如果工作树是应用创建的，其分支 {branch} 也会被删除；手动创建的工作树会保留分支。主检出永远不受影响。",
   "live_cleanup_confirm": "清理",
   "live_cleanup_risk_uncommitted": [

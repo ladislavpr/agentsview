@@ -3,6 +3,7 @@
  */
 import type {
   DeleteApiV1LiveTerminalsByIdPathParameters,
+  GetApiV1LiveSessionsByIdWorktreePathParameters,
   LiveAgentResumeRequest,
   LiveAgentResumeResponse,
   LiveApprovalAnswer,
@@ -23,6 +24,7 @@ import type {
   LiveSummariesResponse,
   LiveTerminalsResponse,
   LiveTextRequest,
+  LivelifecycleAppWorktree,
   LivelifecycleCleanupResult,
   LivelifecycleCloseResult,
   LivelifecycleCreated,
@@ -610,6 +612,25 @@ export const postApiV1LiveSessionsByIdText = async (
     method: "POST",
     headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
     body: JSON.stringify(liveTextRequest),
+  });
+};
+
+export const getGetApiV1LiveSessionsByIdWorktreeUrl = ({
+  id,
+}: GetApiV1LiveSessionsByIdWorktreePathParameters) => {
+  return `/api/v1/live/sessions/${encodeURIComponent(String(id))}/worktree`;
+};
+
+/**
+ * @summary Get the worktree the app made that a session ran in
+ */
+export const getApiV1LiveSessionsByIdWorktree = async (
+  { id }: GetApiV1LiveSessionsByIdWorktreePathParameters,
+  options?: Parameters<typeof orvalFetch>[1],
+): Promise<LivelifecycleAppWorktree> => {
+  return orvalFetch<LivelifecycleAppWorktree>(getGetApiV1LiveSessionsByIdWorktreeUrl({ id }), {
+    ...options,
+    method: "GET",
   });
 };
 

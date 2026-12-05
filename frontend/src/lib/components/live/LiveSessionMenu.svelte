@@ -1,7 +1,6 @@
 <script lang="ts">
   import {
     Button,
-    Checkbox,
     Menu,
     MenuContent,
     MenuItem,
@@ -13,24 +12,17 @@
   import type { LiveSession } from "../../api/generated/index";
   import { m } from "../../i18n/index.js";
   import { EllipsisIcon } from "../../icons.js";
-  import {
-    liveLifecycle,
-    type CleanupConflict,
-    type Teardown,
-  } from "../../stores/liveLifecycle.svelte.js";
+  import { liveLifecycle } from "../../stores/liveLifecycle.svelte.js";
   import { liveMeta } from "../../stores/liveMeta.svelte.js";
   import { hasTranscript } from "./liveView.js";
-  import { formatCount } from "../../utils/format.js";
-  import { cleanupRisk, workPlace, type WorkAtRisk } from "./liveWork.js";
+  import { cleanupRisk, workPlace } from "./liveWork.js";
+  import LiveCleanupDialog from "./LiveCleanupDialog.svelte";
 
   /**
    * A live session's menu: edit its title, reattach a detached tmux
    * session, close it (end it and close its tab), end it and keep the tab,
-   * or clean up its worktree. The ending ones ask first; what happened
-   * shows as a notice. A clean-up that would lose work names it and asks
-   * the user to tick that they accept the loss before it runs. The server
-   * checks again: when it finds work to lose, or a worktree other than the
-   * one the dialog showed, the dialog opens again with what it found.
+   * or clean up its worktree (LiveCleanupDialog). The ending ones ask
+   * first; what happened shows as a notice.
    */
   interface Props {
     session: LiveSession;
@@ -38,89 +30,20 @@
 
   let { session }: Props = $props();
 
-  let confirming: Teardown | null = $state(null);
-  /** What the clean-up dialog warns it loses: as the snapshot showed it
-   * when the dialog opened, or as the server counted it when it refused. */
-  let risk: WorkAtRisk | null = $state(null);
-  /** The user ticked that the work at risk may be lost. */
-  let acceptedLoss = $state(false);
-  /** The worktree the clean-up dialog names, sent as the folder the user
-   * confirmed removing. */
-  let cleanupPath = $state("");
-  /** The server answered that the session's worktree is now another one:
-   * the dialog names that one instead. */
-  let pathChanged = $state(false);
+  let confirming: "close" | "kill" | "cleanup" | null = $state(null);
   const place = $derived(workPlace(session));
   const busy = $derived(liveLifecycle.busy(session.id) !== null);
   const canReattach = $derived(session.orphaned && !!session.terminal.tmux);
 
-  function ask(kind: Teardown) {
-    acceptedLoss = false;
+  function ask(kind: "close" | "kill" | "cleanup") {
     confirming = kind;
   }
 
-  function askCleanup() {
-    risk = cleanupRisk(session);
-    cleanupPath = place?.path ?? session.cwd;
-    pathChanged = false;
-    ask("cleanup");
-  }
-
-  /** Opens the clean-up dialog again on what the server found. A changed
-   * worktree drops the risk the dialog showed for the old one: the server
-   * checks the new one before it removes anything. */
-  function askCleanupAgain(conflict: CleanupConflict) {
-    if (conflict.kind === "would_lose_work") {
-      risk = {
-        uncommitted: conflict.uncommitted,
-        unpushed: [],
-        unpushedCommits: conflict.unpushedCommits,
-      };
-    } else {
-      risk = null;
-      cleanupPath = conflict.path;
-      pathChanged = true;
-    }
-    ask("cleanup");
-  }
-
-  function riskLines(at: WorkAtRisk): string[] {
-    return [
-      ...(at.uncommitted > 0
-        ? [
-            m.live_cleanup_risk_uncommitted({
-              count: at.uncommitted,
-              countLabel: formatCount(at.uncommitted),
-            }),
-          ]
-        : []),
-      ...at.unpushed.map((branch) => m.live_cleanup_risk_unpushed({ branch })),
-      ...(at.unpushedCommits
-        ? [
-            m.live_cleanup_risk_unpushed_commits({
-              count: at.unpushedCommits,
-              countLabel: formatCount(at.unpushedCommits),
-            }),
-          ]
-        : []),
-    ];
-  }
-
-  async function run(kind: Teardown) {
+  async function run(kind: "close" | "kill") {
     confirming = null;
-    const outcome = await liveLifecycle.teardown(
-      session.id,
-      kind,
-      kind === "cleanup"
-        ? { expected_path: cleanupPath, force: acceptedLoss && risk !== null }
-        : undefined,
-    );
+    const outcome = await liveLifecycle.teardown(session.id, kind);
     if (outcome.ok) {
       showFlash(outcome.notice, { tone: "success" });
-      return;
-    }
-    if (outcome.conflict) {
-      askCleanupAgain(outcome.conflict);
       return;
     }
     // A close that failed may still end the session when its tab stays.
@@ -146,27 +69,13 @@
             m.live_close_body(),
             ...(session.status === "working" ? [m.live_close_body_working()] : []),
           ],
-          risk: [],
           confirm: m.live_close_confirm(),
         };
       case "kill":
         return {
           title: m.live_kill_title(),
           body: [m.live_kill_body()],
-          risk: [],
           confirm: m.live_kill_confirm(),
-        };
-      case "cleanup":
-        return {
-          title: m.live_cleanup_title(),
-          body: pathChanged
-            ? [m.live_cleanup_path_changed(), m.live_cleanup_body({ path: cleanupPath })]
-            : [
-                m.live_cleanup_body({ path: cleanupPath }),
-                ...(place?.branch ? [m.live_cleanup_branch({ branch: place.branch })] : []),
-              ],
-          risk: risk ? riskLines(risk) : [],
-          confirm: risk ? m.live_cleanup_confirm_risky() : m.live_cleanup_confirm(),
         };
       default:
         return null;
@@ -193,13 +102,21 @@
       <MenuItem tone="danger" onselect={() => ask("close")}>{m.live_menu_close()}</MenuItem>
       <MenuItem tone="danger" onselect={() => ask("kill")}>{m.live_menu_kill()}</MenuItem>
       {#if place?.worktreeOf}
-        <MenuItem tone="danger" onselect={askCleanup}
+        <MenuItem tone="danger" onselect={() => ask("cleanup")}
           >{m.live_menu_cleanup()}</MenuItem
         >
       {/if}
     </MenuContent>
   </Menu>
-  {#if dialog}
+  {#if confirming === "cleanup"}
+    <LiveCleanupDialog
+      sessionId={session.id}
+      path={place?.path ?? session.cwd}
+      branch={place?.branch ?? ""}
+      risk={cleanupRisk(session)}
+      onclose={() => (confirming = null)}
+    />
+  {:else if dialog}
     <Modal
       title={dialog.title}
       tone="danger"
@@ -212,14 +129,6 @@
         {#each dialog.body as line, i (i)}
           <p>{line}</p>
         {/each}
-        {#if dialog.risk.length > 0}
-          <div class="live-confirm__risk" role="alert">
-            {#each dialog.risk as line, i (i)}
-              <p>{line}</p>
-            {/each}
-          </div>
-          <Checkbox bind:checked={acceptedLoss} label={m.live_cleanup_risk_ack()} />
-        {/if}
       </div>
     </Modal>
   {/if}
@@ -230,9 +139,8 @@
   <Button
     tone="danger"
     surface="solid"
-    disabled={(dialog?.risk.length ?? 0) > 0 && !acceptedLoss}
     onclick={() => {
-      if (confirming) void run(confirming);
+      if (confirming === "close" || confirming === "kill") void run(confirming);
     }}>{dialog?.confirm}</Button
   >
 {/snippet}
@@ -254,12 +162,5 @@
   .live-confirm p {
     margin: 0;
     overflow-wrap: anywhere;
-  }
-
-  .live-confirm__risk {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    color: var(--accent-red-ink);
   }
 </style>

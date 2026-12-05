@@ -317,6 +317,7 @@
   "live_kill_confirm": "Terminar sesión",
   "live_cleanup_title": "¿Limpiar este worktree?",
   "live_cleanup_body": "La sesión termina, su pestaña se cierra y el worktree {path} se elimina junto con los cambios sin confirmar que tenga.",
+  "live_cleanup_body_ended": "El worktree {path} se elimina junto con los cambios sin confirmar que tenga.",
   "live_cleanup_branch": "Su rama {branch} también se borra si la app creó el worktree; un worktree creado a mano conserva su rama. El checkout principal nunca se toca.",
   "live_cleanup_confirm": "Limpiar",
   "live_cleanup_risk_uncommitted": [

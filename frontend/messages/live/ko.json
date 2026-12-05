@@ -317,6 +317,7 @@
   "live_kill_confirm": "세션 종료",
   "live_cleanup_title": "이 워크트리를 정리할까요?",
   "live_cleanup_body": "세션이 종료되고 탭이 닫히며, 워크트리 {path}가 그 안의 커밋되지 않은 변경 사항과 함께 삭제됩니다.",
+  "live_cleanup_body_ended": "워크트리 {path}가 그 안의 커밋되지 않은 변경 사항과 함께 삭제됩니다.",
   "live_cleanup_branch": "앱이 만든 워크트리라면 브랜치 {branch}도 삭제됩니다. 직접 만든 워크트리는 브랜치를 유지합니다. 메인 체크아웃은 건드리지 않습니다.",
   "live_cleanup_confirm": "정리",
   "live_cleanup_risk_uncommitted": [

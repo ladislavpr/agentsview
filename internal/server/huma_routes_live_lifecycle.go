@@ -170,6 +170,7 @@ func (s *Server) registerLiveLifecycleRoutes(group *huma.Group) {
 	s.postLocal(group, "/sessions/{id}/close", "End a running session and close its tab", s.humaLiveCloseSession)
 	s.postLocal(group, "/sessions/{id}/kill", "End a running session, leaving its tab", s.humaLiveKillSession)
 	registerRoute(group, http.MethodPost, "/sessions/{id}/cleanup", "Remove a session's worktree and branch", s.humaLiveCleanupSession, local)
+	registerRoute(group, http.MethodGet, "/sessions/{id}/worktree", "Get the worktree the app made that a session ran in", s.humaLiveSessionWorktree, timeout, local)
 	s.postLocal(group, "/sessions/{id}/reattach", "Open a tab on a session's detached tmux session", s.humaLiveReattachSession)
 	registerRoute(group, http.MethodPost, "/summaries", "Summarize running sessions", s.humaLiveSummaries, local)
 	s.get(group, "/meta", "List session title and description overrides", s.humaLiveMeta)
@@ -398,10 +399,55 @@ func (s *Server) humaLiveCleanupSession(
 		req = lifecycle.CleanupRequest{ExpectedPath: in.Body.ExpectedPath, Force: in.Body.Force}
 	}
 	result, err := svc.Cleanup(ctx, in.ID, req)
+	if errors.Is(err, lifecycle.ErrNotFound) {
+		// Its claude has ended: the archive has the folder it ran in.
+		if folder := s.archivedSessionFolder(ctx, in.ID); folder != "" {
+			result, err = svc.CleanupEnded(ctx, folder, req)
+		}
+	}
 	if err != nil {
 		return nil, liveCleanupError(err)
 	}
 	return &jsonOutput[lifecycle.CleanupResult]{Body: result}, nil
+}
+
+// archivedSessionFolder is the working directory the archive has for a
+// session; "" when it has none.
+func (s *Server) archivedSessionFolder(ctx context.Context, id string) string {
+	session, err := s.db.GetSession(ctx, id)
+	if err != nil || session == nil {
+		return ""
+	}
+	return session.Cwd
+}
+
+type liveSessionWorktreeInput struct {
+	ID string `path:"id" doc:"Session ID"`
+}
+
+// humaLiveSessionWorktree names the worktree the app made that a session
+// ran in, for cleaning it up after the session ended: from the folder the
+// archive has for the session and the app's own records, without running
+// git there.
+func (s *Server) humaLiveSessionWorktree(
+	ctx context.Context, in *liveSessionWorktreeInput,
+) (*jsonOutput[lifecycle.AppWorktree], error) {
+	svc, _, err := s.lifecycleService(ctx)
+	if err != nil {
+		return nil, err
+	}
+	folder := s.archivedSessionFolder(ctx, in.ID)
+	if folder == "" {
+		return nil, huma.Error404NotFound("the archive has no folder for this session")
+	}
+	worktree, ok, err := svc.EndedWorktree(folder)
+	if err != nil {
+		return nil, liveLifecycleError("find session worktree", err)
+	}
+	if !ok {
+		return nil, huma.Error404NotFound("the session ran in no worktree the app made")
+	}
+	return &jsonOutput[lifecycle.AppWorktree]{Body: worktree}, nil
 }
 
 // liveCleanupConflict is a 409 of the cleanup route that tells the client

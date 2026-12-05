@@ -6,6 +6,7 @@ import { createClassComponent as createLegacyComponent } from "svelte/legacy";
 import SessionBreadcrumb from "./SessionBreadcrumb.svelte";
 import type { Session } from "../../api/types.js";
 import {
+  LiveService,
   OpenersService,
   SessionsService,
   type DbSessionTiming,
@@ -18,6 +19,7 @@ import { sessions } from "../../stores/sessions.svelte.js";
 import { setLocale } from "../../i18n/index.js";
 import { router } from "../../stores/router.svelte.js";
 import { sessionTerminal } from "../../stores/sessionTerminal.svelte.js";
+import { liveSessions } from "../../stores/live.svelte.js";
 import { sync } from "../../stores/sync.svelte.js";
 import { ui } from "../../stores/ui.svelte.js";
 import { testMoney } from "../../test/money.js";
@@ -59,6 +61,11 @@ vi.mock("../../api/generated/index", async (importOriginal) => {
     OpenersService: {
       getApiV1Openers: vi.fn(),
     },
+    LiveService: {
+      ...orig.LiveService,
+      getApiV1LiveSessionsByIdWorktree: vi.fn(),
+      postApiV1LiveSessionsByIdCleanup: vi.fn(),
+    },
     SessionsService: {
       getApiV1SessionsById: vi.fn(),
       getApiV1SessionsByIdMessages: vi.fn(),
@@ -70,6 +77,11 @@ vi.mock("../../api/generated/index", async (importOriginal) => {
     },
   };
 });
+
+const liveService = LiveService as unknown as {
+  getApiV1LiveSessionsByIdWorktree: ReturnType<typeof vi.fn>;
+  postApiV1LiveSessionsByIdCleanup: ReturnType<typeof vi.fn>;
+};
 
 const openersService = OpenersService as unknown as {
   getApiV1Openers: ReturnType<typeof vi.fn>;
@@ -359,6 +371,11 @@ beforeEach(() => {
   generateForSession.mockReset();
   vi.mocked(copyToClipboard).mockReset().mockResolvedValue(true);
   openersService.getApiV1Openers.mockReset().mockResolvedValue({ openers: [] });
+  liveService.getApiV1LiveSessionsByIdWorktree
+    .mockReset()
+    .mockRejectedValue(new ApiError(404, "the session ran in no worktree the app made"));
+  liveService.postApiV1LiveSessionsByIdCleanup.mockReset();
+  liveSessions.sessions = [];
   sessionsService.getApiV1SessionsByIdDirectory.mockReset().mockResolvedValue({ path: "" });
   sessionsService.getApiV1SessionsByIdUsage.mockReset().mockResolvedValue(makeUsage());
   sessionsService.getApiV1SessionsByIdToolSequences
@@ -713,6 +730,84 @@ describe("SessionBreadcrumb", () => {
     } finally {
       unmount(component);
     }
+  });
+
+  it("cleans up the worktree an ended session ran in", async () => {
+    liveService.getApiV1LiveSessionsByIdWorktree.mockResolvedValue({
+      path: "/work/app-feature",
+      branch: "feature",
+    });
+    liveService.postApiV1LiveSessionsByIdCleanup.mockResolvedValue({
+      terminal: "none",
+      branch: "feature",
+      branch_deleted: true,
+    });
+    const component = mount(SessionBreadcrumb, {
+      target: document.body,
+      props: { session: makeSession("claude", { id: "ended-1" }), onBack: () => {} },
+    });
+    try {
+      await flushPromises();
+      document.querySelector<HTMLButtonElement>(".resume-btn")!.click();
+      const item = await vi.waitFor(() => {
+        const found = document.querySelector<HTMLButtonElement>("[data-testid='cleanup-worktree']");
+        expect(found).not.toBeNull();
+        return found!;
+      });
+      expect(liveService.getApiV1LiveSessionsByIdWorktree).toHaveBeenCalledWith(
+        { id: "ended-1" },
+        expect.anything(),
+      );
+      item.click();
+      await tick();
+      expect(document.querySelector(".open-menu")).toBeNull();
+      const dialog = document.querySelector<HTMLElement>("[data-live-confirm='cleanup']")!;
+      expect(dialog.textContent).toContain(
+        "The worktree /work/app-feature is removed together with any uncommitted changes in it.",
+      );
+      expect(dialog.textContent).not.toContain("The session ends");
+      Array.from(document.querySelectorAll<HTMLButtonElement>("button"))
+        .find((b) => b.textContent?.trim() === "Clean up")!
+        .click();
+      await vi.waitFor(() =>
+        expect(liveService.postApiV1LiveSessionsByIdCleanup).toHaveBeenCalledExactlyOnceWith(
+          { id: "ended-1" },
+          { expected_path: "/work/app-feature", force: false },
+        ),
+      );
+      await vi.waitFor(() => expect(document.querySelector("[data-live-confirm]")).toBeNull());
+    } finally {
+      unmount(component);
+    }
+  });
+
+  it("offers no clean-up for a running session or one in no app worktree", async () => {
+    liveSessions.sessions = [
+      {
+        id: "running-1",
+        status: "idle",
+        terminal: { app: "iterm" },
+      } as (typeof liveSessions.sessions)[number],
+    ];
+    for (const id of ["running-1", "plain-1"]) {
+      const component = mount(SessionBreadcrumb, {
+        target: document.body,
+        props: { session: makeSession("claude", { id }), onBack: () => {} },
+      });
+      try {
+        await flushPromises();
+        document.querySelector<HTMLButtonElement>(".resume-btn")!.click();
+        await flushPromises();
+        expect(document.querySelector(".open-menu")).not.toBeNull();
+        expect(document.querySelector("[data-testid='cleanup-worktree']")).toBeNull();
+      } finally {
+        unmount(component);
+      }
+    }
+    expect(liveService.getApiV1LiveSessionsByIdWorktree).toHaveBeenCalledExactlyOnceWith(
+      { id: "plain-1" },
+      expect.anything(),
+    );
   });
 
   it("offers Resume here only for Claude sessions", async () => {

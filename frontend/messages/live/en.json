@@ -317,6 +317,7 @@
   "live_kill_confirm": "End session",
   "live_cleanup_title": "Clean up this worktree?",
   "live_cleanup_body": "The session ends, its tab closes, and the worktree {path} is removed together with any uncommitted changes in it.",
+  "live_cleanup_body_ended": "The worktree {path} is removed together with any uncommitted changes in it.",
   "live_cleanup_branch": "Its branch {branch} is deleted too when the app made the worktree; a worktree made by hand keeps its branch. The main checkout is never touched.",
   "live_cleanup_confirm": "Clean up",
   "live_cleanup_risk_uncommitted": [

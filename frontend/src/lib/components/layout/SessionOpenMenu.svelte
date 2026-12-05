@@ -8,11 +8,13 @@
     FileTextIcon,
     FolderIcon,
     SquareTerminalIcon,
+    TrashIcon,
     TriangleAlertIcon,
   } from "../../icons.js";
   import { m } from "../../i18n/index.js";
   import type { SessionOpeners } from "./sessionOpeners.svelte.js";
   import { embed } from "../../stores/embed.svelte.js";
+  import LiveCleanupDialog from "../live/LiveCleanupDialog.svelte";
 
   // The session header's Resume/Open trigger and its menu. The header owns
   // the state, closes the menu on Escape or an outside click, and handles
@@ -203,9 +205,32 @@
             <span class="open-menu-name">Claude Desktop</span>
           </button>
         {/if}
+        {#if openers.endedWorktree}
+          <div class="open-menu-divider"></div>
+          <button
+            class="open-menu-item open-menu-item--danger"
+            data-testid="cleanup-worktree"
+            title={openers.endedWorktree.path}
+            onclick={() => openers.askCleanup()}
+          >
+            <span class="open-menu-num">
+              <TrashIcon size="14" aria-hidden="true" />
+            </span>
+            <span class="open-menu-name">{m.live_menu_cleanup()}</span>
+          </button>
+        {/if}
       </div>
     {/if}
   </span>
+  {#if openers.cleaningUp && openers.sessionId}
+    <LiveCleanupDialog
+      sessionId={openers.sessionId}
+      path={openers.cleaningUp.path}
+      branch={openers.cleaningUp.branch}
+      ended
+      onclose={() => (openers.cleaningUp = null)}
+    />
+  {/if}
 {/if}
 
 <style>
@@ -342,6 +367,11 @@
 
   .open-menu-item:hover {
     background: var(--bg-surface-hover);
+  }
+
+  .open-menu-item--danger,
+  .open-menu-item--danger .open-menu-num {
+    color: var(--accent-red-ink);
   }
 
   .open-menu-num {

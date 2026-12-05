@@ -124,6 +124,24 @@ func (w *WorktreeRecords) get(folder string) (worktreeRecord, bool, error) {
 	return rec, ok, nil
 }
 
+// find returns the recorded worktree that holds path (a canonical path),
+// the innermost one when worktrees nest, with its record.
+func (w *WorktreeRecords) find(path string) (string, worktreeRecord, bool, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	records, err := w.load()
+	if err != nil {
+		return "", worktreeRecord{}, false, err
+	}
+	found := ""
+	for folder := range records {
+		if within(path, folder, true) && len(folder) > len(found) {
+			found = folder
+		}
+	}
+	return found, records[found], found != "", nil
+}
+
 // put records folder; a nil rec forgets it.
 func (w *WorktreeRecords) put(folder string, rec *worktreeRecord) error {
 	w.mu.Lock()

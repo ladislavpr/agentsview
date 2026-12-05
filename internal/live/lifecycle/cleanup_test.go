@@ -513,3 +513,74 @@ func firstLine(s string) string {
 	}
 	return s
 }
+
+func TestEndedWorktreeFindsTheAppWorktreeAFolderIsIn(t *testing.T) {
+	f := newCleanupFixture(t, "app")
+	wt := f.appWorktree(t, "feature/x", filepath.Join(f.root, "app-feature-x"))
+	sub := filepath.Join(wt, "pkg")
+	require.NoError(t, os.MkdirAll(sub, 0o755))
+	mine := f.addWorktree(t, "mine", filepath.Join(f.root, "app-mine"))
+	gone := filepath.Join(f.root, "app-gone")
+	require.NoError(t, f.svc.records.put(gone, &worktreeRecord{Branch: "gone", BranchCreated: true}))
+
+	for _, folder := range []string{wt, sub} {
+		got, ok, err := f.svc.EndedWorktree(folder)
+		require.NoError(t, err)
+		require.True(t, ok, folder)
+		assert.Equal(t, AppWorktree{Path: wt, Branch: "feature/x"}, got)
+	}
+	for _, folder := range []string{f.repo, mine, gone, f.root, "relative/app-feature-x"} {
+		_, ok, err := f.svc.EndedWorktree(folder)
+		require.NoError(t, err)
+		assert.False(t, ok, folder)
+	}
+}
+
+func TestCleanupEndedRemovesWorktreeAndBranch(t *testing.T) {
+	f := newCleanupFixture(t, "app")
+	wt := f.appWorktree(t, "feature/x", filepath.Join(f.root, "app-feature-x"))
+	sub := filepath.Join(wt, "pkg")
+	require.NoError(t, os.MkdirAll(sub, 0o755))
+
+	result, err := f.svc.CleanupEnded(t.Context(), sub, CleanupRequest{ExpectedPath: wt})
+	require.NoError(t, err)
+
+	assert.Equal(t, CleanupResult{Terminal: TerminalNone, Branch: "feature/x", BranchDeleted: true}, result)
+	assert.Empty(t, f.signaller.sent, "no process to end")
+	assert.False(t, exists(wt))
+	assert.False(t, branchExists(t, f.repo, "feature/x"))
+	_, recorded, err := f.svc.records.get(wt)
+	require.NoError(t, err)
+	assert.False(t, recorded)
+}
+
+func TestCleanupEndedRefusals(t *testing.T) {
+	f := newCleanupFixture(t, "app")
+	wt := f.appWorktree(t, "busy", filepath.Join(f.root, "app-busy"))
+	mine := f.addWorktree(t, "mine", filepath.Join(f.root, "app-mine"))
+
+	_, err := f.svc.CleanupEnded(t.Context(), mine, CleanupRequest{})
+	require.ErrorIs(t, err, ErrNotAppWorktree)
+	_, err = f.svc.CleanupEnded(t.Context(), "relative/app-busy", CleanupRequest{})
+	require.ErrorIs(t, err, ErrFolderNotPlain)
+	_, err = f.svc.CleanupEnded(t.Context(), wt, CleanupRequest{ExpectedPath: mine})
+	require.ErrorIs(t, err, ErrPathChanged)
+
+	// The session was resumed meanwhile: it is not ended any more.
+	f.setSessions(sessionIn(wt, live.StatusIdle))
+	_, err = f.svc.CleanupEnded(t.Context(), wt, CleanupRequest{})
+	require.ErrorIs(t, err, ErrWorktreeInUse)
+	assert.Empty(t, f.signaller.sent, "a running session is never ended from here")
+
+	f.setSessions()
+	require.NoError(t, os.WriteFile(filepath.Join(wt, "notes.txt"), []byte("draft"), 0o600))
+	_, err = f.svc.CleanupEnded(t.Context(), wt, CleanupRequest{})
+	var lost *LostWorkError
+	require.ErrorAs(t, err, &lost)
+	assert.Equal(t, 1, lost.Uncommitted)
+	assert.True(t, exists(wt))
+
+	_, err = f.svc.CleanupEnded(t.Context(), wt, CleanupRequest{Force: true})
+	require.NoError(t, err)
+	assert.False(t, exists(wt))
+}

@@ -1,7 +1,9 @@
 import type { Session } from "../../api/types.js";
 import {
+  LiveService,
   OpenersService,
   SessionsService,
+  type LivelifecycleAppWorktree,
   type Opener,
   type ResumeRequest,
 } from "../../api/generated/index";
@@ -10,6 +12,7 @@ import { m } from "../../i18n/index.js";
 import { messages as messagesStore } from "../../stores/messages.svelte.js";
 import { sync } from "../../stores/sync.svelte.js";
 import { embed } from "../../stores/embed.svelte.js";
+import { liveSessions } from "../../stores/live.svelte.js";
 import { sessionTerminal } from "../../stores/sessionTerminal.svelte.js";
 import { claudeCodeLink } from "../../utils/claude.js";
 import { copyToClipboard } from "../../utils/clipboard.js";
@@ -39,10 +42,17 @@ export class SessionOpeners {
   feedback = $state("");
   feedbackKind = $state<"success" | "error">("success");
   sessionDir = $state<string | null>(null);
+  /** Agent Session Control: the worktree the app made that this session
+   * ran in, offered for clean-up once its claude ended. Read while the
+   * menu is open. */
+  endedWorktree = $state<LivelifecycleAppWorktree | null>(null);
+  /** The worktree the clean-up dialog asks about, while it shows. */
+  cleaningUp = $state<LivelifecycleAppWorktree | null>(null);
 
   private feedbackTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly openersRead = new LatestRead();
   private readonly directoryRead = new LatestRead();
+  private readonly worktreeRead = new LatestRead();
   private resolvedSessionDirId: string | null = null;
   private pendingSessionDirId: string | null = null;
   private readonly getSession: () => Session | undefined;
@@ -51,10 +61,45 @@ export class SessionOpeners {
     this.getSession = getSession;
     $effect(() => this.readOpeners());
     $effect(() => this.readDirectory());
+    $effect(() => this.readEndedWorktree());
     $effect(() => () => {
       this.openersRead.cancel();
       this.directoryRead.cancel();
+      this.worktreeRead.cancel();
     });
+  }
+
+  private readEndedWorktree() {
+    const session = this.session;
+    this.worktreeRead.cancel();
+    this.endedWorktree = null;
+    if (
+      !this.menuOpen ||
+      !session ||
+      session.agent !== "claude" ||
+      !this.isLocal ||
+      liveSessions.byId.has(session.id)
+    ) {
+      return;
+    }
+    const id = session.id;
+    const signal = this.worktreeRead.begin();
+    LiveService.getApiV1LiveSessionsByIdWorktree({ id }, { signal })
+      .then((worktree) => {
+        if (this.worktreeRead.isCurrent(signal)) this.endedWorktree = worktree;
+      })
+      // 404: no worktree the app made; any other failure offers nothing.
+      .catch(() => {})
+      .finally(() => this.worktreeRead.finish(signal));
+  }
+
+  get sessionId(): string | null {
+    return this.session?.id ?? null;
+  }
+
+  askCleanup() {
+    this.cleaningUp = this.endedWorktree;
+    this.menuOpen = false;
   }
 
   private readonly session = $derived.by(() => this.getSession());

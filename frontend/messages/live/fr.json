@@ -317,6 +317,7 @@
   "live_kill_confirm": "Arrêter la session",
   "live_cleanup_title": "Nettoyer ce worktree ?",
   "live_cleanup_body": "La session s'arrête, son onglet se ferme, et le worktree {path} est supprimé avec toutes ses modifications non validées.",
+  "live_cleanup_body_ended": "Le worktree {path} est supprimé avec toutes ses modifications non validées.",
   "live_cleanup_branch": "Sa branche {branch} est aussi supprimée si l'app a créé le worktree ; un worktree créé à la main garde sa branche. Le checkout principal n'est jamais touché.",
   "live_cleanup_confirm": "Nettoyer",
   "live_cleanup_risk_uncommitted": [
