@@ -12,8 +12,9 @@ import (
 )
 
 type liveNextActionRequest struct {
-	Kind   string `json:"kind" enum:"commit,commit_all,open_pr,fix_pr,merge_pr" doc:"commit the session's own changes in a repo, commit_all every change in a repo where it has none of its own (after the user confirmed them), open_pr for a branch with unpushed commits, fix_pr or merge_pr for a pull request"`
-	Target string `json:"target" minLength:"1" doc:"From the session's own work: a repo path from work.changes (commit, commit_all) or work.unpushed (open_pr), or a pull request URL from work.prs (fix_pr, merge_pr)"`
+	Kind   string   `json:"kind" enum:"commit,commit_all,open_pr,fix_pr,merge_pr" doc:"commit the session's own changes in a repo, commit_all every change in a repo where it has none of its own (after the user confirmed them), open_pr for a branch with unpushed commits, fix_pr or merge_pr for a pull request"`
+	Target string   `json:"target" minLength:"1" doc:"From the session's own work: a repo path from work.changes (commit, commit_all) or work.unpushed (open_pr), or a pull request URL from work.prs (fix_pr, merge_pr)"`
+	Paths  []string `json:"paths,omitempty" maxItems:"20" doc:"commit_all only: the files the user confirmed, as the repo's other_paths listed them"`
 }
 
 type liveNextActionInput struct {
@@ -28,8 +29,10 @@ type liveNextActionInput struct {
 // for the request, and gets one prompt at a time (live.Monitor.Prompt).
 // Answers 404 for an unknown session, 409 not_idle unless the session is
 // idle at its prompt and done with the last prompt sent, 409 stale_work
-// for a pull request action on work read too long ago, 400 when its work
-// offers no such action for the target.
+// for a pull request action on work read too long ago, 409 changed_files
+// for a commit_all whose confirmed paths are no longer the repo's
+// uncommitted changes, 400 when its work offers no such action for the
+// target.
 func (s *Server) humaLiveNextAction(ctx context.Context, in *liveNextActionInput) (*noContentOutput, error) {
 	if err := s.requireLiveSessions(ctx); err != nil {
 		return nil, err
@@ -44,7 +47,7 @@ func (s *Server) humaLiveNextAction(ctx context.Context, in *liveNextActionInput
 		if err := work.CheckWorkAge(kind, time.Since(sess.WorkReadAt)); err != nil {
 			return "", err
 		}
-		return work.Prompt(*sess.Work, kind, in.Body.Target, settings.CreatePRPrompt)
+		return work.Prompt(*sess.Work, kind, in.Body.Target, in.Body.Paths, settings.CreatePRPrompt)
 	}, func(ctx context.Context, prompt string) error {
 		sendErr = s.liveTerminal.SendText(ctx, in.ID, prompt)
 		return sendErr
@@ -60,6 +63,8 @@ func (s *Server) humaLiveNextAction(ctx context.Context, in *liveNextActionInput
 		return nil, apiErrorWithCode(http.StatusConflict, "not_idle", err.Error())
 	case errors.Is(err, work.ErrStaleWork):
 		return nil, apiErrorWithCode(http.StatusConflict, "stale_work", err.Error())
+	case errors.Is(err, work.ErrChangedFiles):
+		return nil, apiErrorWithCode(http.StatusConflict, "changed_files", err.Error())
 	case errors.Is(err, work.ErrNoAction) || errors.Is(err, work.ErrUnsafePrompt):
 		return nil, apiError(http.StatusBadRequest, err.Error())
 	}

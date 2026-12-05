@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -16,7 +17,8 @@ const (
 	ActionCommit ActionKind = "commit"
 	// ActionCommitAll asks it to commit every uncommitted change in a repo
 	// where it edited none itself, once the user confirmed them: work it
-	// did with shell commands or git is not counted as its own.
+	// did with shell commands or git is not counted as its own. Only where
+	// every file is named, and only for the files the user confirmed.
 	ActionCommitAll ActionKind = "commit_all"
 	// ActionOpenPR asks it to put a branch's commits into a pull request.
 	ActionOpenPR ActionKind = "open_pr"
@@ -37,6 +39,9 @@ var (
 	// ErrStaleWork reports a fix_pr or merge_pr on work read too long ago
 	// to stand for the pull request's status now.
 	ErrStaleWork = errors.New("the session's work was read too long ago to act on its pull requests")
+	// ErrChangedFiles reports a commit_all whose confirmed files are no
+	// longer the repo's uncommitted changes.
+	ErrChangedFiles = errors.New("the uncommitted changes are no longer the ones confirmed")
 )
 
 // MaxPRWorkAge is how long ago a session's work may have been read for a
@@ -197,19 +202,35 @@ func commitPrompt(c RepoChanges) string {
 
 // commitAllPrompt asks the session to commit every uncommitted change in a
 // repo, which the user confirmed though the session edited none of them
-// with its edit tools. It names the files when all of them are known, and
-// otherwise tells the session to take what git status lists.
+// with its edit tools. It does not type the files' names: anything can
+// name a file, and a name typed here would reach the session as the
+// user's words. The session reads them from git status instead, and the
+// count ties that list to the one the user confirmed.
 func commitAllPrompt(c RepoChanges) string {
 	where := c.Path
 	if c.Branch != "" {
 		where = fmt.Sprintf("%s (branch %s)", c.Path, c.Branch)
 	}
-	files := "everything git status lists there"
-	if len(c.OtherPaths) == c.OtherFiles {
-		files = strings.Join(c.OtherPaths, ", ")
+	entries := "the 1 entry"
+	if c.OtherFiles != 1 {
+		entries = fmt.Sprintf("the %d entries", c.OtherFiles)
 	}
-	return fmt.Sprintf("Commit all uncommitted changes in %s: %s."+
-		" I checked them: commit them even where you did not make the change yourself.", where, files)
+	return fmt.Sprintf("Commit all uncommitted changes in %s: %s git status lists there."+
+		" I checked them: commit them even where you did not make the change yourself."+
+		" If git status lists a different number of entries, commit nothing and tell me.",
+		where, entries)
+}
+
+// sameFiles reports whether the files the user confirmed are the ones
+// listed, in any order.
+func sameFiles(confirmed, listed []string) bool {
+	if len(confirmed) != len(listed) {
+		return false
+	}
+	a, b := slices.Clone(confirmed), slices.Clone(listed)
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(a, b)
 }
 
 // openPRPrompt asks the session to get a branch's commits into a pull
@@ -263,11 +284,13 @@ func mergePRPrompt(s PRStatus) string {
 // Prompt builds the one-line prompt of a next action from the session's
 // own work: target is a repo path from w.Changes (commit, commit_all) or w.Unpushed
 // (open_pr), or a pull request URL from w.PRs (fix_pr, merge_pr).
-// createPR, when set, replaces the built-in open_pr prompt (such as a
-// slash command), collapsed to one line and followed by the branch and
-// repo it is for. ErrNoAction reports a target the work does not offer
-// the action for.
-func Prompt(w SessionWork, kind ActionKind, target, createPR string) (string, error) {
+// confirmed is, for commit_all, the files the user confirmed, as the
+// repo's OtherPaths listed them. createPR, when set, replaces the built-in
+// open_pr prompt (such as a slash command), collapsed to one line and
+// followed by the branch and repo it is for. ErrNoAction reports a target
+// the work does not offer the action for, ErrChangedFiles a commit_all
+// whose files changed since the user confirmed them.
+func Prompt(w SessionWork, kind ActionKind, target string, confirmed []string, createPR string) (string, error) {
 	prompt := ""
 	switch kind {
 	case ActionCommit:
@@ -278,13 +301,18 @@ func Prompt(w SessionWork, kind ActionKind, target, createPR string) (string, er
 			}
 		}
 	case ActionCommitAll:
-		// Only where the session has no files of its own: there the chip
-		// commits those, and leaves the rest alone.
+		// Only where the session has no files of its own (there the chip
+		// commits those, and leaves the rest alone), and every file is
+		// named for the user to confirm.
 		for _, c := range w.Changes {
-			if c.Path == target && len(c.OwnFiles) == 0 && c.OtherFiles > 0 {
-				prompt = commitAllPrompt(c)
-				break
+			if c.Path != target || len(c.OwnFiles) > 0 || c.OtherFiles == 0 || len(c.OtherPaths) != c.OtherFiles {
+				continue
 			}
+			if !sameFiles(confirmed, c.OtherPaths) {
+				return "", ErrChangedFiles
+			}
+			prompt = commitAllPrompt(c)
+			break
 		}
 	case ActionOpenPR:
 		for _, r := range w.Unpushed {

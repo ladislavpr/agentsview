@@ -49,34 +49,34 @@ func TestLiveNextActionTypesThePromptBuiltFromTheWork(t *testing.T) {
 	tests := []struct {
 		name     string
 		createPR string
-		body     map[string]string
+		body     map[string]any
 		typed    string
 	}{
 		{
 			name:  "commit the session's own files",
-			body:  map[string]string{"kind": "commit", "target": "/work/alpha"},
+			body:  map[string]any{"kind": "commit", "target": "/work/alpha"},
 			typed: "Commit your uncommitted changes in /work/alpha (branch dark-mode): theme.go, theme_test.go.",
 		},
 		{
 			name:  "commit every change where the session has none of its own",
-			body:  map[string]string{"kind": "commit_all", "target": "/work/beta"},
-			typed: "Commit all uncommitted changes in /work/beta: a.go, b.go, c.go. I checked them: commit them even where you did not make the change yourself.",
+			body:  map[string]any{"kind": "commit_all", "target": "/work/beta", "paths": []string{"a.go", "b.go", "c.go"}},
+			typed: "Commit all uncommitted changes in /work/beta: the 3 entries git status lists there. I checked them: commit them even where you did not make the change yourself. If git status lists a different number of entries, commit nothing and tell me.",
 		},
 		{
 			name: "open a pull request",
-			body: map[string]string{"kind": "open_pr", "target": "/work/alpha"},
+			body: map[string]any{"kind": "open_pr", "target": "/work/alpha"},
 			typed: "Branch dark-mode in /work/alpha has commits that no open pull request contains:" +
 				" push them, and open a pull request for the branch if it has no open one.",
 		},
 		{
 			name:     "open a pull request with the configured prompt",
 			createPR: "/create-pr",
-			body:     map[string]string{"kind": "open_pr", "target": "/work/alpha"},
+			body:     map[string]any{"kind": "open_pr", "target": "/work/alpha"},
 			typed:    "/create-pr for branch dark-mode in /work/alpha",
 		},
 		{
 			name:  "fix a pull request",
-			body:  map[string]string{"kind": "fix_pr", "target": testPRURL},
+			body:  map[string]any{"kind": "fix_pr", "target": testPRURL},
 			typed: "Please work on this pull request. " + testPRURL + ": fix the 2 failing checks. Push when done.",
 		},
 	}
@@ -112,22 +112,24 @@ func TestLiveNextActionRefuses(t *testing.T) {
 	tests := []struct {
 		name     string
 		id       string
-		body     map[string]string
+		body     map[string]any
 		want     int
 		wantCode string
 	}{
-		{name: "waiting at a permission prompt", id: "waiting", body: map[string]string{"kind": "commit", "target": "/work/alpha"}, want: http.StatusConflict, wantCode: "not_idle"},
-		{name: "working", id: "working", body: map[string]string{"kind": "commit", "target": "/work/alpha"}, want: http.StatusConflict, wantCode: "not_idle"},
-		{name: "unknown session", id: "nope", body: map[string]string{"kind": "commit", "target": "/work/alpha"}, want: http.StatusNotFound},
-		{name: "unknown kind", id: id, body: map[string]string{"kind": "push", "target": "/work/alpha"}, want: http.StatusBadRequest},
-		{name: "no target", id: id, body: map[string]string{"kind": "commit", "target": ""}, want: http.StatusBadRequest},
-		{name: "repo outside the session's work", id: id, body: map[string]string{"kind": "commit", "target": "/etc"}, want: http.StatusBadRequest},
-		{name: "repo with only other sessions' changes", id: id, body: map[string]string{"kind": "commit", "target": "/work/beta"}, want: http.StatusBadRequest},
-		{name: "commit all where the session has its own files", id: id, body: map[string]string{"kind": "commit_all", "target": "/work/alpha"}, want: http.StatusBadRequest},
-		{name: "pull request outside the session's work", id: id, body: map[string]string{"kind": "fix_pr", "target": "https://github.com/acme/app/pull/8"}, want: http.StatusBadRequest},
-		{name: "merge a pull request that is not ready", id: id, body: map[string]string{"kind": "merge_pr", "target": testPRURL}, want: http.StatusBadRequest},
-		{name: "work not read yet", id: "no-work", body: map[string]string{"kind": "commit", "target": "/work/alpha"}, want: http.StatusBadRequest},
-		{name: "control character in a file name", id: "unsafe", body: map[string]string{"kind": "commit", "target": "/work/alpha"}, want: http.StatusBadRequest},
+		{name: "waiting at a permission prompt", id: "waiting", body: map[string]any{"kind": "commit", "target": "/work/alpha"}, want: http.StatusConflict, wantCode: "not_idle"},
+		{name: "working", id: "working", body: map[string]any{"kind": "commit", "target": "/work/alpha"}, want: http.StatusConflict, wantCode: "not_idle"},
+		{name: "unknown session", id: "nope", body: map[string]any{"kind": "commit", "target": "/work/alpha"}, want: http.StatusNotFound},
+		{name: "unknown kind", id: id, body: map[string]any{"kind": "push", "target": "/work/alpha"}, want: http.StatusBadRequest},
+		{name: "no target", id: id, body: map[string]any{"kind": "commit", "target": ""}, want: http.StatusBadRequest},
+		{name: "repo outside the session's work", id: id, body: map[string]any{"kind": "commit", "target": "/etc"}, want: http.StatusBadRequest},
+		{name: "repo with only other sessions' changes", id: id, body: map[string]any{"kind": "commit", "target": "/work/beta"}, want: http.StatusBadRequest},
+		{name: "commit all where the session has its own files", id: id, body: map[string]any{"kind": "commit_all", "target": "/work/alpha"}, want: http.StatusBadRequest},
+		{name: "commit all of files the user did not confirm", id: id, body: map[string]any{"kind": "commit_all", "target": "/work/beta", "paths": []string{"a.go", "b.go"}}, want: http.StatusConflict, wantCode: "changed_files"},
+		{name: "commit all without the confirmed files", id: id, body: map[string]any{"kind": "commit_all", "target": "/work/beta"}, want: http.StatusConflict, wantCode: "changed_files"},
+		{name: "pull request outside the session's work", id: id, body: map[string]any{"kind": "fix_pr", "target": "https://github.com/acme/app/pull/8"}, want: http.StatusBadRequest},
+		{name: "merge a pull request that is not ready", id: id, body: map[string]any{"kind": "merge_pr", "target": testPRURL}, want: http.StatusBadRequest},
+		{name: "work not read yet", id: "no-work", body: map[string]any{"kind": "commit", "target": "/work/alpha"}, want: http.StatusBadRequest},
+		{name: "control character in a file name", id: "unsafe", body: map[string]any{"kind": "commit", "target": "/work/alpha"}, want: http.StatusBadRequest},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

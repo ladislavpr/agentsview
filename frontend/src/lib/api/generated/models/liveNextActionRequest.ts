@@ -7,6 +7,11 @@ export interface LiveNextActionRequest {
   /** commit the session's own changes in a repo, commit_all every change in a repo where it has none of its own (after the user confirmed them), open_pr for a branch with unpushed commits, fix_pr or merge_pr for a pull request */
   kind: LiveNextActionRequestKind;
   /**
+   * commit_all only: the files the user confirmed, as the repo's other_paths listed them
+   * @maxItems 20
+   */
+  paths?: string[];
+  /**
    * From the session's own work: a repo path from work.changes (commit, commit_all) or work.unpushed (open_pr), or a pull request URL from work.prs (fix_pr, merge_pr)
    * @minLength 1
    */

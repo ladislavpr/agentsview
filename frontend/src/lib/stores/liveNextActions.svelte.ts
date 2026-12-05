@@ -28,6 +28,7 @@ export function nextActionError(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 409 && err.code === "not_idle") return m.live_next_not_idle();
     if (err.status === 409 && err.code === "stale_work") return m.live_next_stale_work();
+    if (err.status === 409 && err.code === "changed_files") return m.live_next_changed_files();
     if (err.status === 400) return m.live_next_stale();
     if (err.status === 403) return m.live_error_local_only();
     if (err.status === 404) return m.live_action_error_gone();
@@ -51,8 +52,14 @@ class LiveNextActions {
     return this.#states[sessionId] ?? IDLE;
   }
 
-  /** Sends the action; resolves true when the server typed it. */
-  async send(sessionId: string, kind: NextActionKind, target: string): Promise<boolean> {
+  /** Sends the action; resolves true when the server typed it. paths are
+   * the files the user confirmed, for commit_all. */
+  async send(
+    sessionId: string,
+    kind: NextActionKind,
+    target: string,
+    paths?: string[],
+  ): Promise<boolean> {
     if (this.state(sessionId).busy !== null) return false;
     const key = actionKey(kind, target);
     const timer = this.#timers.get(sessionId);
@@ -62,7 +69,7 @@ class LiveNextActions {
     try {
       await LiveService.postApiV1LiveSessionsByIdNextAction(
         { id: sessionId },
-        nextActionBody(kind, target),
+        nextActionBody(kind, target, paths),
       );
     } catch (err) {
       this.#states[sessionId] = { busy: null, done: null, error: nextActionError(err) };

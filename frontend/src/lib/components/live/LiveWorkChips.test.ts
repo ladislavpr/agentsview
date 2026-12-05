@@ -115,20 +115,30 @@ describe("LiveWorkChips", () => {
     expect(document.querySelector("button.live-changes")!.textContent).toContain("Sent");
   });
 
-  it("lists changes the session did not edit and asks before it commits them all", async () => {
-    const s = freshSession({
+  function othersOnly(otherFiles: number, otherPaths: string[]) {
+    return freshSession({
       work: work({
         changes: [
           {
             path: "/work/shop",
             name: "shop",
             own_files: [],
-            other_files: 3,
-            other_paths: ["test", "build/"],
+            other_files: otherFiles,
+            other_paths: otherPaths,
           },
         ],
       }),
     });
+  }
+
+  function confirmButton(): HTMLButtonElement | undefined {
+    return [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent!.trim() === "Ask it to commit",
+    );
+  }
+
+  it("lists changes the session did not edit and asks before it commits them all", async () => {
+    const s = othersOnly(2, ["test", "build/"]);
     renderChips(s);
     const chip = document.querySelector<HTMLButtonElement>("button.live-changes")!;
     expect(chip.getAttribute("aria-label")).toContain("click to review them and ask it to commit");
@@ -139,19 +149,30 @@ describe("LiveWorkChips", () => {
     expect([...dialog.querySelectorAll("li")].map((li) => li.textContent!.trim())).toEqual([
       "test",
       "build/",
-      "and 1 more",
     ]);
-    expect(dialog.textContent).toContain("Uncommitted files in /work/shop: 3.");
-    const confirm = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-      (b) => b.textContent!.trim() === "Ask it to commit",
-    )!;
-    confirm.click();
+    expect(dialog.textContent).toContain("Uncommitted files in /work/shop: 2.");
+    confirmButton()!.click();
     await settle();
+    // The server asks the session only while these are still the changes.
     expect(nextAction).toHaveBeenCalledWith(
       { id: s.id },
-      { kind: "commit_all", target: "/work/shop" },
+      { kind: "commit_all", target: "/work/shop", paths: ["test", "build/"] },
     );
     expect(document.querySelector(".live-commit-all")).toBeNull();
+  });
+
+  it("does not offer to commit them all when the list cannot name every file", () => {
+    renderChips(othersOnly(3, ["test", "build/"]));
+    document.querySelector<HTMLButtonElement>("button.live-changes")!.click();
+    flushSync();
+    const dialog = document.querySelector<HTMLElement>(".live-commit-all")!;
+    expect([...dialog.querySelectorAll("li")].map((li) => li.textContent!.trim())).toEqual([
+      "test",
+      "build/",
+      "and 1 more",
+    ]);
+    expect(dialog.textContent).toContain("commit these changes yourself");
+    expect(confirmButton()).toBeUndefined();
   });
 
   it("sends nothing when the review of changes it did not edit is cancelled", () => {

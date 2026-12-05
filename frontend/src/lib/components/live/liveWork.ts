@@ -338,10 +338,12 @@ export function prsToFix(
 }
 
 /** The request body of a next action: the server builds the prompt from
- * the session's own work, so only the kind and its target travel. */
+ * the session's own work, so only the kind and its target travel, and for
+ * commit_all the files the user confirmed. */
 export function nextActionBody(
   kind: LiveNextActionRequest["kind"],
   target: string,
+  paths?: string[],
 ): LiveNextActionRequest {
-  return { kind, target };
+  return paths ? { kind, target, paths } : { kind, target };
 }

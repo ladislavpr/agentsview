@@ -6139,6 +6139,12 @@ components:
             - fix_pr
             - merge_pr
           type: string
+        paths:
+          description: "commit_all only: the files the user confirmed, as the repo's other_paths listed them"
+          items:
+            type: string
+          maxItems: 20
+          type: array
         target:
           description: "From the session's own work: a repo path from work.changes (commit, commit_all) or work.unpushed (open_pr), or a pull request URL from work.prs (fix_pr, merge_pr)"
           minLength: 1

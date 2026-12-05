@@ -60,7 +60,8 @@
 
   function commitAll() {
     reviewing = false;
-    void liveNextActions.send(session.id, "commit_all", changes.path);
+    // The server asks the session only while these are still the changes.
+    void liveNextActions.send(session.id, "commit_all", changes.path, [...changes.other_paths]);
   }
 </script>
 
@@ -115,7 +116,8 @@
             </li>
           {/if}
         </ul>
-        <p>{m.live_commit_all_question()}</p>
+        <!-- The user can only vouch for files the list names. -->
+        <p>{unnamed > 0 ? m.live_commit_all_unnamed() : m.live_commit_all_question()}</p>
       </div>
     </Modal>
   </span>
@@ -123,7 +125,9 @@
 
 {#snippet actions()}
   <Button onclick={() => (reviewing = false)}>{m.live_cancel()}</Button>
-  <Button tone="info" surface="solid" onclick={commitAll}>{m.live_commit_all_confirm()}</Button>
+  {#if unnamed === 0}
+    <Button tone="info" surface="solid" onclick={commitAll}>{m.live_commit_all_confirm()}</Button>
+  {/if}
 {/snippet}
 
 <style>
