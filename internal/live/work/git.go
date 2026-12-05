@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"go.kenn.io/agentsview/internal/live/gitsafe"
 )
 
 // Runner runs a command (git or gh) in dir and returns its standard
@@ -75,18 +77,11 @@ func execRunner(bin string, env ...string) Runner {
 	}
 }
 
-// gitSafetyArgs go before every git command. The folders git runs in come
-// from transcripts, so their repo config is not trusted: a planted
-// core.fsmonitor would run a program on `git status`, and a bare repo
-// planted inside a checkout would bring its own config. Polling also
-// takes no optional locks (.git/index.lock), so it never gets in the way
-// of a session's own git calls.
-var gitSafetyArgs = []string{"-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit", "--no-optional-locks"}
-
-// safeGit returns run with gitSafetyArgs before every command.
+// safeGit returns run with gitsafe.Args before every command. The folders
+// git runs in come from transcripts, so their repo config is not trusted.
 func safeGit(run Runner) Runner {
 	return func(ctx context.Context, dir string, args ...string) ([]byte, error) {
-		return run(ctx, dir, append(slices.Clone(gitSafetyArgs), args...)...)
+		return run(ctx, dir, append(slices.Clone(gitsafe.Args), args...)...)
 	}
 }
 
@@ -330,11 +325,9 @@ func (g *gitInfo) readChangedFiles(ctx context.Context, root string) changedFile
 		return changedFiles{}
 	}
 	// -z: raw paths (no quoting), NUL-separated; status lines start with a
-	// space, so no trimming. --ignore-submodules=dirty: git would read the
-	// files of each submodule through the submodule's own drivers, which
-	// filtersOff does not turn off. A submodule moved to another commit is
-	// still listed.
-	out, err := g.git(ctx, root, append(off, "status", "--porcelain", "-z", "--ignore-submodules=dirty")...)
+	// space, so no trimming.
+	args := append(append(off, "status", "--porcelain", "-z"), gitsafe.StatusArgs...)
+	out, err := g.git(ctx, root, args...)
 	if err != nil {
 		return changedFiles{}
 	}
@@ -510,54 +503,15 @@ func dropStale[V any](m map[string]cached[V], now time.Time) {
 	}
 }
 
-// filtersOff returns `-c` options that turn off every filter driver the
-// repo at root configures in its own config. `git status` runs a driver's
-// clean command on files whose index entry is stale, and the repo's config
-// is not trusted (see gitSafetyArgs); reading the config runs nothing.
-// Drivers from the user's global or system config, such as Git LFS, stay
-// on: without them every stale large file would read as changed. ok is
-// false when the config cannot be read, or names a driver the options
-// cannot express.
+// filtersOff returns the `-c` options that turn off the filter drivers
+// the repo at root configures (see gitsafe.FiltersOff). ok is false when
+// the config cannot be read, or names a driver the options cannot
+// express.
 func (g *gitInfo) filtersOff(ctx context.Context, root string) (args []string, ok bool) {
-	out, err := g.git(ctx, root, "config", "-z", "--show-scope", "--get-regexp", `^filter\.`)
+	out, err := g.git(ctx, root, gitsafe.FilterConfig...)
 	if err != nil {
 		// Exit status 1: no filter.* keys.
 		return nil, exitCode(err) == 1
 	}
-	seen := map[string]bool{}
-	// Each key is two NUL-terminated fields: its scope, then the key and
-	// its value separated by a newline.
-	fields := strings.Split(string(out), "\x00")
-	for i := 0; i+1 < len(fields); i += 2 {
-		if scope := fields[i]; scope == "global" || scope == "system" {
-			continue
-		}
-		key, _, _ := strings.Cut(fields[i+1], "\n")
-		name, ok := strings.CutPrefix(key, "filter.")
-		if !ok {
-			continue
-		}
-		dot := strings.LastIndexByte(name, '.')
-		if dot < 0 {
-			// filter.<var> with no driver name configures nothing.
-			continue
-		}
-		// An empty name (filter..clean) is a driver too: a file whose
-		// attribute is `filter=` runs it.
-		name = name[:dot]
-		if seen[name] {
-			continue
-		}
-		// `-c` splits at the first "=", so a name holding one cannot be
-		// set; such a repo goes without a status.
-		if strings.Contains(name, "=") {
-			return nil, false
-		}
-		seen[name] = true
-		args = append(args,
-			"-c", "filter."+name+".clean=",
-			"-c", "filter."+name+".process=",
-			"-c", "filter."+name+".required=false")
-	}
-	return args, true
+	return gitsafe.FiltersOff(out)
 }

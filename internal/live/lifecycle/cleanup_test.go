@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -583,4 +584,44 @@ func TestCleanupEndedRefusals(t *testing.T) {
 	_, err = f.svc.CleanupEnded(t.Context(), wt, CleanupRequest{Force: true})
 	require.NoError(t, err)
 	assert.False(t, exists(wt))
+}
+
+func TestCleanupCheckForWorkToLoseRunsNoProgramTheRepoNames(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the planted programs are shell commands")
+	}
+	f := newCleanupFixture(t, "app")
+	require.NoError(t, os.WriteFile(filepath.Join(f.repo, ".gitattributes"), []byte("tracked.txt filter=plain\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(f.repo, "tracked.txt"), []byte("same"), 0o600))
+	gitIn(t, f.repo, "add", ".gitattributes", "tracked.txt")
+	gitIn(t, f.repo, "commit", "-q", "-m", "tracked")
+	wt := f.appWorktree(t, "x", filepath.Join(f.root, "app-x"))
+	// The worktree shares the repo's config, which a session may write.
+	base := t.TempDir()
+	filterRan, monitorRan := filepath.Join(base, "filter-ran"), filepath.Join(base, "monitor-ran")
+	hook := filepath.Join(base, "hook.sh")
+	require.NoError(t, os.WriteFile(hook, []byte("#!/bin/sh\ntouch '"+monitorRan+"'\n"), 0o700))
+	gitIn(t, f.repo, "config", "filter.plain.clean", "touch '"+filterRan+"'; cat")
+	gitIn(t, f.repo, "config", "core.fsmonitor", hook)
+	// Same content, newer time: git status reads the file to compare.
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(wt, "tracked.txt"), later, later))
+
+	_, err := f.svc.CleanupEnded(t.Context(), wt, CleanupRequest{ExpectedPath: wt})
+
+	require.NoError(t, err)
+	assert.False(t, exists(wt))
+	assert.NoFileExists(t, filterRan, "the check ran the repo's clean filter")
+	assert.NoFileExists(t, monitorRan, "the check ran the repo's fsmonitor hook")
+}
+
+func TestCleanupRefusesARepoWhoseFilterCannotBeTurnedOff(t *testing.T) {
+	f := newCleanupFixture(t, "app")
+	wt := f.appWorktree(t, "x", filepath.Join(f.root, "app-x"))
+	gitIn(t, f.repo, "config", "filter.a=b.clean", "cat")
+
+	_, err := f.svc.CleanupEnded(t.Context(), wt, CleanupRequest{})
+
+	require.ErrorIs(t, err, ErrUnsafeFilter)
+	assert.True(t, exists(wt))
 }

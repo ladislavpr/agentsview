@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 
 	"go.kenn.io/agentsview/internal/live"
+	"go.kenn.io/agentsview/internal/live/gitsafe"
 )
 
 var (
@@ -24,6 +26,9 @@ var (
 	// ErrNotAppWorktree reports a worktree the app did not make: it is
 	// the user's to remove.
 	ErrNotAppWorktree = errors.New("the app did not make this worktree; remove it yourself")
+	// ErrUnsafeFilter reports a repo whose config names a filter driver
+	// that cannot be turned off for the check for work to lose.
+	ErrUnsafeFilter = errors.New("this repo's git config names a filter that cannot be turned off; remove the worktree yourself")
 	// ErrRecentlyStarted reports a worktree a session started in less
 	// than a minute ago, which the live scan may not show yet.
 	ErrRecentlyStarted = errors.New("a session started in this worktree less than a minute ago")
@@ -161,16 +166,20 @@ func (s *Service) cleanup(ctx context.Context, sess *live.Session, top string, r
 		return CleanupResult{}, err
 	}
 	defer done()
-	main, entry, err := s.findMainRepo(ctx, top)
-	if err != nil {
-		return CleanupResult{}, err
-	}
+	// The record first: git runs only in worktrees the app made.
 	rec, ok, err := s.records.get(top)
 	if err != nil {
 		return CleanupResult{}, err
 	}
 	if !ok {
+		if info, err := os.Lstat(filepath.Join(top, ".git")); err == nil && info.IsDir() {
+			return CleanupResult{}, ErrMainCheckout
+		}
 		return CleanupResult{}, ErrNotAppWorktree
+	}
+	main, entry, err := s.findMainRepo(ctx, top)
+	if err != nil {
+		return CleanupResult{}, err
 	}
 	if s.records.startedRecently(top) {
 		return CleanupResult{}, ErrRecentlyStarted
@@ -266,7 +275,11 @@ func (s *Service) lostWork(ctx context.Context, main, top, branch string, delete
 	var lost LostWork
 	dir, rev := top, "HEAD"
 	if pathExists(top) {
-		out, err := s.git(ctx, commandTimeout, top, "status", "--porcelain")
+		off, err := s.filtersOff(ctx, top)
+		if err != nil {
+			return LostWork{}, err
+		}
+		out, err := s.git(ctx, commandTimeout, top, append(append(off, "status", "--porcelain"), gitsafe.StatusArgs...)...)
 		if err != nil {
 			return LostWork{}, err
 		}
@@ -297,6 +310,24 @@ func (s *Service) lostWork(ctx context.Context, main, top, branch string, delete
 	}
 	lost.UnpushedCommits = n
 	return lost, nil
+}
+
+// filtersOff returns the `-c` options that turn off the filter drivers
+// the repo at top configures (see gitsafe.FiltersOff).
+func (s *Service) filtersOff(ctx context.Context, top string) ([]string, error) {
+	out, err := s.git(ctx, commandTimeout, top, gitsafe.FilterConfig...)
+	if err != nil {
+		if exit, ok := errors.AsType[*exec.ExitError](errors.Unwrap(err)); ok && exit.ExitCode() == 1 {
+			// No filter.* keys.
+			return nil, nil
+		}
+		return nil, err
+	}
+	off, ok := gitsafe.FiltersOff(out)
+	if !ok {
+		return nil, ErrUnsafeFilter
+	}
+	return off, nil
 }
 
 // worktreeTop returns the top folder of the checkout dir is in. A folder

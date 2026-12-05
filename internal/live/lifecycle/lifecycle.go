@@ -23,10 +23,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"go.kenn.io/agentsview/internal/live"
+	"go.kenn.io/agentsview/internal/live/gitsafe"
 )
 
 var (
@@ -210,11 +212,13 @@ func (s *Service) output(ctx context.Context, timeout time.Duration, name string
 	return s.run(ctx, name, args...)
 }
 
-// git runs git in dir. A failure the user can fix (gitUserErrors) is that
-// error; any other names the git subcommand only, since the arguments and
-// git's message hold paths.
+// git runs git in dir, with gitsafe.Args: the folder is a session's, and
+// its repo config is not trusted. A failure the user can fix
+// (gitUserErrors) is that error; any other names the git subcommand only,
+// since the arguments and git's message hold paths.
 func (s *Service) git(ctx context.Context, timeout time.Duration, dir string, args ...string) ([]byte, error) {
-	out, err := s.output(ctx, timeout, s.gitBin, append([]string{"-C", dir}, args...)...)
+	full := append(append(slices.Clone(gitsafe.Args), "-C", dir), args...)
+	out, err := s.output(ctx, timeout, s.gitBin, full...)
 	if err != nil {
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			if known := gitUserError(string(exit.Stderr)); known != nil {

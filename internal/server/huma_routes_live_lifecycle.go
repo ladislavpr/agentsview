@@ -622,6 +622,7 @@ var liveLifecycleStatuses = []struct {
 	{lifecycle.ErrBranchExists, http.StatusConflict},
 	{lifecycle.ErrBranchCheckedOut, http.StatusConflict},
 	{lifecycle.ErrSubmodules, http.StatusConflict},
+	{lifecycle.ErrUnsafeFilter, http.StatusConflict},
 	{terminal.ErrInvalidCommand, http.StatusConflict},
 	{pty.ErrBadFolder, http.StatusConflict},
 	{terminal.ErrUnsupported, http.StatusNotImplemented},
