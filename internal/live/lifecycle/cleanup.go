@@ -165,7 +165,9 @@ func (s *Service) cleanup(ctx context.Context, sess *live.Session, top string, r
 		return CleanupResult{}, err
 	}
 	defer done()
-	// The record first: git runs only in worktrees the app made.
+	// The record before the other git calls: past worktreeTop (which a
+	// running session's folder needs to find its worktree), git runs only
+	// in worktrees the app made.
 	rec, ok, err := s.records.get(top)
 	if err != nil {
 		return CleanupResult{}, err
