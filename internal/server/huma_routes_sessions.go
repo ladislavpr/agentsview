@@ -1981,11 +1981,31 @@ func (s *Server) humaResumeSession(
 	if req.OpenerID == builtinOpenerID {
 		return s.humaResumeBuiltin(ctx, session, rawID, responseCmd, req)
 	}
-	if req.OpenerID != "" {
-		if err := s.refuseRunningResume(ctx, session, host, rawID, req); err != nil {
-			return nil, err
-		}
-		return s.humaResumeWithOpener(ctx, session, rawID, cmd, responseCmd, launchDir, req.OpenerID)
+	// A terminal app or the default terminal resumes the session; the
+	// hold refuses a second claude on it, and is kept once one launched.
+	release, err := s.holdResume(ctx, session, host, rawID, req)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.resumeInTerminal(ctx, session, rawID, cmd, responseCmd, launchDir, req.OpenerID)
+	if err != nil || !out.Body.Launched {
+		release()
+	}
+	return out, err
+}
+
+// resumeInTerminal resumes a session in the terminal app openerID names,
+// or the default terminal without one.
+func (s *Server) resumeInTerminal(ctx context.Context,
+	session *db.Session,
+	rawID string,
+	cmd string,
+	responseCmd string,
+	launchDir string,
+	openerID string,
+) (*jsonOutput[resumeResponse], error) {
+	if openerID != "" {
+		return s.humaResumeWithOpener(ctx, session, rawID, cmd, responseCmd, launchDir, openerID)
 	}
 	s.mu.RLock()
 	termCfg := s.cfg.Terminal

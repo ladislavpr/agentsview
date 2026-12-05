@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"go.kenn.io/agentsview/internal/live/gitsafe"
 )
 
 // ActionKind is a next action a session can be asked to take.
@@ -204,8 +206,9 @@ func commitPrompt(c RepoChanges) string {
 // repo, which the user confirmed though the session edited none of them
 // with its edit tools. It does not type the files' names: anything can
 // name a file, and a name typed here would reach the session as the
-// user's words. The session reads them from git status instead, and the
-// count ties that list to the one the user confirmed.
+// user's words. The session reads them from git status instead, run as
+// the tracker runs it, and the count ties that list to the one the user
+// confirmed.
 func commitAllPrompt(c RepoChanges) string {
 	where := c.Path
 	if c.Branch != "" {
@@ -215,10 +218,11 @@ func commitAllPrompt(c RepoChanges) string {
 	if c.OtherFiles != 1 {
 		entries = fmt.Sprintf("the %d entries", c.OtherFiles)
 	}
-	return fmt.Sprintf("Commit all uncommitted changes in %s: %s git status lists there."+
+	status := strings.Join(append([]string{"git", "status", "--porcelain"}, gitsafe.StatusArgs...), " ")
+	return fmt.Sprintf("Commit all uncommitted changes in %s: %s `%s` lists there."+
 		" I checked them: commit them even where you did not make the change yourself."+
-		" If git status lists a different number of entries, commit nothing and tell me.",
-		where, entries)
+		" If it lists a different number, commit nothing and tell me.",
+		where, entries, status)
 }
 
 // sameFiles reports whether the files the user confirmed are the ones

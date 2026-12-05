@@ -60,7 +60,7 @@ func TestLiveNextActionTypesThePromptBuiltFromTheWork(t *testing.T) {
 		{
 			name:  "commit every change where the session has none of its own",
 			body:  map[string]any{"kind": "commit_all", "target": "/work/beta", "paths": []string{"a.go", "b.go", "c.go"}},
-			typed: "Commit all uncommitted changes in /work/beta: the 3 entries git status lists there. I checked them: commit them even where you did not make the change yourself. If git status lists a different number of entries, commit nothing and tell me.",
+			typed: "Commit all uncommitted changes in /work/beta: the 3 entries `git status --porcelain --ignore-submodules=dirty --no-renames` lists there. I checked them: commit them even where you did not make the change yourself. If it lists a different number, commit nothing and tell me.",
 		},
 		{
 			name: "open a pull request",

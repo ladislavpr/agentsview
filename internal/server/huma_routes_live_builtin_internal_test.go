@@ -558,3 +558,19 @@ func TestLiveControlRoutesRefuseCallersElsewhere(t *testing.T) {
 func (f *builtinFixture) transcriptPath(sessionID, cwd string) string {
 	return filepath.Join(f.claudeDir, "projects", live.ProjectDirName(cwd), sessionID+".jsonl")
 }
+
+// TestResumeInATerminalAppHoldsTheSessionOnlyWhenItLaunched: a resume
+// through a terminal that did not launch lets the next one go ahead.
+func TestResumeInATerminalAppHoldsTheSessionOnlyWhenItLaunched(t *testing.T) {
+	f := newBuiltinFixture(t)
+	cwd := t.TempDir()
+	f.writeTranscript(t, builtinTestSessionID, cwd)
+	dbtest.SeedSession(t, f.db, builtinTestSessionID, "alpha", func(s *db.Session) { s.Cwd = cwd })
+	path := "/api/v1/sessions/" + builtinTestSessionID + "/resume"
+
+	status, data := f.do(t, http.MethodPost, path, map[string]any{"opener_id": "no-such-opener"})
+	require.Equal(t, http.StatusBadRequest, status, string(data))
+
+	status, data = f.do(t, http.MethodPost, path, map[string]any{"opener_id": "builtin"})
+	require.Equal(t, http.StatusOK, status, string(data))
+}

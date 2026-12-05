@@ -166,6 +166,27 @@ func (l *Launcher) Resume(ctx context.Context, sessionID string, opts ResumeOpti
 	return launch, nil
 }
 
+// Hold reserves a session for a resume that something other than the
+// launcher starts, such as a terminal app: a session that runs, or was
+// resumed in the last 30 seconds, is refused with ErrRunning, and later
+// resumes are refused for 30 seconds. release drops the reservation, for
+// a resume that did not start. A session the live scan cannot be read for
+// is held all the same.
+func (l *Launcher) Hold(ctx context.Context, sessionID string) (release func(), err error) {
+	if !IsSessionID(sessionID) {
+		return nil, ErrInvalidSessionID
+	}
+	if !l.reserve(sessionID) {
+		return nil, ErrRunning
+	}
+	release = func() { l.release(sessionID, "") }
+	if running, err := l.running(ctx, sessionID); err == nil && running {
+		release()
+		return nil, ErrRunning
+	}
+	return release, nil
+}
+
 // Folder returns the folder Resume would run the session in and when the
 // session's transcript last changed, or the error a resume would refuse
 // with now, without resuming anything.

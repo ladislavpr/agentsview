@@ -320,19 +320,26 @@ func (s *Server) ReopenBuiltinTerminals(ctx context.Context) {
 	log.Printf("built-in terminals: reopened %d of %d recorded sessions, %d kept", reopened, len(records), kept)
 }
 
-// refuseRunningResume answers 409 session_running, as a built-in resume
-// does, when a terminal app is asked to resume a local Claude session that
-// runs or was resumed moments ago: two claudes would write one transcript.
-// A fork starts a new session, so it goes ahead. Any other answer leaves
-// the resume to go ahead as it did.
-func (s *Server) refuseRunningResume(
+// holdResume answers 409 session_running, as a built-in resume does, when
+// a terminal is asked to resume a local Claude session that runs or was
+// resumed moments ago: two claudes would write one transcript. Otherwise
+// it holds the session (pty.Launcher.Hold) and returns the release, for a
+// resume that did not launch. A fork starts a new session, and a session
+// ID the launcher does not take is left to the resume as before: neither
+// is held.
+func (s *Server) holdResume(
 	ctx context.Context, session *db.Session, host, rawID string, req resumeRequest,
-) error {
+) (release func(), err error) {
+	none := func() {}
 	if s.builtin == nil || session.Agent != "claude" || host != "" || req.ForkSession {
-		return nil
+		return none, nil
 	}
-	if _, _, err := s.builtin.launcher.Folder(ctx, rawID); errors.Is(err, pty.ErrRunning) {
-		return liveBuiltinError("resume", err)
+	release, err = s.builtin.launcher.Hold(ctx, rawID)
+	switch {
+	case errors.Is(err, pty.ErrRunning):
+		return nil, liveBuiltinError("resume", err)
+	case err != nil:
+		return none, nil
 	}
-	return nil
+	return release, nil
 }

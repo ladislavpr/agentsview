@@ -520,3 +520,30 @@ func TestResumeRefusesAnotherFolderThanExpected(t *testing.T) {
 	require.NoError(t, err, "the refusals held nothing back")
 	assert.Equal(t, moved, launch.Cwd)
 }
+
+func TestHoldRefusesASessionThatRunsOrIsHeld(t *testing.T) {
+	l, _, sessions, _, _ := newTestLauncher(t)
+
+	release, err := l.Hold(t.Context(), sessionA)
+	require.NoError(t, err)
+	_, err = l.Hold(t.Context(), sessionA)
+	require.ErrorIs(t, err, ErrRunning, "the scan has not seen the new process yet")
+	_, err = l.Resume(t.Context(), sessionA, ResumeOptions{})
+	require.ErrorIs(t, err, ErrRunning, "nor in a built-in terminal")
+
+	// A resume that did not start lets the next one go ahead.
+	release()
+	release, err = l.Hold(t.Context(), sessionA)
+	require.NoError(t, err)
+	release()
+
+	sessions.sessions = []live.Session{{ID: sessionA, Status: live.StatusWorking}}
+	_, err = l.Hold(t.Context(), sessionA)
+	require.ErrorIs(t, err, ErrRunning, "the scan sees it run")
+	// The refusal held nothing: once it ends, it resumes at once.
+	sessions.sessions = nil
+	_, err = l.Hold(t.Context(), sessionA)
+	require.NoError(t, err)
+	_, err = l.Hold(t.Context(), "../x")
+	require.ErrorIs(t, err, ErrInvalidSessionID)
+}
