@@ -1,6 +1,8 @@
 {
   "live_nav_tab": "Live",
   "live_title": "Live sessions",
+  "live_sidebar_running": "Running",
+  "live_sidebar_running_title": "Only sessions whose agent is still open on this machine",
   "live_status_counts_label": "Sessions by status",
   "live_count_working": "{count} working",
   "live_count_waiting": "{count} waiting",

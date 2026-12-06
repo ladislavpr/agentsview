@@ -1,6 +1,8 @@
 {
   "live_nav_tab": "실시간",
   "live_title": "실시간 세션",
+  "live_sidebar_running": "실행 중",
+  "live_sidebar_running_title": "이 컴퓨터에서 에이전트가 아직 열려 있는 세션만",
   "live_status_counts_label": "상태별 세션",
   "live_count_working": "작업 중 {count}",
   "live_count_waiting": "대기 중 {count}",

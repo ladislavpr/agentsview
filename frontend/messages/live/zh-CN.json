@@ -1,6 +1,8 @@
 {
   "live_nav_tab": "实时",
   "live_title": "实时会话",
+  "live_sidebar_running": "运行中",
+  "live_sidebar_running_title": "仅显示代理仍在本机打开的会话",
   "live_status_counts_label": "按状态统计的会话",
   "live_count_working": "{count} 个运行中",
   "live_count_waiting": "{count} 个等待中",

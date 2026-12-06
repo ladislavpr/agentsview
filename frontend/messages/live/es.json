@@ -1,6 +1,8 @@
 {
   "live_nav_tab": "En vivo",
   "live_title": "Sesiones en vivo",
+  "live_sidebar_running": "En ejecución",
+  "live_sidebar_running_title": "Solo las sesiones cuyo agente sigue abierto en este equipo",
   "live_status_counts_label": "Sesiones por estado",
   "live_count_working": "{count} trabajando",
   "live_count_waiting": "{count} esperando",

@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { overlayScrollbars } from "@kenn-io/kit-ui";
+  import { overlayScrollbars, Toggle } from "@kenn-io/kit-ui";
   import { m } from "../../i18n/index.js";
   import { sessions } from "../../stores/sessions.svelte.js";
   import { ui } from "../../stores/ui.svelte.js";
   import { starred } from "../../stores/starred.svelte.js";
+  import { liveSessions } from "../../stores/live.svelte.js";
   import SessionItem from "./SessionItem.svelte";
   import SessionFilterControl from "../filters/SessionFilterControl.svelte";
   import SidebarToggleButton from "../layout/SidebarToggleButton.svelte";
@@ -25,7 +26,9 @@
     type GroupMode,
     ITEM_HEIGHT,
     OVERSCAN,
+    RUNNING_EXTRA_PAGES,
     STORAGE_KEY_GROUP,
+    STORAGE_KEY_RUNNING,
     getInitialGroupMode,
     adjacentVisibleSessionId,
     buildGroupSections,
@@ -72,7 +75,37 @@
     }
   });
 
-  let groups = $derived.by(() => {
+  // Agent Session Control: only the sessions whose agent still runs on
+  // this machine. Offered once the live store read a snapshot, so a server
+  // without live sessions shows no switch.
+  let runningOnly = $state(
+    typeof localStorage !== "undefined" &&
+      localStorage.getItem(STORAGE_KEY_RUNNING) === "true",
+  );
+  const liveReady = $derived(liveSessions.scannedAt !== null);
+  const runningFilter = $derived(runningOnly && liveReady);
+
+  $effect(() => {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(STORAGE_KEY_RUNNING, String(runningOnly));
+    }
+  });
+
+  // A running session may sit past the loaded pages: load on while one is
+  // missing, a few pages after each first page at most (one that is filtered
+  // out or not archived yet would otherwise load the whole archive).
+  let runningPages = { version: -1, count: 0 };
+  $effect(() => {
+    if (!runningFilter || !sessions.nextCursor || sessions.loading) return;
+    const version = sessions.sidebarIndexVersion;
+    if (runningPages.version !== version) runningPages = { version, count: 0 };
+    if (runningPages.count >= RUNNING_EXTRA_PAGES) return;
+    if (liveSessions.sessions.every((live) => sessions.byId.has(live.id))) return;
+    runningPages.count++;
+    void sessions.loadMore();
+  });
+
+  let starredGroups = $derived.by(() => {
     const all = sessions.groupedSessions;
     if (!starred.filterOnly) return all;
     return all
@@ -99,6 +132,14 @@
       })
       .filter((g) => g.sessions.length > 0);
   });
+
+  // A group runs when any of its sessions does: a continuation chain runs
+  // in its newest session.
+  let groups = $derived(
+    runningFilter
+      ? starredGroups.filter((g) => g.sessions.some((s) => liveSessions.byId.has(s.id)))
+      : starredGroups,
+  );
 
   // Build grouped structure when groupMode is not "none".
   let groupSections = $derived.by(() =>
@@ -127,9 +168,11 @@
   // child/subagent sessions.  The header should show the count of
   // root-level groups the user actually sees in the sidebar.
   let totalCount = $derived(
-    starred.filterOnly
-      ? groups.reduce((n, g) => n + g.sessions.length, 0)
-      : sessions.total,
+    runningFilter
+      ? groups.length
+      : starred.filterOnly
+        ? groups.reduce((n, g) => n + g.sessions.length, 0)
+        : sessions.total,
   );
   let totalSize = $derived(computeTotalSize(displayItems));
   let visibleItems = $derived.by(() => {
@@ -432,6 +475,11 @@
   <div class="header-actions">
     {#if sessions.loading}
       <span class="loading-indicator">{m.sidebar_loading()}</span>
+    {/if}
+    {#if liveReady}
+      <span class="running-toggle" title={m.live_sidebar_running_title()}>
+        <Toggle bind:checked={runningOnly} label={m.live_sidebar_running()} />
+      </span>
     {/if}
     <button
       class="select-toggle-btn"

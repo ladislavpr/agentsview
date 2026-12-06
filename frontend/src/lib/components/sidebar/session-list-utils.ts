@@ -11,6 +11,11 @@ export const HEADER_HEIGHT = 28;
 export const OVERSCAN = 10;
 const STORAGE_KEY = "agentsview-group-by-agent";
 export const STORAGE_KEY_GROUP = "agentsview-group-mode";
+/** Agent Session Control: the sidebar shows only running sessions. */
+export const STORAGE_KEY_RUNNING = "agentsview-running-only";
+/** Pages the Running filter loads past each first page to find a running
+ * session that is not loaded yet. */
+export const RUNNING_EXTRA_PAGES = 4;
 
 export type GroupMode = "none" | "agent" | "project";
 

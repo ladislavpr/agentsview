@@ -1,6 +1,8 @@
 {
   "live_nav_tab": "En direct",
   "live_title": "Sessions en direct",
+  "live_sidebar_running": "En cours",
+  "live_sidebar_running_title": "Seulement les sessions dont l'agent est encore ouvert sur cette machine",
   "live_status_counts_label": "Sessions par état",
   "live_count_working": "{count} en cours",
   "live_count_waiting": "{count} en attente",

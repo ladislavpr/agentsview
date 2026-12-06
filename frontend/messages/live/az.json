@@ -1,6 +1,8 @@
 {
   "live_nav_tab": "Canlı",
   "live_title": "Canlı sessiyalar",
+  "live_sidebar_running": "İşləyən",
+  "live_sidebar_running_title": "Yalnız agenti bu kompüterdə hələ açıq olan sessiyalar",
   "live_status_counts_label": "Vəziyyətə görə sessiyalar",
   "live_count_working": "{count} işləyir",
   "live_count_waiting": "{count} gözləyir",

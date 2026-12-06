@@ -1,6 +1,8 @@
 {
   "live_nav_tab": "ライブ",
   "live_title": "ライブセッション",
+  "live_sidebar_running": "実行中",
+  "live_sidebar_running_title": "このマシンでエージェントがまだ開いているセッションのみ",
   "live_status_counts_label": "状態別のセッション",
   "live_count_working": "作業中 {count}",
   "live_count_waiting": "待機中 {count}",

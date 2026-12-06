@@ -1,6 +1,8 @@
 {
   "live_nav_tab": "即時",
   "live_title": "即時對話",
+  "live_sidebar_running": "執行中",
+  "live_sidebar_running_title": "僅顯示代理仍在本機開啟的工作階段",
   "live_status_counts_label": "依狀態統計的對話",
   "live_count_working": "{count} 個執行中",
   "live_count_waiting": "{count} 個等待中",

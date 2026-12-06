@@ -8,9 +8,16 @@ import { sessions } from "../../stores/sessions.svelte.js";
 import type { Session } from "../../api/types.js";
 import { SessionsService } from "../../api/generated/index.js";
 import { starred } from "../../stores/starred.svelte.js";
+import { liveSessions } from "../../stores/live.svelte.js";
+import type { LiveSession } from "../../api/generated/index.js";
 import { ui } from "../../stores/ui.svelte.js";
 import { m, setLocale } from "../../i18n/index.js";
-import { ITEM_HEIGHT, OVERSCAN, STORAGE_KEY_GROUP } from "./session-list-utils.js";
+import {
+  ITEM_HEIGHT,
+  OVERSCAN,
+  STORAGE_KEY_GROUP,
+  STORAGE_KEY_RUNNING,
+} from "./session-list-utils.js";
 
 vi.mock("../../api/client.js", () => ({
   listSessions: vi.fn().mockResolvedValue({
@@ -82,6 +89,8 @@ describe("SessionList filter dropdown", () => {
     readProgress.reset();
     starred.filterOnly = false;
     starred.ids = new Set();
+    liveSessions.sessions = [];
+    liveSessions.scannedAt = null;
     ui.sidebarOpen = true;
     ui.isMobileViewport = false;
     setLocale("en");
@@ -558,6 +567,72 @@ describe("SessionList visible hydration", () => {
     expect(document.body.textContent).toContain("Starred child");
     expect(document.body.textContent).not.toContain("Root");
     expect(document.body.textContent).not.toContain("Unstarred");
+  });
+
+  describe("Running filter", () => {
+    function running(...ids: string[]) {
+      liveSessions.sessions = ids.map((id) => ({ id }) as LiveSession);
+      liveSessions.scannedAt = "2024-01-01T00:00:00Z";
+    }
+
+    function runningToggle(): HTMLInputElement | null {
+      return document.querySelector<HTMLInputElement>(".running-toggle input");
+    }
+
+    afterEach(() => {
+      liveSessions.sessions = [];
+      liveSessions.scannedAt = null;
+    });
+
+    it("is not offered by a server without live sessions", async () => {
+      component = mount(SessionList, { target: document.body });
+      await tick();
+      expect(runningToggle()).toBeNull();
+    });
+
+    it("shows only the sessions whose agent still runs", async () => {
+      sessions.sessions = [
+        makeSession({ id: "open", display_name: "Open one", is_index_only: true }),
+        makeSession({ id: "closed", display_name: "Closed one", is_index_only: true }),
+      ];
+      sessions.total = 2;
+      running("open");
+      vi.spyOn(sessions, "hydrateVisibleSessions").mockResolvedValue(undefined);
+      component = mount(SessionList, { target: document.body });
+      await tick();
+      expect(document.body.textContent).toContain("Closed one");
+
+      runningToggle()!.click();
+      await tick();
+      expect(document.body.textContent).toContain("Open one");
+      expect(document.body.textContent).not.toContain("Closed one");
+      expect(document.querySelector(".session-count")!.textContent).toContain("1 session");
+      expect(localStorage.getItem(STORAGE_KEY_RUNNING)).toBe("true");
+    });
+
+    it("loads more pages while a running session is not loaded", async () => {
+      sessions.sessions = [makeSession({ id: "open", is_index_only: true })];
+      sessions.nextCursor = "next-page";
+      localStorage.setItem(STORAGE_KEY_RUNNING, "true");
+      running("open", "older");
+      vi.spyOn(sessions, "hydrateVisibleSessions").mockResolvedValue(undefined);
+      const loadMore = vi.spyOn(sessions, "loadMore").mockResolvedValue(undefined);
+      component = mount(SessionList, { target: document.body });
+      await tick();
+      expect(loadMore).toHaveBeenCalledTimes(1);
+    });
+
+    it("loads no more pages once every running session is loaded", async () => {
+      sessions.sessions = [makeSession({ id: "open", is_index_only: true })];
+      sessions.nextCursor = "next-page";
+      localStorage.setItem(STORAGE_KEY_RUNNING, "true");
+      running("open");
+      vi.spyOn(sessions, "hydrateVisibleSessions").mockResolvedValue(undefined);
+      const loadMore = vi.spyOn(sessions, "loadMore").mockResolvedValue(undefined);
+      component = mount(SessionList, { target: document.body });
+      await tick();
+      expect(loadMore).not.toHaveBeenCalled();
+    });
   });
 
   it("reloads the sidebar when starred-only is toggled", async () => {
