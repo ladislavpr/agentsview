@@ -23,6 +23,8 @@ LDFLAGS = -X main.version=$(VERSION) \
 
 LDFLAGS_RELEASE = $(LDFLAGS) -s -w
 DESKTOP_DIST_DIR := dist/desktop
+# The bundle Tauri builds: the productName in desktop/src-tauri/tauri.conf.json.
+DESKTOP_MACOS_APP := Agent Session Control.app
 GOLANGCI_LINT_VERSION ?= v2.14.0
 # Isolate each checkout from stale sibling-worktree fixes and issue positions.
 GOLANGCI_LINT_CACHE ?= $(CURDIR)/.golangci-cache
@@ -269,10 +271,10 @@ desktop-macos-app:
 	cd desktop && npm ci && npm run tauri:build:macos-app \
 		$(if $(TAURI_SIGNING_PRIVATE_KEY),,-- --config '{"bundle":{"createUpdaterArtifacts":false}}')
 	mkdir -p $(DESKTOP_DIST_DIR)/macos
-	rm -rf $(DESKTOP_DIST_DIR)/macos/AgentsView.app
-	cp -R desktop/src-tauri/target/release/bundle/macos/AgentsView.app \
-		$(DESKTOP_DIST_DIR)/macos/AgentsView.app
-	@echo "macOS app bundle copied to $(DESKTOP_DIST_DIR)/macos/AgentsView.app"
+	rm -rf "$(DESKTOP_DIST_DIR)/macos/$(DESKTOP_MACOS_APP)"
+	cp -R "desktop/src-tauri/target/release/bundle/macos/$(DESKTOP_MACOS_APP)" \
+		"$(DESKTOP_DIST_DIR)/macos/$(DESKTOP_MACOS_APP)"
+	@echo "macOS app bundle copied to $(DESKTOP_DIST_DIR)/macos/$(DESKTOP_MACOS_APP)"
 
 # Build macOS DMG installer
 desktop-macos-dmg:
