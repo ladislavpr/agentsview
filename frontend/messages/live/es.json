@@ -235,6 +235,8 @@
   "live_next_fix_pr": "Arreglar PR",
   "live_next_fix_pr_named": "Arreglar {label}",
   "live_next_fix_title": "Pedir a la sesión que trabaje en {label}: {fixes}",
+  "live_fix_choose": "Elegir qué corregir",
+  "live_fix_send_chosen": "Enviar {chosen} de {total}",
   "live_fix_item": "{fix} ({kind})",
   "live_fix_blocking": "bloquea la fusión",
   "live_fix_attention": "requiere atención",

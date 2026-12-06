@@ -235,6 +235,8 @@
   "live_next_fix_pr": "Corriger la PR",
   "live_next_fix_pr_named": "Corriger {label}",
   "live_next_fix_title": "Demander à la session de traiter {label} : {fixes}",
+  "live_fix_choose": "Choisir quoi corriger",
+  "live_fix_send_chosen": "Envoyer {chosen} sur {total}",
   "live_fix_item": "{fix} ({kind})",
   "live_fix_blocking": "bloque la fusion",
   "live_fix_attention": "à traiter",

@@ -235,6 +235,8 @@
   "live_next_fix_pr": "PR を修正",
   "live_next_fix_pr_named": "{label} を修正",
   "live_next_fix_title": "{label} の対応をセッションに依頼: {fixes}",
+  "live_fix_choose": "修正する項目を選択",
+  "live_fix_send_chosen": "{total} 件中 {chosen} 件を送信",
   "live_fix_item": "{fix}（{kind}）",
   "live_fix_blocking": "マージを妨げています",
   "live_fix_attention": "対応が必要",

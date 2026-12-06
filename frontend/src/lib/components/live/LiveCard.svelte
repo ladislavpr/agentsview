@@ -122,7 +122,7 @@
       {/if}
     </div>
   {/if}
-  <LiveWorkChips {session} />
+  <LiveWorkChips {session} prActions />
 
   {#if waiting}
     <div class="live-card__waiting" data-waiting={waiting}>
@@ -180,7 +180,7 @@
 >
   <div class="live-card__body">
     {@render body()}
-    <LiveNextActions {session} />
+    <LiveNextActions {session} prsInline />
     <LiveActions {session} showReply={selected || waiting === "reply"} />
   </div>
 </article>

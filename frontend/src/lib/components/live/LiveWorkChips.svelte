@@ -3,8 +3,11 @@
   import { m } from "../../i18n/index.js";
   import { FolderIcon, GitBranchIcon } from "../../icons.js";
   import LiveChangesChip from "./LiveChangesChip.svelte";
+  import LiveFixButton from "./LiveFixButton.svelte";
+  import LiveMergeButton from "./LiveMergeButton.svelte";
   import LivePrBadge from "./LivePrBadge.svelte";
   import {
+    canTakePrompt,
     changesAt,
     hiddenPrsLabel,
     hiddenPrsTip,
@@ -26,9 +29,16 @@
     /** A click on a changes chip asks the session to commit. Off in the
      * session header, which has no place for a failed request. */
     commitOnClick?: boolean;
+    /** Each pull request's Fix and Merge buttons follow its badge (a
+     * card; LiveNextActions with prsInline says why they are off). */
+    prActions?: boolean;
   }
 
-  let { session, compact = false, commitOnClick = true }: Props = $props();
+  let { session, compact = false, commitOnClick = true, prActions = false }: Props = $props();
+  // The note LiveNextActions shows while the session cannot take a prompt.
+  const reasonId = $derived(
+    canTakePrompt(session) ? undefined : `live-next-reason-${session.id}`,
+  );
 
   const work = $derived(session.work);
   const place = $derived(workPlace(session));
@@ -77,6 +87,18 @@
       {/each}
       {#each shownPrs as pr (pr.url)}
         <LivePrBadge {pr} />
+        {#if prActions && (pr.fixes.length > 0 || pr.ready_to_merge)}
+          <!-- Clicks on the actions act on the session, not on the card. -->
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <span class="live-work__pr-actions" onclick={(e) => e.stopPropagation()}>
+            {#if pr.fixes.length > 0}
+              <LiveFixButton {session} {pr} named={false} describedBy={reasonId} />
+            {/if}
+            {#if pr.ready_to_merge}
+              <LiveMergeButton {session} {pr} named={false} describedBy={reasonId} />
+            {/if}
+          </span>
+        {/if}
       {/each}
       {#if hiddenPrs.length > 0}
         <button
@@ -181,6 +203,11 @@
     font-weight: 600;
     line-height: 14px;
     white-space: nowrap;
+  }
+
+  /* Part of the line: the fix list wraps onto a line of its own. */
+  .live-work__pr-actions {
+    display: contents;
   }
 
   .live-work__more {

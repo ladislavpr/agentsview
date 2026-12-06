@@ -52,13 +52,14 @@ class LiveNextActions {
     return this.#states[sessionId] ?? IDLE;
   }
 
-  /** Sends the action; resolves true when the server typed it. paths are
-   * the files the user confirmed, for commit_all. */
+  /** Sends the action; resolves true when the server typed it. chosen is
+   * what the user chose: the files they confirmed for commit_all, the
+   * fixes they checked for fix_pr. */
   async send(
     sessionId: string,
     kind: NextActionKind,
     target: string,
-    paths?: string[],
+    chosen?: string[],
   ): Promise<boolean> {
     if (this.state(sessionId).busy !== null) return false;
     const key = actionKey(kind, target);
@@ -69,7 +70,7 @@ class LiveNextActions {
     try {
       await LiveService.postApiV1LiveSessionsByIdNextAction(
         { id: sessionId },
-        nextActionBody(kind, target, paths),
+        nextActionBody(kind, target, chosen),
       );
     } catch (err) {
       this.#states[sessionId] = { busy: null, done: null, error: nextActionError(err) };

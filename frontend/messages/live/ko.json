@@ -235,6 +235,8 @@
   "live_next_fix_pr": "PR 수정",
   "live_next_fix_pr_named": "{label} 수정",
   "live_next_fix_title": "세션에 {label} 작업 요청: {fixes}",
+  "live_fix_choose": "수정할 항목 선택",
+  "live_fix_send_chosen": "{total}개 중 {chosen}개 보내기",
   "live_fix_item": "{fix} ({kind})",
   "live_fix_blocking": "병합을 막음",
   "live_fix_attention": "확인 필요",

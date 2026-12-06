@@ -2,11 +2,11 @@
   import { Button } from "@kenn-io/kit-ui";
   import type { LiveSession } from "../../api/generated/index";
   import { m } from "../../i18n/index.js";
-  import { WrenchIcon } from "../../icons.js";
   import { actionKey, liveNextActions } from "../../stores/liveNextActions.svelte.js";
   import { GitPullRequestCreateIcon } from "./liveIcons.js";
+  import LiveFixButton from "./LiveFixButton.svelte";
   import LiveMergeButton from "./LiveMergeButton.svelte";
-  import { baseName, canTakePrompt, fixText, prsToFix } from "./liveWork.js";
+  import { baseName, canTakePrompt, prsToFix, readyToMerge } from "./liveWork.js";
 
   /**
    * The next steps a session's work offers: open a pull request for a
@@ -16,27 +16,31 @@
    */
   interface Props {
     session: LiveSession;
+    /** The pull request actions sit by their badges (LiveWorkChips
+     * prActions): here only the others, and why none can be sent now. */
+    prsInline?: boolean;
   }
 
-  let { session }: Props = $props();
+  let { session, prsInline = false }: Props = $props();
 
   const work = $derived(session.work);
   const canSend = $derived(canTakePrompt(session));
   const actionState = $derived(liveNextActions.state(session.id));
   const unpushed = $derived(work?.unpushed ?? []);
   const toFix = $derived(prsToFix(work?.prs ?? []));
-  const ready = $derived((work?.prs ?? []).filter((pr) => pr.ready_to_merge));
+  const ready = $derived(readyToMerge(work?.prs ?? []));
   const several = $derived(toFix.length + ready.length > 1);
   const any = $derived(unpushed.length + toFix.length + ready.length > 0);
+  const shown = $derived(unpushed.length > 0 || (!prsInline && toFix.length + ready.length > 0));
   const reasonId = $derived(`live-next-reason-${session.id}`);
   const errorId = $derived(`live-next-error-${session.id}`);
 
-  function send(kind: "open_pr" | "fix_pr", target: string) {
-    void liveNextActions.send(session.id, kind, target);
+  function openPR(target: string) {
+    void liveNextActions.send(session.id, "open_pr", target);
   }
 
-  function label(kind: "open_pr" | "fix_pr", target: string, idle: string): string {
-    return actionState.done === actionKey(kind, target) ? m.live_action_sent() : idle;
+  function label(target: string, idle: string): string {
+    return actionState.done === actionKey("open_pr", target) ? m.live_action_sent() : idle;
   }
 </script>
 
@@ -45,6 +49,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="live-next" onclick={(e) => e.stopPropagation()}>
     {#if any}
+      {#if shown}
       <div class="live-next__buttons">
         {#each unpushed as ref (ref.path + ref.branch)}
           <Button
@@ -55,11 +60,10 @@
             busyLabel={m.live_action_sending()}
             ariaDescribedby={canSend ? undefined : reasonId}
             title={m.live_next_open_pr_title({ branch: ref.branch ?? "", repo: ref.name })}
-            onclick={() => send("open_pr", ref.path)}
+            onclick={() => openPR(ref.path)}
           >
             <GitPullRequestCreateIcon size="14" strokeWidth="2" aria-hidden="true" />
             {label(
-              "open_pr",
               ref.path,
               unpushed.length > 1
                 ? m.live_next_open_pr_named({ repo: ref.name || baseName(ref.path) })
@@ -67,44 +71,26 @@
             )}
           </Button>
         {/each}
-        {#each toFix as { pr, blocking } (pr.url)}
-          <Button
-            size="sm"
-            tone={blocking ? "danger" : "neutral"}
-            disabled={!canSend || actionState.busy !== null}
-            busy={actionState.busy === actionKey("fix_pr", pr.url)}
-            busyLabel={m.live_action_sending()}
-            ariaDescribedby={canSend ? undefined : reasonId}
-            title={m.live_next_fix_title({
-              label: pr.label,
-              fixes: pr.fixes
-                .map((fix) =>
-                  m.live_fix_item({
-                    fix: fixText(fix),
-                    kind: fix.blocking ? m.live_fix_blocking() : m.live_fix_attention(),
-                  }),
-                )
-                .join("; "),
-            })}
-            onclick={() => send("fix_pr", pr.url)}
-          >
-            <WrenchIcon size="14" strokeWidth="2" aria-hidden="true" />
-            {label(
-              "fix_pr",
-              pr.url,
-              several ? m.live_next_fix_pr_named({ label: pr.label }) : m.live_next_fix_pr(),
-            )}
-          </Button>
-        {/each}
-        {#each ready as pr (pr.url)}
-          <LiveMergeButton
-            {session}
-            {pr}
-            named={several}
-            describedBy={canSend ? undefined : reasonId}
-          />
-        {/each}
+        {#if !prsInline}
+          {#each toFix as { pr } (pr.url)}
+            <LiveFixButton
+              {session}
+              {pr}
+              named={several}
+              describedBy={canSend ? undefined : reasonId}
+            />
+          {/each}
+          {#each ready as pr (pr.url)}
+            <LiveMergeButton
+              {session}
+              {pr}
+              named={several}
+              describedBy={canSend ? undefined : reasonId}
+            />
+          {/each}
+        {/if}
       </div>
+      {/if}
       {#if !canSend}
         <p id={reasonId} class="live-next__reason">{m.live_next_idle_only()}</p>
       {/if}

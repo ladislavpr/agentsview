@@ -235,6 +235,8 @@
   "live_next_fix_pr": "修正 PR",
   "live_next_fix_pr_named": "修正 {label}",
   "live_next_fix_title": "讓工作階段處理 {label}：{fixes}",
+  "live_fix_choose": "選擇要修正的項目",
+  "live_fix_send_chosen": "傳送 {chosen}/{total} 項",
   "live_fix_item": "{fix}（{kind}）",
   "live_fix_blocking": "阻擋合併",
   "live_fix_attention": "需要注意",

@@ -235,6 +235,8 @@
   "live_next_fix_pr": "修复 PR",
   "live_next_fix_pr_named": "修复 {label}",
   "live_next_fix_title": "让会话处理 {label}：{fixes}",
+  "live_fix_choose": "选择要修复的内容",
+  "live_fix_send_chosen": "发送 {chosen}/{total} 项",
   "live_fix_item": "{fix}（{kind}）",
   "live_fix_blocking": "阻止合并",
   "live_fix_attention": "需要关注",

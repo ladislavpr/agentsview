@@ -1,5 +1,6 @@
 import type {
   LiveNextActionRequest,
+  LiveNextActionRequestFixesItem,
   LiveSession,
   LiveworkFixItem,
   LiveworkPRStatus,
@@ -337,13 +338,23 @@ export function prsToFix(
     .map((pr) => ({ pr, blocking: pr.fixes.some((fix) => fix.blocking) }));
 }
 
+/** The pull requests that look ready to merge. */
+export function readyToMerge(prs: readonly LiveworkSessionPR[]): LiveworkSessionPR[] {
+  return prs.filter((pr) => pr.ready_to_merge);
+}
+
 /** The request body of a next action: the server builds the prompt from
- * the session's own work, so only the kind and its target travel, and for
- * commit_all the files the user confirmed. */
+ * the session's own work, so only the kind and its target travel, and what
+ * the user chose: for commit_all the files they confirmed, for fix_pr the
+ * fixes they checked. */
 export function nextActionBody(
   kind: LiveNextActionRequest["kind"],
   target: string,
-  paths?: string[],
+  chosen?: string[],
 ): LiveNextActionRequest {
-  return paths ? { kind, target, paths } : { kind, target };
+  if (!chosen) return { kind, target };
+  if (kind === "fix_pr") {
+    return { kind, target, fixes: chosen as LiveNextActionRequestFixesItem[] };
+  }
+  return { kind, target, paths: chosen };
 }

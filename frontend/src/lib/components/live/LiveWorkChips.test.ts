@@ -399,3 +399,144 @@ describe("LiveNextActions", () => {
     expect(nextAction).not.toHaveBeenCalled();
   });
 });
+
+describe("pull request actions by their badges", () => {
+  const second = "https://github.com/acme/shop/pull/8";
+
+  function renderCard(session: LiveSession) {
+    component = mount(LiveWorkChips, {
+      target: document.body,
+      props: { session, prActions: true },
+    });
+    flushSync();
+  }
+
+  /** The badges and buttons of the work line, in order. */
+  function line(): string[] {
+    return [
+      ...document.querySelectorAll<HTMLElement>(
+        ".live-work__line .live-pr__label, .live-work__line button",
+      ),
+    ].map((el) => el.textContent!.trim());
+  }
+
+  it("puts each pull request's Fix and Merge right after its badge", () => {
+    renderCard(
+      freshSession({
+        work: work({
+          prs: [
+            sessionPr({ fixes: [{ kind: "conflicts", blocking: true }] }),
+            sessionPr({ url: second, label: "shop#8", ready_to_merge: true }),
+          ],
+        }),
+      }),
+    );
+    expect(line()).toEqual(["shop#7", "Fix PR", "shop#8", "Merge"]);
+  });
+
+  it("leaves them out of the steps under the card, which still says why they are off", () => {
+    const s = freshSession({
+      status: "working",
+      work: work({ prs: [sessionPr({ fixes: [{ kind: "conflicts", blocking: true }] })] }),
+    });
+    component = mount(LiveNextActions, {
+      target: document.body,
+      props: { session: s, prsInline: true },
+    });
+    flushSync();
+    expect(buttons()).toHaveLength(0);
+    expect(document.querySelector(".live-next__reason")!.textContent).toBe(
+      "These steps are available when the session is idle.",
+    );
+  });
+
+  it("asks for only the fixes left checked", async () => {
+    const pr = sessionPr({
+      fixes: [
+        { kind: "conflicts", blocking: true },
+        { kind: "failing_checks", blocking: true, count: 2 },
+        { kind: "unresolved_threads", blocking: false, count: 1 },
+      ],
+    });
+    const s = freshSession({ work: work({ prs: [pr] }) });
+    renderCard(s);
+    const arrow = document.querySelector<HTMLButtonElement>('[aria-label="Choose what to fix"]')!;
+    expect(arrow.getAttribute("aria-expanded")).toBe("false");
+    arrow.click();
+    flushSync();
+    const boxes = [
+      ...document.querySelectorAll<HTMLInputElement>('.live-fix__list input[type="checkbox"]'),
+    ];
+    expect(boxes.map((b) => b.checked)).toEqual([true, true, true]);
+    boxes[1]!.click();
+    flushSync();
+
+    const sendChosen = [
+      ...document.querySelectorAll<HTMLButtonElement>(".live-fix__list button"),
+    ].at(-1)!;
+    expect(sendChosen.textContent).toContain("Send 2 of 3");
+    sendChosen.click();
+    await settle();
+    expect(nextAction).toHaveBeenCalledWith(
+      { id: s.id },
+      { kind: "fix_pr", target: pr.url, fixes: ["conflicts", "unresolved_threads"] },
+    );
+    // Sent: the list closes, and the next fixes start checked again.
+    await settle();
+    expect(document.querySelector(".live-fix__list")).toBeNull();
+    document.querySelector<HTMLButtonElement>('[aria-label="Choose what to fix"]')!.click();
+    flushSync();
+    expect(
+      [
+        ...document.querySelectorAll<HTMLInputElement>('.live-fix__list input[type="checkbox"]'),
+      ].map((b) => b.checked),
+    ).toEqual([true, true, true]);
+  });
+
+  it("asks for every fix, by name none, when all are checked", async () => {
+    const pr = sessionPr({
+      fixes: [
+        { kind: "conflicts", blocking: true },
+        { kind: "changes_requested", blocking: false },
+      ],
+    });
+    const s = freshSession({ work: work({ prs: [pr] }) });
+    renderCard(s);
+    [...document.querySelectorAll<HTMLButtonElement>(".live-fix button")][0]!.click();
+    await settle();
+    expect(nextAction).toHaveBeenCalledWith({ id: s.id }, { kind: "fix_pr", target: pr.url });
+  });
+
+  it("sends nothing once every fix is unchecked", () => {
+    const pr = sessionPr({
+      fixes: [
+        { kind: "conflicts", blocking: true },
+        { kind: "changes_requested", blocking: false },
+      ],
+    });
+    renderCard(freshSession({ work: work({ prs: [pr] }) }));
+    document.querySelector<HTMLButtonElement>('[aria-label="Choose what to fix"]')!.click();
+    flushSync();
+    for (const box of document.querySelectorAll<HTMLInputElement>(
+      '.live-fix__list input[type="checkbox"]',
+    )) {
+      box.click();
+    }
+    flushSync();
+    const fix = [...document.querySelectorAll<HTMLButtonElement>(".live-fix button")][0]!;
+    expect(fix.disabled).toBe(true);
+    expect(document.querySelector<HTMLButtonElement>(".live-fix__list button")!.disabled).toBe(
+      true,
+    );
+    expect(nextAction).not.toHaveBeenCalled();
+  });
+
+  it("offers no list for a single fix", () => {
+    renderCard(
+      freshSession({
+        work: work({ prs: [sessionPr({ fixes: [{ kind: "behind", blocking: false }] })] }),
+      }),
+    );
+    expect(document.querySelector('[aria-label="Choose what to fix"]')).toBeNull();
+  });
+});

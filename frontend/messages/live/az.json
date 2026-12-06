@@ -235,6 +235,8 @@
   "live_next_fix_pr": "PR-ı düzəlt",
   "live_next_fix_pr_named": "{label} düzəlt",
   "live_next_fix_title": "Sessiyadan {label} üzərində işləməsini istəyin: {fixes}",
+  "live_fix_choose": "Nəyi düzəltmək lazım olduğunu seçin",
+  "live_fix_send_chosen": "{total} bənddən {chosen} bəndi göndər",
   "live_fix_item": "{fix} ({kind})",
   "live_fix_blocking": "birləşdirməni bloklayır",
   "live_fix_attention": "diqqət tələb edir",

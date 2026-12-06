@@ -235,6 +235,8 @@
   "live_next_fix_pr": "Fix PR",
   "live_next_fix_pr_named": "Fix {label}",
   "live_next_fix_title": "Ask the session to work on {label}: {fixes}",
+  "live_fix_choose": "Choose what to fix",
+  "live_fix_send_chosen": "Send {chosen} of {total}",
   "live_fix_item": "{fix} ({kind})",
   "live_fix_blocking": "blocks the merge",
   "live_fix_attention": "needs attention",
