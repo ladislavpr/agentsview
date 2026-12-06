@@ -6130,6 +6130,18 @@ components:
     LiveNextActionRequest:
       additionalProperties: false
       properties:
+        fixes:
+          description: "fix_pr only: the fixes to ask for, from the pull request's fixes; left out, all of them. Ones it no longer needs are dropped; when none is left the request is refused"
+          items:
+            enum:
+              - conflicts
+              - behind
+              - failing_checks
+              - unresolved_threads
+              - changes_requested
+            type: string
+          maxItems: 5
+          type: array
         kind:
           description: commit the session's own changes in a repo, commit_all every change in a repo where it has none of its own (after the user confirmed them), open_pr for a branch with unpushed commits, fix_pr or merge_pr for a pull request
           enum:

@@ -238,10 +238,39 @@ func TestPromptBuildsEachActionFromTheSessionsOwnWork(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.kind)+" "+tt.target, func(t *testing.T) {
-			got, err := Prompt(w, tt.kind, tt.target, w.Changes[1].OtherPaths, tt.custom)
+			// The confirmed files for commit_all; every fix for fix_pr.
+			chosen := w.Changes[1].OtherPaths
+			if tt.kind == ActionFixPR {
+				chosen = nil
+			}
+			got, err := Prompt(w, tt.kind, tt.target, chosen, tt.custom)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
+	}
+}
+
+func TestPromptAsksOnlyForTheChosenFixes(t *testing.T) {
+	url := "https://github.com/acme/d/pull/4"
+	status := prStatus(func(s *PRStatus) {
+		s.URL, s.Mergeable, s.Checks, s.UnresolvedThreads = url, "CONFLICTING", "failing", 2
+	})
+	w := SessionWork{PRs: []SessionPR{{URL: url, Status: &status, Fixes: prFixItems(status)}}}
+	require.Len(t, w.PRs[0].Fixes, 3)
+
+	got, err := Prompt(w, ActionFixPR, url, []string{"unresolved_threads", "conflicts"}, "")
+	require.NoError(t, err)
+	// In the order to do them, not the order chosen.
+	assert.Equal(t, "Please work on this pull request. "+url+
+		": merge its base branch in and resolve the conflicts, then address the 2 unresolved review threads. Push when done.", got)
+
+	all, err := Prompt(w, ActionFixPR, url, nil, "")
+	require.NoError(t, err)
+	assert.Contains(t, all, "then fix the failing checks, then")
+
+	for _, chosen := range [][]string{{}, {"behind"}, {"changes_requested"}} {
+		_, err := Prompt(w, ActionFixPR, url, chosen, "")
+		assert.ErrorIs(t, err, ErrNoAction, "%v: nothing chosen that the pull request still needs", chosen)
 	}
 }
 

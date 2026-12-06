@@ -15,6 +15,7 @@ type liveNextActionRequest struct {
 	Kind   string   `json:"kind" enum:"commit,commit_all,open_pr,fix_pr,merge_pr" doc:"commit the session's own changes in a repo, commit_all every change in a repo where it has none of its own (after the user confirmed them), open_pr for a branch with unpushed commits, fix_pr or merge_pr for a pull request"`
 	Target string   `json:"target" minLength:"1" doc:"From the session's own work: a repo path from work.changes (commit, commit_all) or work.unpushed (open_pr), or a pull request URL from work.prs (fix_pr, merge_pr)"`
 	Paths  []string `json:"paths,omitempty" maxItems:"20" doc:"commit_all only: the files the user confirmed, as the repo's other_paths listed them"`
+	Fixes  []string `json:"fixes,omitempty" maxItems:"5" enum:"conflicts,behind,failing_checks,unresolved_threads,changes_requested" doc:"fix_pr only: the fixes to ask for, from the pull request's fixes; left out, all of them. Ones it no longer needs are dropped; when none is left the request is refused"`
 }
 
 type liveNextActionInput struct {
@@ -47,7 +48,11 @@ func (s *Server) humaLiveNextAction(ctx context.Context, in *liveNextActionInput
 		if err := work.CheckWorkAge(kind, time.Since(sess.WorkReadAt)); err != nil {
 			return "", err
 		}
-		return work.Prompt(*sess.Work, kind, in.Body.Target, in.Body.Paths, settings.CreatePRPrompt)
+		chosen := in.Body.Paths
+		if kind == work.ActionFixPR {
+			chosen = in.Body.Fixes
+		}
+		return work.Prompt(*sess.Work, kind, in.Body.Target, chosen, settings.CreatePRPrompt)
 	}, func(ctx context.Context, prompt string) error {
 		sendErr = s.liveTerminal.SendText(ctx, in.ID, prompt)
 		return sendErr

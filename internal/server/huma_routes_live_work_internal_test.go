@@ -79,6 +79,11 @@ func TestLiveNextActionTypesThePromptBuiltFromTheWork(t *testing.T) {
 			body:  map[string]any{"kind": "fix_pr", "target": testPRURL},
 			typed: "Please work on this pull request. " + testPRURL + ": fix the 2 failing checks. Push when done.",
 		},
+		{
+			name:  "fix what the user chose on a pull request",
+			body:  map[string]any{"kind": "fix_pr", "target": testPRURL, "fixes": []string{"failing_checks"}},
+			typed: "Please work on this pull request. " + testPRURL + ": fix the 2 failing checks. Push when done.",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -127,6 +132,8 @@ func TestLiveNextActionRefuses(t *testing.T) {
 		{name: "commit all of files the user did not confirm", id: id, body: map[string]any{"kind": "commit_all", "target": "/work/beta", "paths": []string{"a.go", "b.go"}}, want: http.StatusConflict, wantCode: "changed_files"},
 		{name: "commit all without the confirmed files", id: id, body: map[string]any{"kind": "commit_all", "target": "/work/beta"}, want: http.StatusConflict, wantCode: "changed_files"},
 		{name: "pull request outside the session's work", id: id, body: map[string]any{"kind": "fix_pr", "target": "https://github.com/acme/app/pull/8"}, want: http.StatusBadRequest},
+		{name: "fixes the pull request no longer needs", id: id, body: map[string]any{"kind": "fix_pr", "target": testPRURL, "fixes": []string{"conflicts"}}, want: http.StatusBadRequest},
+		{name: "a fix that does not exist", id: id, body: map[string]any{"kind": "fix_pr", "target": testPRURL, "fixes": []string{"everything"}}, want: http.StatusBadRequest},
 		{name: "merge a pull request that is not ready", id: id, body: map[string]any{"kind": "merge_pr", "target": testPRURL}, want: http.StatusBadRequest},
 		{name: "work not read yet", id: "no-work", body: map[string]any{"kind": "commit", "target": "/work/alpha"}, want: http.StatusBadRequest},
 		{name: "control character in a file name", id: "unsafe", body: map[string]any{"kind": "commit", "target": "/work/alpha"}, want: http.StatusBadRequest},

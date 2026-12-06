@@ -411,6 +411,7 @@ export * from "./liveMetaRequest.ts";
 export * from "./liveMetaResponse.ts";
 export * from "./liveMetaResponseMeta.ts";
 export * from "./liveNextActionRequest.ts";
+export * from "./liveNextActionRequestFixesItem.ts";
 export * from "./liveNextActionRequestKind.ts";
 export * from "./liveOpenTerminalRequest.ts";
 export * from "./liveOpenTerminalRequestCommand.ts";
