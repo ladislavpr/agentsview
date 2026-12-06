@@ -55,11 +55,11 @@ public key, because that updater would refuse every update.
 
 ## Deep Links
 
-The desktop app registers the `agentsview://` URL scheme. External tools can
-open a specific session in the app:
+The desktop app registers the `agentsessioncontrol://` URL scheme. External
+tools can open a specific session in the app:
 
 ```bash
-open "agentsview://sessions/<session-id>"
+open "agentsessioncontrol://sessions/<session-id>"
 ```
 
 An optional `?msg=<ordinal>` or `?msg=last` query scrolls to that message in the
@@ -67,8 +67,8 @@ session; other query parameters are dropped.
 
 If the app is already running, the existing window is focused and navigated to
 the session. If it is not running, the app starts, waits for the backend, and
-then opens the session. URLs outside `agentsview://sessions/<session-id>` are
-ignored.
+then opens the session. URLs outside
+`agentsessioncontrol://sessions/<session-id>` are ignored.
 
 On Windows and Linux a second launch forwards its URL to the running instance
 and exits, so only one app instance runs at a time.

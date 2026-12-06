@@ -12,7 +12,7 @@
     return server
       ? server.replace(/\/+$/, "") + href.slice(getBasePath().length)
       : sync.isDesktop
-        ? `agentsview://sessions/${encodeURIComponent(sessionId)}?msg=${ordinal}`
+        ? `agentsessioncontrol://sessions/${encodeURIComponent(sessionId)}?msg=${ordinal}`
         : window.location.origin + href;
   });
 </script>

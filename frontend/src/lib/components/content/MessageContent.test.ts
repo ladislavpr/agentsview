@@ -204,7 +204,7 @@ describe("MessageContent", () => {
     state.isDesktop = true;
     await render(message({ session_id: "codex:session-1", ordinal: 7 }));
     await click('[aria-label="Copy link to message"]');
-    expect(copyMock).toHaveBeenCalledWith("agentsview://sessions/codex%3Asession-1?msg=7");
+    expect(copyMock).toHaveBeenCalledWith("agentsessioncontrol://sessions/codex%3Asession-1?msg=7");
   });
 
   it("copies a link to the selected remote server", async () => {

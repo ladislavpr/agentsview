@@ -562,19 +562,23 @@ reject `opener_id`, and return `404` if the ordinal is not present.
 
 ______________________________________________________________________
 
-### The `agentsview://` URL scheme
+### The `agentsessioncontrol://` URL scheme
 
-The installed desktop app registers the `agentsview://` URL scheme so external
-tools can open a session in the app without going through HTTP:
+Agent Session Control claims its own scheme, so a stock AgentsView install
+keeps `agentsview://`.
+
+The installed desktop app registers the `agentsessioncontrol://` URL scheme so
+external tools can open a session in the app without going through HTTP:
 
 ```bash
-open "agentsview://sessions/<session-id>"
+open "agentsessioncontrol://sessions/<session-id>"
 ```
 
 Contract:
 
-- The app accepts only `agentsview://sessions/<session-id>` URLs. The session
-  ID must be a single path segment with reserved characters percent-encoded.
+- The app accepts only `agentsessioncontrol://sessions/<session-id>` URLs. The
+  session ID must be a single path segment with reserved characters
+  percent-encoded.
   Anything else is logged to the desktop log and ignored.
 - Pass an optional `?msg=<ordinal>` or `?msg=last` query to scroll to that
   message. The app drops other query parameters. An ordinal identifies a

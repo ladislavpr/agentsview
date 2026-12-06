@@ -1206,13 +1206,13 @@ the project directory.
 Choose **Copy link to message** in a message's controls to copy a link that
 opens that message.
 
-### The agentsview:// URL scheme
+### The agentsessioncontrol:// URL scheme
 
-The desktop app registers the `agentsview://` URL scheme so other tools can open
-a session directly in the app:
+The desktop app registers the `agentsessioncontrol://` URL scheme so other tools
+can open a session directly in the app:
 
 ```bash
-open "agentsview://sessions/<session-id>"
+open "agentsessioncontrol://sessions/<session-id>"
 ```
 
 Add an optional `?msg=<ordinal>` or `?msg=last` query parameter to scroll to a

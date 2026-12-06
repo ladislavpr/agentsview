@@ -107,7 +107,9 @@ const DATA_VERSION_TOO_NEW_EXIT_CODE: i32 = 3;
 const DESKTOP_LOG_FILE_NAME: &str = "agentsview-desktop.log";
 const DESKTOP_LOG_QUEUE_CAPACITY: usize = 64;
 const STARTUP_OUTPUT_MAX_CHARS: usize = 12_000;
-const DEEP_LINK_SCHEME: &str = "agentsview";
+// Not agentsview://, which a stock AgentsView install claims: macOS would
+// send links meant for one app to the other.
+const DEEP_LINK_SCHEME: &str = "agentsessioncontrol";
 // The app's folder under the home directory: its desktop.env, and its archive
 // (AGENTSVIEW_DATA_DIR) unless the environment names another.
 const APP_DIR_NAME: &str = ".agent-session-control";
@@ -7209,21 +7211,21 @@ agentsview running at http://127.0.0.1:18082
     #[test]
     fn deep_link_session_route_maps_session_urls() {
         let cases = [
-            ("agentsview://sessions/abc-123", "/sessions/abc-123"),
-            ("agentsview://SESSIONS/abc-123", "/sessions/abc-123"),
-            ("agentsview://sessions/a%20b", "/sessions/a%20b"),
+            ("agentsessioncontrol://sessions/abc-123", "/sessions/abc-123"),
+            ("agentsessioncontrol://SESSIONS/abc-123", "/sessions/abc-123"),
+            ("agentsessioncontrol://sessions/a%20b", "/sessions/a%20b"),
             (
-                "agentsview://sessions/cursor:0198c6a1-b125-7c60-8d3f-2f9e4a7b1c2d",
+                "agentsessioncontrol://sessions/cursor:0198c6a1-b125-7c60-8d3f-2f9e4a7b1c2d",
                 "/sessions/cursor:0198c6a1-b125-7c60-8d3f-2f9e4a7b1c2d",
             ),
-            ("agentsview://sessions/abc?msg=42", "/sessions/abc?msg=42"),
+            ("agentsessioncontrol://sessions/abc?msg=42", "/sessions/abc?msg=42"),
             (
-                "agentsview://sessions/abc?msg=last",
+                "agentsessioncontrol://sessions/abc?msg=last",
                 "/sessions/abc?msg=last",
             ),
-            ("agentsview://sessions/abc?msg=", "/sessions/abc"),
-            ("agentsview://sessions/abc?msg=evil&x=1", "/sessions/abc"),
-            ("agentsview://sessions/abc?other=1", "/sessions/abc"),
+            ("agentsessioncontrol://sessions/abc?msg=", "/sessions/abc"),
+            ("agentsessioncontrol://sessions/abc?msg=evil&x=1", "/sessions/abc"),
+            ("agentsessioncontrol://sessions/abc?other=1", "/sessions/abc"),
         ];
         for (input, want) in cases {
             let url = Url::parse(input).expect(input);
@@ -7341,13 +7343,13 @@ agentsview running at http://127.0.0.1:18082
     #[test]
     fn deep_link_session_route_rejects_unsupported_urls() {
         let cases = [
-            "agentsview://sessions",
-            "agentsview://sessions/",
-            "agentsview://sessions/a/b",
-            "agentsview://sessions/.",
-            "agentsview://sessions/..",
-            "agentsview://settings/abc",
-            "agentsview:///sessions/abc",
+            "agentsessioncontrol://sessions",
+            "agentsessioncontrol://sessions/",
+            "agentsessioncontrol://sessions/a/b",
+            "agentsessioncontrol://sessions/.",
+            "agentsessioncontrol://sessions/..",
+            "agentsessioncontrol://settings/abc",
+            "agentsessioncontrol:///sessions/abc",
             "codex://sessions/abc",
         ];
         for input in cases {
