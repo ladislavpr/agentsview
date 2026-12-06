@@ -507,7 +507,7 @@ describe("pull request actions by their badges", () => {
     });
     const s = freshSession({ work: work({ prs: [pr] }) });
     renderCard(s);
-    [...document.querySelectorAll<HTMLButtonElement>(".live-fix button")][0]!.click();
+    [...document.querySelectorAll<HTMLButtonElement>(".split-button button")][0]!.click();
     await settle();
     expect(nextAction).toHaveBeenCalledWith({ id: s.id }, { kind: "fix_pr", target: pr.url });
   });
@@ -528,7 +528,7 @@ describe("pull request actions by their badges", () => {
       box.click();
     }
     flushSync();
-    const fix = [...document.querySelectorAll<HTMLButtonElement>(".live-fix button")][0]!;
+    const fix = [...document.querySelectorAll<HTMLButtonElement>(".split-button button")][0]!;
     expect(fix.disabled).toBe(true);
     expect(document.querySelector<HTMLButtonElement>(".live-fix__list button")!.disabled).toBe(
       true,

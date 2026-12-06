@@ -92,6 +92,11 @@ App-level glue that remains local:
   and the timeline shows each step as it starts, with running bars growing on
   the shared axis. A page that shows progress text through `status` passes
   every variant as `statusWidthSamples` so the running duration still fits.
+- `frontend/src/lib/components/shared/SplitButton.svelte` joins a kit-ui
+  `Button` to an arrow that shows or hides the caller's options, with one
+  outline and tone. kit-ui has no split button. The arrow stays usable while
+  the action is disabled. Use it when an action has options to choose before
+  it runs, such as which fixes Fix PR asks for.
 - kit-ui components with a `locale` prop (DateRangePicker, RefreshControl,
   Calendar) should receive `locale={getLocale()}` from the i18n facade so
   their date formatting follows the app language setting instead of the
