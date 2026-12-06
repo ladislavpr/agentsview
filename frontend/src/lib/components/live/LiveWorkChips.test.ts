@@ -50,8 +50,11 @@ function renderActions(session: LiveSession) {
   flushSync();
 }
 
+const ARROW = '[aria-label="Choose what to fix"]';
+
+/** The steps' buttons, without the arrow that opens a fix's list. */
 function buttons(): HTMLButtonElement[] {
-  return [...document.querySelectorAll<HTMLButtonElement>(".live-next button")];
+  return [...document.querySelectorAll<HTMLButtonElement>(`.live-next button:not(${ARROW})`)];
 }
 
 function button(index: number): HTMLButtonElement {
@@ -295,6 +298,8 @@ describe("LiveNextActions", () => {
       expect(b.disabled).toBe(true);
       expect(b.getAttribute("aria-describedby")).toBe(reason.id);
     }
+    // What to fix can still be chosen meanwhile.
+    expect(document.querySelector<HTMLButtonElement>(ARROW)!.disabled).toBe(false);
   });
 
   it("opens a pull request for an unpushed branch", async () => {
@@ -415,7 +420,7 @@ describe("pull request actions by their badges", () => {
   function line(): string[] {
     return [
       ...document.querySelectorAll<HTMLElement>(
-        ".live-work__line .live-pr__label, .live-work__line button",
+        `.live-work__line .live-pr__label, .live-work__line button:not(${ARROW})`,
       ),
     ].map((el) => el.textContent!.trim());
   }
@@ -531,12 +536,18 @@ describe("pull request actions by their badges", () => {
     expect(nextAction).not.toHaveBeenCalled();
   });
 
-  it("offers no list for a single fix", () => {
+  it("offers the list for a single fix too", () => {
     renderCard(
       freshSession({
-        work: work({ prs: [sessionPr({ fixes: [{ kind: "behind", blocking: false }] })] }),
+        work: work({ prs: [sessionPr({ fixes: [{ kind: "conflicts", blocking: true }] })] }),
       }),
     );
-    expect(document.querySelector('[aria-label="Choose what to fix"]')).toBeNull();
+    document.querySelector<HTMLButtonElement>('[aria-label="Choose what to fix"]')!.click();
+    flushSync();
+    const boxes = document.querySelectorAll<HTMLInputElement>(
+      '.live-fix__list input[type="checkbox"]',
+    );
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0]!.checked).toBe(true);
   });
 });

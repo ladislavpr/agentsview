@@ -2,7 +2,7 @@
   import { Button, Checkbox, IconButton } from "@kenn-io/kit-ui";
   import type { LiveSession, LiveworkSessionPR } from "../../api/generated/index";
   import { m } from "../../i18n/index.js";
-  import { ChevronDownIcon, WrenchIcon } from "../../icons.js";
+  import { ChevronDownIcon, ChevronUpIcon, WrenchIcon } from "../../icons.js";
   import { actionKey, liveNextActions } from "../../stores/liveNextActions.svelte.js";
   import { formatCount } from "../../utils/format.js";
   import { canTakePrompt, fixText } from "./liveWork.js";
@@ -10,7 +10,7 @@
   /**
    * Asks the session to fix what a pull request needs. A click asks for
    * every fix that is checked: all of them, unless some were unchecked in
-   * the list the arrow opens (shown when there is more than one).
+   * the list the arrow next to it opens.
    */
   interface Props {
     session: LiveSession;
@@ -84,19 +84,21 @@
     <WrenchIcon size="14" strokeWidth="2" aria-hidden="true" />
     {text}
   </Button>
-  {#if pr.fixes.length > 1}
-    <IconButton
-      size="sm"
-      ariaLabel={m.live_fix_choose()}
-      ariaExpanded={open}
-      ariaControls={listId}
-      onclick={() => (open = !open)}
-    >
+  <IconButton
+    size="sm"
+    ariaLabel={m.live_fix_choose()}
+    ariaExpanded={open}
+    ariaControls={listId}
+    onclick={() => (open = !open)}
+  >
+    {#if open}
+      <ChevronUpIcon size="14" strokeWidth="2" aria-hidden="true" />
+    {:else}
       <ChevronDownIcon size="14" strokeWidth="2" aria-hidden="true" />
-    </IconButton>
-  {/if}
+    {/if}
+  </IconButton>
 </span>
-{#if open && pr.fixes.length > 1}
+{#if open}
   <div class="live-fix__list" id={listId}>
     {#each pr.fixes as fix (fix.kind)}
       <Checkbox
