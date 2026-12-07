@@ -18,7 +18,7 @@
     UserRoundIcon,
     UsersRoundIcon,
   } from "../../icons.js";
-  import { TrashIcon, CheckIcon } from "../../icons.js";
+  import { TrashIcon } from "../../icons.js";
   import { formatCount } from "../../utils/format.js";
   import { agentColor } from "../../utils/agents.js";
   import { registerSessionList } from "../../utils/arrow-target.js";
@@ -481,15 +481,6 @@
         <Toggle bind:checked={runningOnly} label={m.live_sidebar_running()} />
       </span>
     {/if}
-    <button
-      class="select-toggle-btn"
-      class:active={sessions.selectMode}
-      onclick={() => sessions.toggleSelectMode()}
-      title={sessions.selectMode ? m.sidebar_exit_multi_select() : m.sidebar_multi_select()}
-      aria-label={sessions.selectMode ? m.sidebar_exit_multi_select() : m.sidebar_multi_select()}
-    >
-      <CheckIcon size="12" strokeWidth="2" aria-hidden="true" />
-    </button>
     <SessionFilterControl
       {groupMode}
       onToggleGroupByAgent={toggleGroupByAgent}
@@ -965,29 +956,6 @@
     font-size: 9px;
     color: var(--text-muted);
     font-weight: 500;
-  }
-
-  .select-toggle-btn {
-    all: unset;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    border-radius: var(--radius-sm);
-    color: var(--text-muted);
-    cursor: pointer;
-    transition: color 0.1s, background 0.1s;
-  }
-
-  .select-toggle-btn:hover {
-    background: var(--bg-surface-hover);
-    color: var(--text-secondary);
-  }
-
-  .select-toggle-btn.active {
-    color: var(--accent-blue);
-    background: color-mix(in srgb, var(--accent-blue) 12%, transparent);
   }
 
   .batch-toolbar {

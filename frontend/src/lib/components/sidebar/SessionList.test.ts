@@ -736,9 +736,8 @@ describe("SessionList visible hydration", () => {
     component = mount(SessionList, { target: document.body });
     await tick();
 
-    const selectModeButton = document.querySelector<HTMLButtonElement>(".select-toggle-btn");
-    expect(selectModeButton).not.toBeNull();
-    selectModeButton!.click();
+    // The fork hides the select-mode button; the mode itself stays.
+    sessions.toggleSelectMode();
     await tick();
 
     const link = document.querySelector<HTMLAnchorElement>(".session-info-link");
@@ -950,9 +949,8 @@ describe("SessionList visible hydration", () => {
     expect(document.querySelector<HTMLElement>('[data-session-id="child"]')).not.toBeNull();
     expect(document.querySelector<HTMLElement>('[data-session-id="parent"]')).toBeNull();
 
-    const selectModeButton = document.querySelector<HTMLButtonElement>(".select-toggle-btn");
-    expect(selectModeButton).not.toBeNull();
-    selectModeButton!.click();
+    // The fork hides the select-mode button; the mode itself stays.
+    sessions.toggleSelectMode();
     await tick();
 
     const selectAllButton = document.querySelector<HTMLButtonElement>(".batch-select-all-btn");
@@ -982,9 +980,8 @@ describe("SessionList visible hydration", () => {
     component = mount(SessionList, { target: document.body });
     await tick();
 
-    const selectModeButton = document.querySelector<HTMLButtonElement>(".select-toggle-btn");
-    expect(selectModeButton).not.toBeNull();
-    selectModeButton!.click();
+    // The fork hides the select-mode button; the mode itself stays.
+    sessions.toggleSelectMode();
     await tick();
 
     const selectAllButton = document.querySelector<HTMLButtonElement>(".batch-select-all-btn");
