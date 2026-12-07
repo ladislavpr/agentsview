@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { IconButton } from "@kenn-io/kit-ui";
   import type { LiveSession } from "../../api/generated/index";
   import { m } from "../../i18n/index.js";
-  import { ClockIcon, GitBranchIcon, SquareTerminalIcon } from "../../icons.js";
+  import { ClockIcon, GitBranchIcon, PencilIcon, SquareTerminalIcon } from "../../icons.js";
   import { liveControl } from "../../stores/liveControl.svelte.js";
   import { router } from "../../stores/router.svelte.js";
   import { formatRelativeTime, formatTimestamp } from "../../utils/format.js";
@@ -95,18 +96,30 @@
   {#if editing}
     <LiveMetaEditor {session} />
   {/if}
-  <h3 class="live-card__title" id={titleId} hidden={editing}>
+  <div class="live-card__heading" hidden={editing}>
+    <h3 class="live-card__title" id={titleId}>
+      {#if hasTranscript(session)}
+        <a
+          class="live-card__link"
+          href={router.buildSessionHref(session.id)}
+          title={m.live_open_transcript({ title })}
+          onclick={open}>{title}</a
+        >
+      {:else}
+        <span title={m.live_no_transcript()}>{title}</span>
+      {/if}
+    </h3>
     {#if hasTranscript(session)}
-      <a
-        class="live-card__link"
-        href={router.buildSessionHref(session.id)}
-        title={m.live_open_transcript({ title })}
-        onclick={open}>{title}</a
+      <IconButton
+        class="live-edit-title"
+        size="sm"
+        ariaLabel={m.live_edit_title()}
+        onclick={() => (liveMeta.editing = session.id)}
       >
-    {:else}
-      <span title={m.live_no_transcript()}>{title}</span>
+        <PencilIcon size="12" strokeWidth="2" aria-hidden="true" />
+      </IconButton>
     {/if}
-  </h3>
+  </div>
   {#if description && !editing}
     <p class="live-card__description">{description}</p>
   {/if}
@@ -323,12 +336,38 @@
     white-space: nowrap;
   }
 
-  /* The line clamp sets display, which would show it while edited. */
-  .live-card__title[hidden] {
+  .live-card__heading {
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  /* display: flex would show it while edited. */
+  .live-card__heading[hidden] {
     display: none;
   }
 
+  /* The pen shows while the title is hovered or the pen has focus. */
+  .live-card__heading :global(.live-edit-title) {
+    flex-shrink: 0;
+    margin-top: -2px;
+    opacity: 0;
+  }
+
+  .live-card__heading:hover :global(.live-edit-title),
+  .live-card__heading :global(.live-edit-title:focus-visible) {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .live-card__heading :global(.live-edit-title) {
+      opacity: 1;
+    }
+  }
+
   .live-card__title {
+    min-width: 0;
     margin: 0;
     font-size: 14px;
     font-weight: 600;

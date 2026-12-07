@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { IconButton } from "@kenn-io/kit-ui";
   import type { LiveSession } from "../../api/generated/index";
   import { m } from "../../i18n/index.js";
-  import { GitBranchIcon } from "../../icons.js";
+  import { GitBranchIcon, PencilIcon } from "../../icons.js";
   import { canReply, liveControl } from "../../stores/liveControl.svelte.js";
   import { liveNextActions } from "../../stores/liveNextActions.svelte.js";
   import { router } from "../../stores/router.svelte.js";
@@ -73,16 +74,26 @@
   <span class="live-row__status">
     <LiveStatusBadge status={session.status} stale={session.stale} />
   </span>
-  {#if hasTranscript(session)}
-    <a
-      class="live-row__title"
-      href={router.buildSessionHref(session.id)}
-      title={m.live_open_transcript({ title })}
-      onclick={open}>{title}</a
-    >
-  {:else}
-    <span class="live-row__title" title={m.live_no_transcript()}>{title}</span>
-  {/if}
+  <span class="live-row__heading">
+    {#if hasTranscript(session)}
+      <a
+        class="live-row__title"
+        href={router.buildSessionHref(session.id)}
+        title={m.live_open_transcript({ title })}
+        onclick={open}>{title}</a
+      >
+      <IconButton
+        class="live-edit-title"
+        size="sm"
+        ariaLabel={m.live_edit_title()}
+        onclick={() => (liveMeta.editing = session.id)}
+      >
+        <PencilIcon size="12" strokeWidth="2" aria-hidden="true" />
+      </IconButton>
+    {:else}
+      <span class="live-row__title" title={m.live_no_transcript()}>{title}</span>
+    {/if}
+  </span>
   {#if session.stale}
     <span class="live-flag" title={m.live_stale_title()}>{m.live_stale()}</span>
   {/if}
@@ -226,9 +237,34 @@
     width: 104px;
   }
 
-  .live-row__title {
+  .live-row__heading {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
     flex: 1 1 auto;
     min-width: 80px;
+  }
+
+  /* The pen shows while the title is hovered or the pen has focus. */
+  .live-row__heading :global(.live-edit-title) {
+    flex-shrink: 0;
+    opacity: 0;
+  }
+
+  .live-row__heading:hover :global(.live-edit-title),
+  .live-row__heading :global(.live-edit-title:focus-visible) {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .live-row__heading :global(.live-edit-title) {
+      opacity: 1;
+    }
+  }
+
+  .live-row__title {
+    flex: 0 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

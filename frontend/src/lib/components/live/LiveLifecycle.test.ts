@@ -119,6 +119,13 @@ describe("LiveSessionMenu", () => {
     flushSync();
   }
 
+  function closeWithX() {
+    document
+      .querySelector<HTMLButtonElement>('.live-menu button[aria-label="Close session"]')!
+      .click();
+    flushSync();
+  }
+
   function confirmDialog(): HTMLElement {
     return document.querySelector<HTMLElement>('[role="dialog"]')!;
   }
@@ -132,7 +139,7 @@ describe("LiveSessionMenu", () => {
     api.close.mockResolvedValue({ terminal: "left_open" });
     const s = liveSession({ status: "working" });
     render(s);
-    choose("Close session…");
+    closeWithX();
     const dialog = confirmDialog();
     expect(dialog.textContent).toContain("Close this session?");
     expect(dialog.textContent).toContain("It is still working: closing stops it mid-task.");
@@ -165,7 +172,7 @@ describe("LiveSessionMenu", () => {
     api.kill.mockResolvedValue(undefined);
     const s = liveSession();
     render(s);
-    choose("Close session…");
+    closeWithX();
     confirmButton().click();
     await settle();
     expect(flash).toHaveBeenCalledTimes(1);
@@ -222,25 +229,33 @@ describe("LiveSessionMenu", () => {
     const menuB = mount(LiveSessionMenu, { target: targetB, props: { session: b } });
     flushSync();
     const trigger = (target: HTMLElement) => target.querySelector<HTMLButtonElement>("button")!;
-    async function teardownFrom(target: HTMLElement, item: string) {
-      trigger(target).click();
-      flushSync();
-      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-        .find((el) => el.textContent!.trim() === item)!
-        .click();
+    const closeButton = (target: HTMLElement) =>
+      target.querySelector<HTMLButtonElement>('button[aria-label="Close session"]')!;
+    async function teardownFrom(target: HTMLElement, item: string | null) {
+      if (item === null) {
+        closeButton(target).click();
+      } else {
+        trigger(target).click();
+        flushSync();
+        [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+          .find((el) => el.textContent!.trim() === item)!
+          .click();
+      }
       flushSync();
       confirmButton().click();
       await settle();
     }
     try {
-      await teardownFrom(targetA, "Close session…");
+      await teardownFrom(targetA, null);
       await teardownFrom(targetB, "End, keep its tab…");
       expect(trigger(targetA).disabled).toBe(true);
+      expect(closeButton(targetA).disabled).toBe(true);
       expect(trigger(targetB).disabled).toBe(true);
 
       answers[0]!({ terminal: "closed" });
       await settle();
       expect(trigger(targetA).disabled).toBe(false);
+      expect(closeButton(targetA).disabled).toBe(false);
       expect(trigger(targetB).disabled).toBe(true);
 
       answers[1]!(undefined);

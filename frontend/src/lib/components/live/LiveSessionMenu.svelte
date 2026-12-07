@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     Button,
+    IconButton,
     Menu,
     MenuContent,
     MenuItem,
@@ -11,18 +12,16 @@
   } from "@kenn-io/kit-ui";
   import type { LiveSession } from "../../api/generated/index";
   import { m } from "../../i18n/index.js";
-  import { EllipsisIcon } from "../../icons.js";
+  import { EllipsisIcon, XIcon } from "../../icons.js";
   import { liveLifecycle } from "../../stores/liveLifecycle.svelte.js";
-  import { liveMeta } from "../../stores/liveMeta.svelte.js";
-  import { hasTranscript } from "./liveView.js";
   import { cleanupRisk, workPlace } from "./liveWork.js";
   import LiveCleanupDialog from "./LiveCleanupDialog.svelte";
 
   /**
-   * A live session's menu: edit its title, reattach a detached tmux
-   * session, close it (end it and close its tab), end it and keep the tab,
-   * or clean up its worktree (LiveCleanupDialog). The ending ones ask
-   * first; what happened shows as a notice.
+   * A live session's menu and its close button (X: end it and close its
+   * tab). The menu reattaches a detached tmux session, ends the session and
+   * keeps the tab, or cleans up its worktree (LiveCleanupDialog). The
+   * ending ones ask first; what happened shows as a notice.
    */
   interface Props {
     session: LiveSession;
@@ -90,16 +89,10 @@
       <EllipsisIcon size="14" strokeWidth="2" aria-hidden="true" />
     </MenuTrigger>
     <MenuContent ariaLabel={m.live_menu_label()}>
-      {#if hasTranscript(session)}
-        <MenuItem onselect={() => (liveMeta.editing = session.id)}>{m.live_menu_edit()}</MenuItem>
-      {/if}
       {#if canReattach}
         <MenuItem onselect={() => void reattach()}>{m.live_menu_reattach()}</MenuItem>
-      {/if}
-      {#if hasTranscript(session) || canReattach}
         <MenuSeparator />
       {/if}
-      <MenuItem tone="danger" onselect={() => ask("close")}>{m.live_menu_close()}</MenuItem>
       <MenuItem tone="danger" onselect={() => ask("kill")}>{m.live_menu_kill()}</MenuItem>
       {#if place?.worktreeOf}
         <MenuItem tone="danger" onselect={() => ask("cleanup")}
@@ -108,6 +101,16 @@
       {/if}
     </MenuContent>
   </Menu>
+  <IconButton
+    class="live-close"
+    size="sm"
+    tone="danger"
+    ariaLabel={m.live_close_label()}
+    disabled={busy}
+    onclick={() => ask("close")}
+  >
+    <XIcon size="14" strokeWidth="2" aria-hidden="true" />
+  </IconButton>
   {#if confirming === "cleanup"}
     <LiveCleanupDialog
       sessionId={session.id}
@@ -148,6 +151,8 @@
 <style>
   .live-menu {
     display: inline-flex;
+    align-items: center;
+    gap: 2px;
   }
 
   .live-confirm {

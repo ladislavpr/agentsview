@@ -57,11 +57,7 @@ function type(el: HTMLInputElement, value: string) {
 }
 
 function openEditor() {
-  document.querySelector<HTMLButtonElement>(".live-menu button")!.click();
-  flushSync();
-  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-    .find((el) => el.textContent!.trim() === "Edit title…")!
-    .click();
+  document.querySelector<HTMLButtonElement>('button[aria-label="Edit title"]')!.click();
   flushSync();
 }
 
@@ -80,7 +76,7 @@ describe("title and description overrides", () => {
     putMeta.mockImplementation(async (_path, body) => body);
     render();
     openEditor();
-    expect(title().hidden).toBe(true);
+    expect(title().closest<HTMLElement>(".live-card__heading")!.hidden).toBe(true);
     expect(input("Title").value).toBe("Add the cart page");
 
     type(input("Title"), "  Checkout  ");
@@ -153,11 +149,6 @@ describe("title and description overrides", () => {
       props: { session: liveSession({ id: "pid-4242" }), now: Date.now() },
     });
     flushSync();
-    document.querySelector<HTMLButtonElement>(".live-menu button")!.click();
-    flushSync();
-    const items = [...document.querySelectorAll('[role="menuitem"]')].map((el) =>
-      el.textContent!.trim(),
-    );
-    expect(items).not.toContain("Edit title…");
+    expect(document.querySelector('button[aria-label="Edit title"]')).toBeNull();
   });
 });
