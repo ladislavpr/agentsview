@@ -8,6 +8,7 @@
   import { liveSessions } from "../../stores/live.svelte.js";
   import { liveSessionOf } from "../../stores/sessionStatus.svelte.js";
   import { hasTranscript } from "../live/liveView.js";
+  import { terminalKey, terminalOptions, toggled } from "../live/liveFilter.js";
   import SessionItem from "./SessionItem.svelte";
   import SessionFilterControl from "../filters/SessionFilterControl.svelte";
   import SidebarToggleButton from "../layout/SidebarToggleButton.svelte";
@@ -84,7 +85,18 @@
       localStorage.getItem(STORAGE_KEY_RUNNING) === "true",
   );
   const liveReady = $derived(liveSessions.scannedAt !== null);
-  const runningFilter = $derived(runningOnly && liveReady);
+  // The terminals to show running sessions of; picking one shows only
+  // running sessions, as the Running switch does. Kept while the app runs.
+  let terminals: ReadonlySet<string> = $state(new Set());
+  const runningFilter = $derived((runningOnly || terminals.size > 0) && liveReady);
+  const runningLive = $derived(
+    liveSessions.sessions.filter(
+      (live) => hasTranscript(live) && (terminals.size === 0 || terminals.has(terminalKey(live))),
+    ),
+  );
+  const terminalChoices = $derived(
+    terminalOptions(liveSessions.sessions.filter(hasTranscript), terminals),
+  );
 
   $effect(() => {
     if (typeof localStorage !== "undefined") {
@@ -97,9 +109,7 @@
   // session without a transcript yet is in no archive.
   $effect(() => {
     void sessions.sidebarIndexVersion;
-    const ids = runningFilter
-      ? liveSessions.sessions.filter(hasTranscript).map((live) => live.id)
-      : [];
+    const ids = runningFilter ? runningLive.map((live) => live.id) : [];
     untrack(() => sessions.keepRunning(ids));
   });
 
@@ -135,9 +145,10 @@
   // continuation chain runs in its newest session.
   let groups = $derived(
     runningFilter
-      ? starredGroups.filter(
-          (g) => liveSessionOf(g.sessions[0]!, g.allSessions ?? g.sessions) !== undefined,
-        )
+      ? starredGroups.filter((g) => {
+          const live = liveSessionOf(g.sessions[0]!, g.allSessions ?? g.sessions);
+          return live !== undefined && (terminals.size === 0 || terminals.has(terminalKey(live)));
+        })
       : starredGroups,
   );
 
@@ -486,8 +497,11 @@
       onToggleGroupByAgent={toggleGroupByAgent}
       onToggleGroupByProject={toggleGroupByProject}
       onClearGroupMode={() => setGroupMode("none")}
-      extraActive={sessions.filters.termination !== ""}
-      onClearExtra={() => sessions.setTerminationFilter("")}
+      extraActive={sessions.filters.termination !== "" || terminals.size > 0}
+      onClearExtra={() => {
+        sessions.setTerminationFilter("");
+        terminals = new Set();
+      }}
       extraSections={statusFilterSection}
     />
     {#if !ui.isMobileViewport}
@@ -523,6 +537,25 @@
           </button>
         </div>
       </div>
+      {#if liveReady && terminalChoices.length > 0}
+        <div class="filter-section">
+          <div class="filter-section-label">{m.live_filter_terminal()}</div>
+          <div class="pill-buttons">
+            {#each terminalChoices as choice (choice.value)}
+              <button
+                class="pill-btn"
+                class:active={terminals.has(choice.value)}
+                aria-pressed={terminals.has(choice.value)}
+                onclick={() => (terminals = toggled(terminals, choice.value))}
+                title={m.live_sidebar_terminal_title()}
+              >
+                {choice.label}
+                <span class="pill-count">{choice.count}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
     {/snippet}
   </div>
 </div>
@@ -794,6 +827,17 @@
   .pill-btn:hover {
     background: var(--bg-surface-hover);
     border-color: var(--border-default);
+  }
+
+  .pill-btn.active {
+    background: var(--bg-surface-hover);
+    border-color: var(--text-secondary);
+    color: var(--text-primary);
+  }
+
+  .pill-count {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
   }
 
   /* Status filter pills mirror the dot indicators: green = active,

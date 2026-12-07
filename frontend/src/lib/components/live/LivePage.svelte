@@ -2,7 +2,9 @@
   import {
     Button,
     EmptyState,
+    FilterDropdown,
     IconButton,
+    SearchInput,
     SegmentedControl,
     StatusDot,
     Toggle,
@@ -21,6 +23,7 @@
   } from "../../icons.js";
   import { liveSessions } from "../../stores/live.svelte.js";
   import { liveControl } from "../../stores/liveControl.svelte.js";
+  import { liveFilters } from "../../stores/liveFilters.svelte.js";
   import { createError, liveLifecycle, startedNotice } from "../../stores/liveLifecycle.svelte.js";
   import { liveMeta } from "../../stores/liveMeta.svelte.js";
   import { livePrefs } from "../../stores/livePrefs.svelte.js";
@@ -37,6 +40,7 @@
   import LoadingState from "../shared/LoadingState.svelte";
   import LiveCard from "./LiveCard.svelte";
   import LiveRow from "./LiveRow.svelte";
+  import { matchesLiveFilter, projectOptions, terminalOptions } from "./liveFilter.js";
   import {
     countByStatus,
     groupLiveSessions,
@@ -132,8 +136,34 @@
 
   const all = $derived(liveSessions.sessions);
   const staleCount = $derived(all.filter((s) => s.stale).length);
-  const shown = $derived(hideStale ? all.filter((s) => !s.stale) : all);
+  const unhidden = $derived(hideStale ? all.filter((s) => !s.stale) : all);
+  const shown = $derived(
+    unhidden.filter((s) => matchesLiveFilter(s, liveFilters, liveMeta.title(s))),
+  );
   const counts = $derived(countByStatus(all));
+  const filterSections = $derived([
+    {
+      title: m.live_filter_terminal(),
+      items: terminalOptions(unhidden, liveFilters.terminals).map((option) => ({
+        id: `terminal:${option.value}`,
+        label: option.label,
+        count: option.count,
+        active: liveFilters.terminals.has(option.value),
+        onSelect: () => liveFilters.toggleTerminal(option.value),
+      })),
+    },
+    {
+      title: m.live_filter_project(),
+      items: projectOptions(unhidden, liveFilters.projects).map((option) => ({
+        id: `project:${option.value}`,
+        label: option.label,
+        description: option.value,
+        count: option.count,
+        active: liveFilters.projects.has(option.value),
+        onSelect: () => liveFilters.toggleProject(option.value),
+      })),
+    },
+  ]);
   const groups = $derived(groupLiveSessions(shown));
   // The order 1–9 and the arrows follow: the order the cards are drawn in.
   const order = $derived(sessionOrder(groups));
@@ -238,11 +268,18 @@
       {#if all.length > 0}
         <span class="live-counts" role="group" aria-label={m.live_status_counts_label()}>
           {#each LIVE_STATUSES as status (status)}
-            {#if counts[status] > 0}
-              <span class="live-count" data-status={status}>
+            {#if counts[status] > 0 || liveFilters.statuses.has(status)}
+              <button
+                type="button"
+                class="live-count"
+                data-status={status}
+                aria-pressed={liveFilters.statuses.has(status)}
+                title={m.live_filter_status_title()}
+                onclick={() => liveFilters.toggleStatus(status)}
+              >
                 <StatusDot status={LIVE_SESSION_STATUS[status]} label="" size={7} />
                 {liveStatusCountLabel(status, counts[status])}
-              </span>
+              </button>
             {/if}
           {/each}
         </span>
@@ -250,6 +287,27 @@
     {/snippet}
     {#snippet actions()}
       <div class="live-actions">
+        {#if all.length > 0}
+          <span class="live-search">
+            <SearchInput
+              bind:value={liveFilters.query}
+              placeholder={m.live_filter_search_placeholder()}
+              ariaLabel={m.live_filter_search_label()}
+              clearLabel={m.live_filter_search_clear()}
+              size="sm"
+            />
+          </span>
+          <FilterDropdown
+            label={m.live_filter_label()}
+            active={liveFilters.menuCount > 0}
+            badgeCount={liveFilters.menuCount}
+            sections={filterSections}
+            resetLabel={m.live_filter_reset()}
+            onReset={() => liveFilters.clearMenu()}
+            align="end"
+            minWidth="240px"
+          />
+        {/if}
         <span class="live-new-split">
           <Button
             size="sm"
@@ -334,7 +392,18 @@
     {#if liveSessions.error}
       <LoadError message={liveSessions.error} onRetry={() => liveSessions.retry()} />
     {/if}
-    {#if shown.length === 0}
+    {#if shown.length === 0 && unhidden.length > 0}
+      <EmptyState
+        align="top"
+        title={m.live_filter_empty_title()}
+        description={m.live_filter_empty_description()}
+      >
+        {#snippet icon()}
+          <ActivityIcon size="24" strokeWidth="1.75" />
+        {/snippet}
+        <Button onclick={() => liveFilters.clear()}>{m.live_filter_clear()}</Button>
+      </EmptyState>
+    {:else if shown.length === 0}
       <EmptyState
         align="top"
         title={m.live_all_stale_title()}
@@ -413,14 +482,41 @@
     gap: 12px;
   }
 
+  /* A status count is also its filter: pressed, it shows only that status. */
   .live-count {
     display: inline-flex;
     align-items: center;
     gap: var(--space-3);
+    padding: 2px 8px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: none;
+    font: inherit;
     font-size: 12px;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .live-count:hover {
+    background: var(--bg-surface-hover);
+    color: var(--text-primary);
+  }
+
+  .live-count:focus-visible {
+    outline: 2px solid var(--accent-blue);
+    outline-offset: 1px;
+  }
+
+  .live-count[aria-pressed="true"] {
+    border-color: var(--border-default);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+  }
+
+  .live-search {
+    width: 200px;
   }
 
   .live-actions {

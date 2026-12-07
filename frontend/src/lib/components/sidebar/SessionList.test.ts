@@ -625,6 +625,48 @@ describe("SessionList visible hydration", () => {
       expect(keep).toHaveBeenLastCalledWith([]);
     });
 
+    it("shows only the running sessions in a chosen terminal", async () => {
+      sessions.sessions = [
+        makeSession({ id: "inside", display_name: "In the app", is_index_only: true }),
+        makeSession({ id: "outside", display_name: "In iTerm", is_index_only: true }),
+        makeSession({ id: "closed", display_name: "Closed one", is_index_only: true }),
+      ];
+      sessions.total = 3;
+      liveSessions.sessions = [
+        {
+          id: "inside",
+          terminal: { app: "builtin", app_name: "Built-in terminal", id: "T1" },
+        } as LiveSession,
+        { id: "outside", terminal: { app: "iterm", app_name: "iTerm2" } } as LiveSession,
+      ];
+      liveSessions.scannedAt = "2024-01-01T00:00:00Z";
+      vi.spyOn(sessions, "hydrateVisibleSessions").mockResolvedValue(undefined);
+      const keep = vi.spyOn(sessions, "keepRunning").mockReturnValue(undefined);
+      component = mount(SessionList, { target: document.body });
+      await tick();
+
+      document.querySelector<HTMLButtonElement>(".filter-btn")!.click();
+      await tick();
+      const pill = [...document.querySelectorAll<HTMLButtonElement>(".pill-btn")].find((b) =>
+        b.textContent!.includes("Built-in terminal"),
+      )!;
+      expect(pill.textContent).toContain("1");
+      pill.click();
+      await tick();
+      expect(pill.getAttribute("aria-pressed")).toBe("true");
+      expect(document.body.textContent).toContain("In the app");
+      expect(document.body.textContent).not.toContain("In iTerm");
+      expect(document.body.textContent).not.toContain("Closed one");
+      expect(keep).toHaveBeenLastCalledWith(["inside"]);
+      // The Running switch stays as the user left it.
+      expect(runningToggle()!.checked).toBe(false);
+
+      pill.click();
+      await tick();
+      expect(document.body.textContent).toContain("Closed one");
+      expect(keep).toHaveBeenLastCalledWith([]);
+    });
+
     it("keeps a starred chain whose running session is not starred", async () => {
       sessions.sessions = [
         makeSession({

@@ -5,6 +5,7 @@ import type { LiveSession } from "../../api/generated/index";
 import { ApiError } from "../../api/runtime.js";
 import { LIVE_RELEASE_DELAY_MS } from "../../stores/live.svelte.js";
 import { liveControl } from "../../stores/liveControl.svelte.js";
+import { liveFilters } from "../../stores/liveFilters.svelte.js";
 import { livePrefs } from "../../stores/livePrefs.svelte.js";
 import { liveServerSettings } from "../../stores/liveServerSettings.svelte.js";
 import LivePage from "./LivePage.svelte";
@@ -94,6 +95,7 @@ describe("LivePage", () => {
     // The preferences and the selection outlive a page: reset them.
     livePrefs.set("showHints", true);
     liveControl.select(null);
+    liveFilters.clear();
     localStorage.clear();
     vi.useRealTimers();
   });
@@ -134,6 +136,80 @@ describe("LivePage", () => {
     expect(titles()).toEqual(["Task s1", "Task s3", "Task s2"]);
     const counts = [...document.querySelectorAll(".live-count")].map((c) => c.textContent!.trim());
     expect(counts).toEqual(["2 working", "1 waiting"]);
+  });
+
+  it("shows only the sessions of a status while its count is pressed", async () => {
+    getSessions.mockResolvedValue({
+      scanned_at: "2026-12-03T10:00:00Z",
+      sessions: [session("s1", "/w/api", { status: "waiting" }), session("s2", "/w/web")],
+    });
+    await renderPage();
+    const waiting = document.querySelector<HTMLButtonElement>(
+      '.live-count[data-status="waiting"]',
+    )!;
+    waiting.click();
+    flushSync();
+    expect(titles()).toEqual(["Task s1"]);
+    expect(waiting.getAttribute("aria-pressed")).toBe("true");
+    // The counts still count every session.
+    expect(document.querySelector('.live-count[data-status="working"]')!.textContent).toContain(
+      "1 working",
+    );
+
+    waiting.click();
+    flushSync();
+    expect(titles()).toEqual(["Task s1", "Task s2"]);
+  });
+
+  it("filters by terminal and project from the filter menu, and by the search", async () => {
+    const builtin = { app: "builtin", app_name: "Built-in terminal", id: "T1" };
+    getSessions.mockResolvedValue({
+      scanned_at: "2026-12-03T10:00:00Z",
+      sessions: [
+        session("s1", "/w/api"),
+        session("s2", "/w/web", { terminal: builtin }),
+        session("s3", "/w/api", { terminal: builtin }),
+      ],
+    });
+    await renderPage();
+    document.querySelector<HTMLButtonElement>('button[aria-label="Filter"]')!.click();
+    flushSync();
+    const item = (label: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>(".kit-filter-dropdown__item")].find(
+        (el) => el.querySelector(".kit-filter-dropdown__label")!.textContent === label,
+      )!;
+    expect(item("Built-in terminal").textContent).toContain("2");
+
+    item("Built-in terminal").click();
+    flushSync();
+    expect(titles()).toEqual(["Task s3", "Task s2"]);
+
+    item("web").click();
+    flushSync();
+    expect(titles()).toEqual(["Task s2"]);
+
+    liveFilters.clearMenu();
+    liveFilters.query = "task s3";
+    flushSync();
+    expect(titles()).toEqual(["Task s3"]);
+  });
+
+  it("says when no session matches the filters and clears them", async () => {
+    getSessions.mockResolvedValue({
+      scanned_at: "2026-12-03T10:00:00Z",
+      sessions: [session("s1", "/w/api")],
+    });
+    await renderPage();
+    liveFilters.query = "nothing like it";
+    flushSync();
+    expect(titles()).toEqual([]);
+    expect(text()).toContain("No session matches");
+    [...document.querySelectorAll<HTMLButtonElement>("button")]
+      .find((b) => b.textContent!.trim() === "Clear filters")!
+      .click();
+    flushSync();
+    expect(titles()).toEqual(["Task s1"]);
+    expect(liveFilters.query).toBe("");
   });
 
   it("hides stale sessions with the switch and remembers it", async () => {
