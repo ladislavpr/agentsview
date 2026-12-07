@@ -68,6 +68,8 @@ type MachineResolution = {
 };
 
 const SESSION_PAGE_SIZE = 500;
+/** The most IDs one /sessions?ids= read takes. */
+const MAX_RUNNING_READ = 100;
 const SIDEBAR_HYDRATION_CONCURRENCY = 6;
 const LIVE_REFRESH_DEBOUNCE_MS = 300;
 const SAFETY_NET_REFRESH_MS = 5 * 60 * 1000;
@@ -417,6 +419,14 @@ class SessionsStore {
       const activeId = this.activeSessionId;
       const kept = activeId ? this.byId.get(activeId) : undefined;
       if (kept && !this.sidebarIndexIds.has(kept.id) && this.activeSession) rows.push(kept);
+      // Agent Session Control: the running sessions appended by ID stay
+      // while the filters they were read with apply.
+      if (this.runningSignature === this.filterSignature()) {
+        for (const id of this.runningIds) {
+          const row = this.byId.get(id);
+          if (row && row !== kept && !this.sidebarIndexIds.has(id)) rows.push(row);
+        }
+      }
       this.reconcileRows(rows);
       for (const id of this.details.keys()) {
         if (!this.sidebarIndexIds.has(id) && id !== activeId) this.details.delete(id);
@@ -463,6 +473,55 @@ class SessionsStore {
   // this.sessions outside this set were appended out of position
   // (see loadSidebarPage / loadMore).
   private sidebarIndexIds: Set<string> = new Set();
+
+  // Agent Session Control: the sessions the sidebar's Running filter shows,
+  // the ones already read by ID, and the filters they were read with.
+  private runningIds: Set<string> = new Set();
+  private runningRead: Set<string> = new Set();
+  private runningSignature = "";
+
+  /** The sidebar filters, without the clock-relative ones. */
+  private filterSignature(): string {
+    return JSON.stringify({ ...this.apiParams, timezone: undefined, active_since: undefined });
+  }
+
+  /**
+   * Agent Session Control: keeps the given running sessions in the list.
+   * The ones the loaded pages lack are read by ID (at most
+   * MAX_RUNNING_READ a call, each once while the filters stay) and
+   * appended when the sidebar's filters keep them; a refresh keeps them
+   * too. An empty list lets them go at the next refresh.
+   */
+  keepRunning(ids: readonly string[]) {
+    const signature = this.filterSignature();
+    if (signature !== this.runningSignature) {
+      this.runningSignature = signature;
+      this.runningRead.clear();
+    }
+    this.runningIds = new Set(ids);
+    const missing = ids
+      .filter((id) => !this.byId.has(id) && !this.runningRead.has(id))
+      .slice(0, MAX_RUNNING_READ);
+    if (missing.length === 0) return;
+    for (const id of missing) this.runningRead.add(id);
+    void this.appendRunning(missing, signature);
+  }
+
+  private async appendRunning(ids: string[], signature: string) {
+    try {
+      const list = await SessionsService.getApiV1Sessions({
+        ...this.apiParams,
+        ids: ids.join(","),
+      });
+      if (signature !== this.runningSignature) return;
+      const rows = list.sessions
+        .filter((s) => this.runningIds.has(s.id) && !this.byId.has(s.id))
+        .map((s) => sidebarIndexRowToSession(s));
+      if (rows.length > 0) this.sessions = [...this.sessions, ...rows];
+    } catch {
+      // Quiet: the session shows once paging reaches it.
+    }
+  }
   hydratedSessionsByVersion: Map<number, Map<string, Session>> = $state(
     new Map<number, Map<string, Session>>(),
   );

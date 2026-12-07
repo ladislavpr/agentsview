@@ -626,6 +626,48 @@ describe("SessionsStore", () => {
     });
   });
 
+  describe("running sessions kept for the Running filter", () => {
+    const ids = () => sessions.sessions.map((s) => s.id);
+
+    it("reads missing ones by ID once, with the filters, and keeps them through a refresh", async () => {
+      mockSidebarIndex([makeSkinnyRow({ id: "a" })]);
+      await sessions.load();
+      api.listSessions.mockResolvedValue({ sessions: [makeSkinnyRow({ id: "b" })], total: 1 });
+
+      // "c" is filtered out or not archived: the read leaves it out.
+      sessions.keepRunning(["a", "b", "c"]);
+      await vi.waitFor(() => expect(ids()).toEqual(["a", "b"]));
+      expect(api.listSessions).toHaveBeenCalledOnce();
+      expect(api.listSessions.mock.calls[0]![0]).toMatchObject({ ids: "b,c" });
+
+      sessions.keepRunning(["a", "b", "c"]);
+      expect(api.listSessions).toHaveBeenCalledOnce();
+
+      await sessions.load({ force: true });
+      expect(ids()).toEqual(["a", "b"]);
+
+      sessions.keepRunning([]);
+      await sessions.load({ force: true });
+      expect(ids()).toEqual(["a"]);
+    });
+
+    it("drops them at a refresh under other filters, and reads again under those", async () => {
+      mockSidebarIndex([makeSkinnyRow({ id: "a" })]);
+      await sessions.load();
+      api.listSessions.mockResolvedValue({ sessions: [makeSkinnyRow({ id: "b" })], total: 1 });
+      sessions.keepRunning(["b"]);
+      await vi.waitFor(() => expect(ids()).toEqual(["a", "b"]));
+
+      sessions.filters.agent = "codex";
+      api.listSessions.mockResolvedValue({ sessions: [], total: 0 });
+      await sessions.load({ force: true });
+      expect(ids()).toEqual(["a"]);
+      sessions.keepRunning(["b"]);
+      expect(api.listSessions).toHaveBeenCalledTimes(2);
+      expect(api.listSessions.mock.calls[1]![0]).toMatchObject({ ids: "b", agent: "codex" });
+    });
+  });
+
   describe("sidebar loading", () => {
     it("updates index facts when selecting an indexed session", async () => {
       mockSidebarIndex([makeSkinnyRow({ id: "parent" }), makeSkinnyRow({ id: "child" })]);

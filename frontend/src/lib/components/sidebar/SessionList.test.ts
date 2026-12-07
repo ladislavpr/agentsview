@@ -610,28 +610,46 @@ describe("SessionList visible hydration", () => {
       expect(localStorage.getItem(STORAGE_KEY_RUNNING)).toBe("true");
     });
 
-    it("loads more pages while a running session is not loaded", async () => {
+    it("asks the store to keep the running sessions that have a transcript, and none once off", async () => {
       sessions.sessions = [makeSession({ id: "open", is_index_only: true })];
-      sessions.nextCursor = "next-page";
       localStorage.setItem(STORAGE_KEY_RUNNING, "true");
-      running("open", "older");
+      running("open", "older", "pid-7");
       vi.spyOn(sessions, "hydrateVisibleSessions").mockResolvedValue(undefined);
-      const loadMore = vi.spyOn(sessions, "loadMore").mockResolvedValue(undefined);
+      const keep = vi.spyOn(sessions, "keepRunning").mockReturnValue(undefined);
       component = mount(SessionList, { target: document.body });
       await tick();
-      expect(loadMore).toHaveBeenCalledTimes(1);
+      expect(keep).toHaveBeenLastCalledWith(["open", "older"]);
+
+      runningToggle()!.click();
+      await tick();
+      expect(keep).toHaveBeenLastCalledWith([]);
     });
 
-    it("loads no more pages once every running session is loaded", async () => {
-      sessions.sessions = [makeSession({ id: "open", is_index_only: true })];
-      sessions.nextCursor = "next-page";
+    it("keeps a starred chain whose running session is not starred", async () => {
+      sessions.sessions = [
+        makeSession({
+          id: "first",
+          display_name: "Chain start",
+          is_index_only: true,
+          ended_at: "2024-01-01T00:00:00Z",
+        }),
+        makeSession({
+          id: "next",
+          display_name: "Chain end",
+          parent_session_id: "first",
+          relationship_type: "continuation",
+          is_index_only: true,
+        }),
+      ];
+      starred.filterOnly = true;
+      starred.ids = new Set(["first"]);
       localStorage.setItem(STORAGE_KEY_RUNNING, "true");
-      running("open");
+      running("next");
       vi.spyOn(sessions, "hydrateVisibleSessions").mockResolvedValue(undefined);
-      const loadMore = vi.spyOn(sessions, "loadMore").mockResolvedValue(undefined);
+      vi.spyOn(sessions, "keepRunning").mockReturnValue(undefined);
       component = mount(SessionList, { target: document.body });
       await tick();
-      expect(loadMore).not.toHaveBeenCalled();
+      expect(document.body.textContent).toContain("Chain start");
     });
   });
 

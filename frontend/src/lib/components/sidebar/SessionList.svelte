@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { overlayScrollbars, Toggle } from "@kenn-io/kit-ui";
   import { m } from "../../i18n/index.js";
   import { sessions } from "../../stores/sessions.svelte.js";
   import { ui } from "../../stores/ui.svelte.js";
   import { starred } from "../../stores/starred.svelte.js";
   import { liveSessions } from "../../stores/live.svelte.js";
+  import { liveSessionOf } from "../../stores/sessionStatus.svelte.js";
+  import { hasTranscript } from "../live/liveView.js";
   import SessionItem from "./SessionItem.svelte";
   import SessionFilterControl from "../filters/SessionFilterControl.svelte";
   import SidebarToggleButton from "../layout/SidebarToggleButton.svelte";
@@ -26,7 +28,6 @@
     type GroupMode,
     ITEM_HEIGHT,
     OVERSCAN,
-    RUNNING_EXTRA_PAGES,
     STORAGE_KEY_GROUP,
     STORAGE_KEY_RUNNING,
     getInitialGroupMode,
@@ -91,18 +92,15 @@
     }
   });
 
-  // A running session may sit past the loaded pages: load on while one is
-  // missing, a few pages after each first page at most (one that is filtered
-  // out or not archived yet would otherwise load the whole archive).
-  let runningPages = { version: -1, count: 0 };
+  // A running session may sit past the loaded pages: the store reads it by
+  // ID. Again after each first page, whose filters may have changed. A
+  // session without a transcript yet is in no archive.
   $effect(() => {
-    if (!runningFilter || !sessions.nextCursor || sessions.loading) return;
-    const version = sessions.sidebarIndexVersion;
-    if (runningPages.version !== version) runningPages = { version, count: 0 };
-    if (runningPages.count >= RUNNING_EXTRA_PAGES) return;
-    if (liveSessions.sessions.every((live) => sessions.byId.has(live.id))) return;
-    runningPages.count++;
-    void sessions.loadMore();
+    void sessions.sidebarIndexVersion;
+    const ids = runningFilter
+      ? liveSessions.sessions.filter(hasTranscript).map((live) => live.id)
+      : [];
+    untrack(() => sessions.keepRunning(ids));
   });
 
   let starredGroups = $derived.by(() => {
@@ -133,11 +131,13 @@
       .filter((g) => g.sessions.length > 0);
   });
 
-  // A group runs when any of its sessions does: a continuation chain runs
-  // in its newest session.
+  // A group runs when any of its sessions does, starred or not: a
+  // continuation chain runs in its newest session.
   let groups = $derived(
     runningFilter
-      ? starredGroups.filter((g) => g.sessions.some((s) => liveSessions.byId.has(s.id)))
+      ? starredGroups.filter(
+          (g) => liveSessionOf(g.sessions[0]!, g.allSessions ?? g.sessions) !== undefined,
+        )
       : starredGroups,
   );
 
