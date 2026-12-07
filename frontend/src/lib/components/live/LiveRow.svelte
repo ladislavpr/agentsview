@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { IconButton } from "@kenn-io/kit-ui";
+
   import type { LiveSession } from "../../api/generated/index";
   import { m } from "../../i18n/index.js";
-  import { GitBranchIcon, PencilIcon } from "../../icons.js";
+  import { GitBranchIcon } from "../../icons.js";
   import { canReply, liveControl } from "../../stores/liveControl.svelte.js";
   import { liveNextActions } from "../../stores/liveNextActions.svelte.js";
   import { router } from "../../stores/router.svelte.js";
   import { formatRelativeTime, formatTimestamp } from "../../utils/format.js";
   import { liveMeta } from "../../stores/liveMeta.svelte.js";
   import LiveActions from "./LiveActions.svelte";
+  import LiveEditTitleButton from "./LiveEditTitleButton.svelte";
   import LiveMetaEditor from "./LiveMetaEditor.svelte";
   import LiveNextActions from "./LiveNextActions.svelte";
   import LiveSessionMenu from "./LiveSessionMenu.svelte";
@@ -82,14 +83,7 @@
         title={m.live_open_transcript({ title })}
         onclick={open}>{title}</a
       >
-      <IconButton
-        class="live-edit-title"
-        size="sm"
-        ariaLabel={m.live_edit_title()}
-        onclick={() => (liveMeta.editing = session.id)}
-      >
-        <PencilIcon size="12" strokeWidth="2" aria-hidden="true" />
-      </IconButton>
+      <LiveEditTitleButton {session} />
     {:else}
       <span class="live-row__title" title={m.live_no_transcript()}>{title}</span>
     {/if}
@@ -252,11 +246,11 @@
   }
 
   .live-row__heading:hover :global(.live-edit-title),
-  .live-row__heading :global(.live-edit-title:focus-visible) {
+  .live-row__heading:focus-within :global(.live-edit-title) {
     opacity: 1;
   }
 
-  @media (hover: none) {
+  @media (any-hover: none), (pointer: coarse) {
     .live-row__heading :global(.live-edit-title) {
       opacity: 1;
     }

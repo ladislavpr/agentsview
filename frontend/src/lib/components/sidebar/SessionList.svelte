@@ -1,14 +1,15 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
   import { overlayScrollbars, Toggle } from "@kenn-io/kit-ui";
+  import type { LiveSession } from "../../api/generated/index";
   import { m } from "../../i18n/index.js";
   import { sessions } from "../../stores/sessions.svelte.js";
   import { ui } from "../../stores/ui.svelte.js";
   import { starred } from "../../stores/starred.svelte.js";
   import { liveSessions } from "../../stores/live.svelte.js";
-  import { liveSessionOf } from "../../stores/sessionStatus.svelte.js";
+  import { liveFilters } from "../../stores/liveFilters.svelte.js";
   import { hasTranscript } from "../live/liveView.js";
-  import { terminalKey, terminalOptions, toggled } from "../live/liveFilter.js";
+  import { terminalKey, terminalOptions } from "../live/liveFilter.js";
   import SessionItem from "./SessionItem.svelte";
   import SessionFilterControl from "../filters/SessionFilterControl.svelte";
   import SidebarToggleButton from "../layout/SidebarToggleButton.svelte";
@@ -86,17 +87,23 @@
   );
   const liveReady = $derived(liveSessions.scannedAt !== null);
   // The terminals to show running sessions of; picking one shows only
-  // running sessions, as the Running switch does. Kept while the app runs.
-  let terminals: ReadonlySet<string> = $state(new Set());
-  const runningFilter = $derived((runningOnly || terminals.size > 0) && liveReady);
+  // running sessions, so the Running switch shows on meanwhile.
+  const terminals = $derived(liveFilters.sidebarTerminals);
+  const pickedTerminal = $derived(terminals.size > 0);
+  const runningFilter = $derived((runningOnly || pickedTerminal) && liveReady);
+  /** A running session the filters keep: any, or one in a chosen terminal. */
+  function keptRunning(live: LiveSession | undefined): boolean {
+    return live !== undefined && (!pickedTerminal || terminals.has(terminalKey(live)));
+  }
   const runningLive = $derived(
-    liveSessions.sessions.filter(
-      (live) => hasTranscript(live) && (terminals.size === 0 || terminals.has(terminalKey(live))),
-    ),
+    liveSessions.sessions.filter((live) => hasTranscript(live) && keptRunning(live)),
   );
-  const terminalChoices = $derived(
-    terminalOptions(liveSessions.sessions.filter(hasTranscript), terminals),
-  );
+  // A lone terminal offers nothing the Running switch doesn't, unless it
+  // is the one chosen.
+  const terminalChoices = $derived.by(() => {
+    const choices = terminalOptions(liveSessions.sessions.filter(hasTranscript), terminals);
+    return choices.length > 1 || pickedTerminal ? choices : [];
+  });
 
   $effect(() => {
     if (typeof localStorage !== "undefined") {
@@ -142,13 +149,13 @@
   });
 
   // A group runs when any of its sessions does, starred or not: a
-  // continuation chain runs in its newest session.
+  // continuation chain runs in its newest session, and an older one may
+  // still run in another terminal.
   let groups = $derived(
     runningFilter
-      ? starredGroups.filter((g) => {
-          const live = liveSessionOf(g.sessions[0]!, g.allSessions ?? g.sessions);
-          return live !== undefined && (terminals.size === 0 || terminals.has(terminalKey(live)));
-        })
+      ? starredGroups.filter((g) =>
+          (g.allSessions ?? g.sessions).some((s) => keptRunning(liveSessions.byId.get(s.id))),
+        )
       : starredGroups,
   );
 
@@ -488,8 +495,18 @@
       <span class="loading-indicator">{m.sidebar_loading()}</span>
     {/if}
     {#if liveReady}
-      <span class="running-toggle" title={m.live_sidebar_running_title()}>
-        <Toggle bind:checked={runningOnly} label={m.live_sidebar_running()} />
+      <span
+        class="running-toggle"
+        title={pickedTerminal
+          ? m.live_sidebar_running_terminal_title()
+          : m.live_sidebar_running_title()}
+      >
+        <Toggle
+          checked={runningOnly || pickedTerminal}
+          disabled={pickedTerminal}
+          label={m.live_sidebar_running()}
+          onchange={(value) => (runningOnly = value)}
+        />
       </span>
     {/if}
     <SessionFilterControl
@@ -497,10 +514,10 @@
       onToggleGroupByAgent={toggleGroupByAgent}
       onToggleGroupByProject={toggleGroupByProject}
       onClearGroupMode={() => setGroupMode("none")}
-      extraActive={sessions.filters.termination !== "" || terminals.size > 0}
+      extraActive={sessions.filters.termination !== "" || pickedTerminal}
       onClearExtra={() => {
         sessions.setTerminationFilter("");
-        terminals = new Set();
+        liveFilters.sidebarTerminals = new Set();
       }}
       extraSections={statusFilterSection}
     />
@@ -538,6 +555,8 @@
         </div>
       </div>
       {#if liveReady && terminalChoices.length > 0}
+        <!-- Counts every running session in the terminal, before the
+             other filters. -->
         <div class="filter-section">
           <div class="filter-section-label">{m.live_filter_terminal()}</div>
           <div class="pill-buttons">
@@ -546,7 +565,7 @@
                 class="pill-btn"
                 class:active={terminals.has(choice.value)}
                 aria-pressed={terminals.has(choice.value)}
-                onclick={() => (terminals = toggled(terminals, choice.value))}
+                onclick={() => liveFilters.toggleSidebarTerminal(choice.value)}
                 title={m.live_sidebar_terminal_title()}
               >
                 {choice.label}
@@ -568,6 +587,9 @@
   />
 {/if}
 
+<!-- Agent Session Control: nothing turns select mode on (the fork hides its
+     button), so this toolbar stays out of sight. Kept as upstream has it, to
+     keep merges small. -->
 {#if sessions.selectMode}
   <div class="batch-toolbar">
     <button

@@ -119,9 +119,12 @@ describe("LiveSessionMenu", () => {
     flushSync();
   }
 
+  // Each X names the session it closes.
   function closeWithX() {
     document
-      .querySelector<HTMLButtonElement>('.live-menu button[aria-label="Close session"]')!
+      .querySelector<HTMLButtonElement>(
+        '.live-menu button[aria-label="Close session: Add the cart page"]',
+      )!
       .click();
     flushSync();
   }
@@ -230,7 +233,7 @@ describe("LiveSessionMenu", () => {
     flushSync();
     const trigger = (target: HTMLElement) => target.querySelector<HTMLButtonElement>("button")!;
     const closeButton = (target: HTMLElement) =>
-      target.querySelector<HTMLButtonElement>('button[aria-label="Close session"]')!;
+      target.querySelector<HTMLButtonElement>('button[aria-label^="Close session"]')!;
     async function teardownFrom(target: HTMLElement, item: string | null) {
       if (item === null) {
         closeButton(target).click();

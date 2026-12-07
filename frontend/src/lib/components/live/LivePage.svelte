@@ -140,12 +140,15 @@
   const shown = $derived(
     unhidden.filter((s) => matchesLiveFilter(s, liveFilters, liveMeta.title(s))),
   );
-  const counts = $derived(countByStatus(all));
+  // The counts filter the page, so they count what it can show.
+  const counts = $derived(countByStatus(unhidden));
   const filterSections = $derived([
     {
       title: m.live_filter_terminal(),
-      items: terminalOptions(unhidden, liveFilters.terminals).map((option) => ({
-        id: `terminal:${option.value}`,
+      // Indexes, not values, in the IDs: the menu turns them into element
+      // IDs, where two paths could end up the same.
+      items: terminalOptions(unhidden, liveFilters.terminals).map((option, i) => ({
+        id: `terminal-${i}`,
         label: option.label,
         count: option.count,
         active: liveFilters.terminals.has(option.value),
@@ -154,8 +157,8 @@
     },
     {
       title: m.live_filter_project(),
-      items: projectOptions(unhidden, liveFilters.projects).map((option) => ({
-        id: `project:${option.value}`,
+      items: projectOptions(unhidden, liveFilters.projects).map((option, i) => ({
+        id: `project-${i}`,
         label: option.label,
         description: option.value,
         count: option.count,
@@ -271,7 +274,7 @@
             {#if counts[status] > 0 || liveFilters.statuses.has(status)}
               <button
                 type="button"
-                class="live-count"
+                class="live-count kit-control-states"
                 data-status={status}
                 aria-pressed={liveFilters.statuses.has(status)}
                 title={m.live_filter_status_title()}
@@ -299,7 +302,6 @@
           </span>
           <FilterDropdown
             label={m.live_filter_label()}
-            active={liveFilters.menuCount > 0}
             badgeCount={liveFilters.menuCount}
             sections={filterSections}
             resetLabel={m.live_filter_reset()}
@@ -402,6 +404,9 @@
           <ActivityIcon size="24" strokeWidth="1.75" />
         {/snippet}
         <Button onclick={() => liveFilters.clear()}>{m.live_filter_clear()}</Button>
+        {#if hideStale && staleCount > 0}
+          <Button onclick={() => setHideStale(false)}>{m.live_show_stale()}</Button>
+        {/if}
       </EmptyState>
     {:else if shown.length === 0}
       <EmptyState
@@ -499,18 +504,8 @@
     cursor: pointer;
   }
 
-  .live-count:hover {
-    background: var(--bg-surface-hover);
-    color: var(--text-primary);
-  }
-
-  .live-count:focus-visible {
-    outline: 2px solid var(--accent-blue);
-    outline-offset: 1px;
-  }
-
   .live-count[aria-pressed="true"] {
-    border-color: var(--border-default);
+    border-color: var(--text-muted);
     background: var(--bg-surface);
     color: var(--text-primary);
   }
@@ -521,6 +516,7 @@
 
   .live-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 16px;
   }

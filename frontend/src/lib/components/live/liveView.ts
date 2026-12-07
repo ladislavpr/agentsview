@@ -16,6 +16,16 @@ export interface LiveGroup {
   sessions: LiveSession[];
 }
 
+/** The folder a session runs in: the live page groups and filters by it. */
+export function projectKey(session: LiveSession): string {
+  return session.cwd || session.project;
+}
+
+/** The name the live page shows for a session's folder. */
+export function projectLabel(session: LiveSession): string {
+  return session.project || projectKey(session);
+}
+
 /**
  * Sessions grouped by working directory, as the dashboard shows them: the
  * groups with the most sessions first, then by project name. Sessions keep
@@ -25,10 +35,10 @@ export interface LiveGroup {
 export function groupLiveSessions(sessions: readonly LiveSession[]): LiveGroup[] {
   const groups = new Map<string, LiveGroup>();
   for (const session of sessions) {
-    const key = session.cwd || session.project;
+    const key = projectKey(session);
     let group = groups.get(key);
     if (!group) {
-      group = { key, project: session.project || key, sessions: [] };
+      group = { key, project: projectLabel(session), sessions: [] };
       groups.set(key, group);
     }
     group.sessions.push(session);

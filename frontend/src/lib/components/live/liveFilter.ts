@@ -1,5 +1,5 @@
 import type { LiveSession, LiveSessionStatus } from "../../api/generated/index";
-import { folderName, terminalAppName } from "./liveView.js";
+import { projectKey, projectLabel, terminalAppName, terminalChoiceLabel } from "./liveView.js";
 
 /** One choice in a filter: what it matches, its name, and how many of
  * the sessions it matches. */
@@ -23,9 +23,12 @@ export function terminalKey(session: LiveSession): string {
   return session.terminal.app;
 }
 
-/** The folder a session runs in, as the live page groups and filters it. */
-export function projectKey(session: LiveSession): string {
-  return session.cwd || session.project;
+/** The name of a terminal no session runs in any more: the apps the app
+ * can open sessions in by name, any other by its ID. */
+function terminalName(app: string): string {
+  return app === "builtin" || app === "iterm" || app === "terminal-app"
+    ? terminalChoiceLabel(app)
+    : app;
 }
 
 /**
@@ -57,20 +60,14 @@ export function terminalOptions(
   sessions: readonly LiveSession[],
   chosen: ReadonlySet<string>,
 ): LiveFilterOption[] {
-  return optionsBy(sessions, chosen, terminalKey, terminalAppName, (value) => value);
+  return optionsBy(sessions, chosen, terminalKey, terminalAppName, terminalName);
 }
 
 export function projectOptions(
   sessions: readonly LiveSession[],
   chosen: ReadonlySet<string>,
 ): LiveFilterOption[] {
-  return optionsBy(
-    sessions,
-    chosen,
-    projectKey,
-    (session) => session.project || folderName(projectKey(session)),
-    folderName,
-  );
+  return optionsBy(sessions, chosen, projectKey, projectLabel, (value) => value);
 }
 
 /** Whether a session shows under the filter. `title` is the title the

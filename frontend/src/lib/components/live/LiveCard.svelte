@@ -1,13 +1,14 @@
 <script lang="ts">
-  import { IconButton } from "@kenn-io/kit-ui";
+
   import type { LiveSession } from "../../api/generated/index";
   import { m } from "../../i18n/index.js";
-  import { ClockIcon, GitBranchIcon, PencilIcon, SquareTerminalIcon } from "../../icons.js";
+  import { ClockIcon, GitBranchIcon, SquareTerminalIcon } from "../../icons.js";
   import { liveControl } from "../../stores/liveControl.svelte.js";
   import { router } from "../../stores/router.svelte.js";
   import { formatRelativeTime, formatTimestamp } from "../../utils/format.js";
   import { liveMeta } from "../../stores/liveMeta.svelte.js";
   import LiveActions from "./LiveActions.svelte";
+  import LiveEditTitleButton from "./LiveEditTitleButton.svelte";
   import LiveMetaEditor from "./LiveMetaEditor.svelte";
   import LiveNextActions from "./LiveNextActions.svelte";
   import LiveSessionMenu from "./LiveSessionMenu.svelte";
@@ -110,14 +111,7 @@
       {/if}
     </h3>
     {#if hasTranscript(session)}
-      <IconButton
-        class="live-edit-title"
-        size="sm"
-        ariaLabel={m.live_edit_title()}
-        onclick={() => (liveMeta.editing = session.id)}
-      >
-        <PencilIcon size="12" strokeWidth="2" aria-hidden="true" />
-      </IconButton>
+      <LiveEditTitleButton {session} />
     {/if}
   </div>
   {#if description && !editing}
@@ -356,11 +350,11 @@
   }
 
   .live-card__heading:hover :global(.live-edit-title),
-  .live-card__heading :global(.live-edit-title:focus-visible) {
+  .live-card__heading:focus-within :global(.live-edit-title) {
     opacity: 1;
   }
 
-  @media (hover: none) {
+  @media (any-hover: none), (pointer: coarse) {
     .live-card__heading :global(.live-edit-title) {
       opacity: 1;
     }

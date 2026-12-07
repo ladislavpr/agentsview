@@ -14,6 +14,7 @@
   import { m } from "../../i18n/index.js";
   import { EllipsisIcon, XIcon } from "../../icons.js";
   import { liveLifecycle } from "../../stores/liveLifecycle.svelte.js";
+  import { liveMeta } from "../../stores/liveMeta.svelte.js";
   import { cleanupRisk, workPlace } from "./liveWork.js";
   import LiveCleanupDialog from "./LiveCleanupDialog.svelte";
 
@@ -102,10 +103,9 @@
     </MenuContent>
   </Menu>
   <IconButton
-    class="live-close"
     size="sm"
     tone="danger"
-    ariaLabel={m.live_close_label()}
+    ariaLabel={m.live_close_label({ title: liveMeta.title(session) })}
     disabled={busy}
     onclick={() => ask("close")}
   >

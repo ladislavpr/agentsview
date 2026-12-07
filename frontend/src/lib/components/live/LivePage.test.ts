@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { flushSync, mount, unmount } from "svelte";
 import type { LiveSession } from "../../api/generated/index";
 import { ApiError } from "../../api/runtime.js";
-import { LIVE_RELEASE_DELAY_MS } from "../../stores/live.svelte.js";
+import { LIVE_RELEASE_DELAY_MS, liveSessions } from "../../stores/live.svelte.js";
 import { liveControl } from "../../stores/liveControl.svelte.js";
 import { liveFilters } from "../../stores/liveFilters.svelte.js";
 import { livePrefs } from "../../stores/livePrefs.svelte.js";
@@ -189,9 +189,53 @@ describe("LivePage", () => {
     expect(titles()).toEqual(["Task s2"]);
 
     liveFilters.clearMenu();
-    liveFilters.query = "task s3";
+    const search = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Filter sessions by title, project, branch or folder"]',
+    )!;
+    search.value = "task s3";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
     flushSync();
     expect(titles()).toEqual(["Task s3"]);
+  });
+
+  it("keeps a pressed status after its last session left it, so it can be released", async () => {
+    getSessions.mockResolvedValueOnce({
+      scanned_at: "2026-12-03T10:00:00Z",
+      sessions: [session("s1", "/w/api", { status: "waiting" }), session("s2", "/w/web")],
+    });
+    await renderPage();
+    document.querySelector<HTMLButtonElement>('.live-count[data-status="waiting"]')!.click();
+    flushSync();
+    liveSessions.sessions = [session("s1", "/w/api"), session("s2", "/w/web")];
+    flushSync();
+    const waiting = document.querySelector<HTMLButtonElement>(
+      '.live-count[data-status="waiting"]',
+    )!;
+    expect(waiting.textContent).toContain("0 waiting");
+    expect(titles()).toEqual([]);
+    waiting.click();
+    flushSync();
+    expect(titles()).toEqual(["Task s1", "Task s2"]);
+  });
+
+  it("counts only the sessions the page can show, and offers the hidden stale ones when nothing matches", async () => {
+    getSessions.mockResolvedValue({
+      scanned_at: "2026-12-03T10:00:00Z",
+      sessions: [session("s1", "/w/api"), session("s2", "/w/old", { stale: true, status: "idle" })],
+    });
+    await renderPage();
+    document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    flushSync();
+    expect(document.querySelector('.live-count[data-status="idle"]')).toBeNull();
+
+    liveFilters.query = "old";
+    flushSync();
+    expect(text()).toContain("No session matches");
+    [...document.querySelectorAll<HTMLButtonElement>("button")]
+      .find((b) => b.textContent!.trim() === "Show stale sessions")!
+      .click();
+    flushSync();
+    expect(titles()).toEqual(["Task s2"]);
   });
 
   it("says when no session matches the filters and clears them", async () => {

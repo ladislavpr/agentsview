@@ -16,6 +16,7 @@ vi.mock("../../api/generated/index", () => ({
 
 const { default: LiveCard } = await import("./LiveCard.svelte");
 const { liveMeta } = await import("../../stores/liveMeta.svelte.js");
+const { liveControl } = await import("../../stores/liveControl.svelte.js");
 
 const session = liveSession();
 let component: ReturnType<typeof mount> | undefined;
@@ -107,6 +108,21 @@ describe("title and description overrides", () => {
     flushSync();
     expect(putMeta).toHaveBeenCalledTimes(1);
     expect(document.querySelector(".live-meta")).toBeNull();
+  });
+
+  it("opens the editor from the pen without selecting the card, and gives focus back on close", () => {
+    liveControl.select(null);
+    render();
+    const pen = document.querySelector<HTMLButtonElement>('button[aria-label="Edit title"]')!;
+    pen.focus();
+    pen.click();
+    flushSync();
+    expect(liveControl.selectedId).toBeNull();
+    input("Title").focus();
+    input("Title").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    flushSync();
+    expect(document.querySelector(".live-meta")).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('button[aria-label="Edit title"]'));
   });
 
   it("neither saves nor cancels on the keys that confirm or drop an IME candidate", async () => {

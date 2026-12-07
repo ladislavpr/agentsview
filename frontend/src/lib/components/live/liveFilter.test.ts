@@ -44,26 +44,39 @@ describe("terminalOptions", () => {
     ]);
   });
 
-  it("keeps a chosen terminal no session runs in any more, so it can be cleared", () => {
-    expect(terminalOptions([live("a")], new Set(["builtin"]))).toEqual([
-      { value: "builtin", label: "builtin", count: 0 },
+  it("keeps a chosen terminal no session runs in any more, under its name, so it can be cleared", () => {
+    expect(terminalOptions([live("a")], new Set(["builtin", "ghostty"]))).toEqual([
+      { value: "builtin", label: "Built-in terminal", count: 0 },
+      // A terminal the app can't open sessions in keeps its ID.
+      { value: "ghostty", label: "ghostty", count: 0 },
       { value: "iterm", label: "iTerm2", count: 1 },
     ]);
   });
 });
 
 describe("projectOptions", () => {
-  it("offers each folder under its project's name", () => {
+  it("offers each folder under the name its group heading shows", () => {
     const sessions = [
       live("a"),
       live("b", { cwd: "/w/web", project: "web" }),
       live("c", { cwd: "/w/api" }),
+      live("d", { cwd: "/w/tools", project: "" }),
     ];
-    expect(projectOptions(sessions, new Set(["/w/gone"]))).toEqual([
-      { value: "/w/api", label: "api", count: 2 },
-      { value: "/w/gone", label: "gone", count: 0 },
-      { value: "/w/web", label: "web", count: 1 },
-    ]);
+    const options = projectOptions(sessions, new Set(["/w/gone"]));
+    expect(options.find((o) => o.value === "/w/api")).toEqual({
+      value: "/w/api",
+      label: "api",
+      count: 2,
+    });
+    expect(options.find((o) => o.value === "/w/web")?.label).toBe("web");
+    // No project name: the folder, as the heading shows it.
+    expect(options.find((o) => o.value === "/w/tools")?.label).toBe("/w/tools");
+    // A chosen folder no session runs in any more stays, under its path.
+    expect(options.find((o) => o.value === "/w/gone")).toEqual({
+      value: "/w/gone",
+      label: "/w/gone",
+      count: 0,
+    });
   });
 });
 
@@ -82,7 +95,7 @@ describe("matchesLiveFilter", () => {
     expect(matchesLiveFilter(live("b", { status: "working" }), filter, "")).toBe(false);
     expect(
       matchesLiveFilter(
-        live("c", { status: "waiting", terminal: { app: "tmux", app_name: "tmux" } }),
+        live("c", { status: "waiting", terminal: { app: "ghostty", app_name: "Ghostty" } }),
         filter,
         "",
       ),

@@ -9,6 +9,7 @@ import type { Session } from "../../api/types.js";
 import { SessionsService } from "../../api/generated/index.js";
 import { starred } from "../../stores/starred.svelte.js";
 import { liveSessions } from "../../stores/live.svelte.js";
+import { liveFilters } from "../../stores/liveFilters.svelte.js";
 import type { LiveSession } from "../../api/generated/index.js";
 import { ui } from "../../stores/ui.svelte.js";
 import { m, setLocale } from "../../i18n/index.js";
@@ -570,9 +571,23 @@ describe("SessionList visible hydration", () => {
   });
 
   describe("Running filter", () => {
+    const iterm = { app: "iterm", app_name: "iTerm2" };
+    const builtin = { app: "builtin", app_name: "Built-in terminal", id: "T1" };
+
     function running(...ids: string[]) {
-      liveSessions.sessions = ids.map((id) => ({ id }) as LiveSession);
+      liveSessions.sessions = ids.map((id) => ({ id, terminal: iterm }) as LiveSession);
       liveSessions.scannedAt = "2024-01-01T00:00:00Z";
+    }
+
+    async function openFilters() {
+      document.querySelector<HTMLButtonElement>(".filter-btn")!.click();
+      await tick();
+    }
+
+    function terminalPill(name: string): HTMLButtonElement | undefined {
+      return [...document.querySelectorAll<HTMLButtonElement>(".pill-btn")].find((b) =>
+        b.textContent!.includes(name),
+      );
     }
 
     function runningToggle(): HTMLInputElement | null {
@@ -582,6 +597,7 @@ describe("SessionList visible hydration", () => {
     afterEach(() => {
       liveSessions.sessions = [];
       liveSessions.scannedAt = null;
+      liveFilters.sidebarTerminals = new Set();
     });
 
     it("is not offered by a server without live sessions", async () => {
@@ -633,11 +649,8 @@ describe("SessionList visible hydration", () => {
       ];
       sessions.total = 3;
       liveSessions.sessions = [
-        {
-          id: "inside",
-          terminal: { app: "builtin", app_name: "Built-in terminal", id: "T1" },
-        } as LiveSession,
-        { id: "outside", terminal: { app: "iterm", app_name: "iTerm2" } } as LiveSession,
+        { id: "inside", terminal: builtin } as LiveSession,
+        { id: "outside", terminal: iterm } as LiveSession,
       ];
       liveSessions.scannedAt = "2024-01-01T00:00:00Z";
       vi.spyOn(sessions, "hydrateVisibleSessions").mockResolvedValue(undefined);
@@ -645,12 +658,9 @@ describe("SessionList visible hydration", () => {
       component = mount(SessionList, { target: document.body });
       await tick();
 
-      document.querySelector<HTMLButtonElement>(".filter-btn")!.click();
-      await tick();
-      const pill = [...document.querySelectorAll<HTMLButtonElement>(".pill-btn")].find((b) =>
-        b.textContent!.includes("Built-in terminal"),
-      )!;
-      expect(pill.textContent).toContain("1");
+      await openFilters();
+      const pill = terminalPill("Built-in terminal")!;
+      expect(pill.querySelector(".pill-count")!.textContent).toBe("1");
       pill.click();
       await tick();
       expect(pill.getAttribute("aria-pressed")).toBe("true");
@@ -658,13 +668,70 @@ describe("SessionList visible hydration", () => {
       expect(document.body.textContent).not.toContain("In iTerm");
       expect(document.body.textContent).not.toContain("Closed one");
       expect(keep).toHaveBeenLastCalledWith(["inside"]);
-      // The Running switch stays as the user left it.
-      expect(runningToggle()!.checked).toBe(false);
+      // The Running switch shows what the list does, and turns back.
+      expect(runningToggle()!.checked).toBe(true);
+      expect(runningToggle()!.disabled).toBe(true);
 
       pill.click();
       await tick();
       expect(document.body.textContent).toContain("Closed one");
       expect(keep).toHaveBeenLastCalledWith([]);
+      expect(runningToggle()!.checked).toBe(false);
+    });
+
+    it("offers no terminal choice while every running session is in one terminal", async () => {
+      running("open", "other");
+      component = mount(SessionList, { target: document.body });
+      await tick();
+      await openFilters();
+      expect(terminalPill("iTerm2")).toBeUndefined();
+    });
+
+    it("keeps a chosen terminal whose sessions all ended, and Clear drops it", async () => {
+      sessions.sessions = [
+        makeSession({ id: "closed", display_name: "Closed one", is_index_only: true }),
+      ];
+      sessions.total = 1;
+      liveFilters.sidebarTerminals = new Set(["builtin"]);
+      running("elsewhere");
+      vi.spyOn(sessions, "hydrateVisibleSessions").mockResolvedValue(undefined);
+      vi.spyOn(sessions, "keepRunning").mockReturnValue(undefined);
+      vi.spyOn(sessions, "load").mockResolvedValue(undefined);
+      component = mount(SessionList, { target: document.body });
+      await tick();
+      expect(document.body.textContent).not.toContain("Closed one");
+
+      await openFilters();
+      const pill = terminalPill("Built-in terminal")!;
+      expect(pill.querySelector(".pill-count")!.textContent).toBe("0");
+      document.querySelector<HTMLButtonElement>(".clear-filters-btn")!.click();
+      await tick();
+      expect(liveFilters.sidebarTerminals.size).toBe(0);
+      expect(document.body.textContent).toContain("Closed one");
+    });
+
+    it("keeps a chain when an older member runs in the chosen terminal", async () => {
+      sessions.sessions = [
+        makeSession({ id: "first", display_name: "Chain start", is_index_only: true }),
+        makeSession({
+          id: "next",
+          display_name: "Chain end",
+          parent_session_id: "first",
+          relationship_type: "continuation",
+          is_index_only: true,
+        }),
+      ];
+      liveSessions.sessions = [
+        { id: "next", terminal: iterm } as LiveSession,
+        { id: "first", terminal: builtin } as LiveSession,
+      ];
+      liveSessions.scannedAt = "2024-01-01T00:00:00Z";
+      liveFilters.sidebarTerminals = new Set(["builtin"]);
+      vi.spyOn(sessions, "hydrateVisibleSessions").mockResolvedValue(undefined);
+      vi.spyOn(sessions, "keepRunning").mockReturnValue(undefined);
+      component = mount(SessionList, { target: document.body });
+      await tick();
+      expect(document.body.textContent).toContain("Chain");
     });
 
     it("keeps a starred chain whose running session is not starred", async () => {
