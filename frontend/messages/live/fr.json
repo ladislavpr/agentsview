@@ -473,5 +473,18 @@
   "settings_live_import_reason_default": "valeur par défaut de l'ancienne app ; cette app garde la sienne",
   "settings_live_import_reason_not_carried_over": "cette app n'a pas ce réglage",
   "settings_live_import_reason_unreadable": "le fichier est illisible",
-  "settings_live_import_reason_full": "plus de place pour d'autres titres personnalisés"
+  "settings_live_import_reason_full": "plus de place pour d'autres titres personnalisés",
+  "live_summarize": "Résumer",
+  "live_summarize_busy": "Résumé en cours…",
+  "live_summarize_title": "Résume maintenant les sessions affichées. Chaque résumé lance claude -p sur un petit modèle et consomme des tokens.",
+  "live_summarize_failed": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} résumé n'a pas pu être fait",
+        "countPlural=other": "{countLabel} résumés n'ont pas pu être faits"
+      }
+    }
+  ]
 }

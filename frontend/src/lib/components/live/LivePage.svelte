@@ -17,6 +17,7 @@
     LayoutGridIcon,
     LayoutListIcon,
     PlusIcon,
+    SparklesIcon,
   } from "../../icons.js";
   import { liveSessions } from "../../stores/live.svelte.js";
   import { liveControl } from "../../stores/liveControl.svelte.js";
@@ -39,6 +40,7 @@
   import {
     countByStatus,
     groupLiveSessions,
+    hasTranscript,
     LIVE_STATUSES,
     liveStatusCountLabel,
     loadHideStale,
@@ -138,6 +140,17 @@
   const selected = $derived(order.find((s) => s.id === liveControl.selectedId) ?? null);
   const showHints = $derived(livePrefs.current.showHints);
   const summariesOn = $derived(liveServerSettings.current?.summaries === true);
+  // Summaries show on the cards, so the button shows with them.
+  const canSummarize = $derived(viewMode === "grid" && shown.some(hasTranscript));
+
+  async function summarizeShown() {
+    const failed = await liveSummaries.summarizeNow(shown);
+    if (failed > 0) {
+      showFlash(m.live_summarize_failed({ count: failed, countLabel: formatCount(failed) }), {
+        tone: "danger",
+      });
+    }
+  }
 
   // A session started in a built-in terminal opens on its page once the
   // snapshot shows it.
@@ -260,6 +273,18 @@
             <ChevronDownIcon size="14" strokeWidth="2" aria-hidden="true" />
           </IconButton>
         </span>
+        {#if canSummarize}
+          <Button
+            size="sm"
+            busy={liveSummaries.summarizing > 0}
+            busyLabel={m.live_summarize_busy()}
+            title={m.live_summarize_title()}
+            onclick={() => void summarizeShown()}
+          >
+            <SparklesIcon size="14" strokeWidth="2" aria-hidden="true" />
+            {m.live_summarize()}
+          </Button>
+        {/if}
         {#if staleCount > 0}
           <Toggle
             checked={hideStale}

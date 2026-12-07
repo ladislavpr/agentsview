@@ -15,6 +15,7 @@ const lifecycleApi = vi.hoisted(() => ({
   settings: vi.fn(),
   folders: vi.fn(),
   create: vi.fn(),
+  summaries: vi.fn(),
 }));
 
 const flash = vi.hoisted(() => vi.fn());
@@ -31,6 +32,7 @@ vi.mock("../../api/generated/index", () => ({
     getApiV1LiveSettings: lifecycleApi.settings,
     getApiV1LiveFolders: lifecycleApi.folders,
     postApiV1LiveSessions: lifecycleApi.create,
+    postApiV1LiveSummaries: lifecycleApi.summaries,
   },
 }));
 
@@ -214,6 +216,44 @@ describe("LivePage", () => {
     flushSync();
     expect(document.querySelector(".live-row")).not.toBeNull();
     expect(document.querySelector(".live-card")).toBeNull();
+  });
+
+  it("summarizes the shown sessions on Summarize, with automatic summaries off, and says what failed", async () => {
+    const id = "0b6c3a52-1111-4222-8333-944455556601";
+    const other = "0b6c3a52-1111-4222-8333-944455556602";
+    getSessions.mockResolvedValue({
+      scanned_at: "2026-12-03T10:00:00Z",
+      sessions: [session(id, "/w/api"), session(other, "/w/api"), session("pid-7", "/w/web")],
+    });
+    lifecycleApi.summaries.mockImplementation(async ({ ids }: { ids: string[] }) =>
+      ids[0] === id
+        ? {
+            summaries: {
+              [id]: {
+                summary: {
+                  text: "Cart page done",
+                  phase: "done",
+                  based_on: "2026-12-03T10:00:00Z",
+                  generated_at: "2026-12-03T10:00:00Z",
+                },
+              },
+            },
+          }
+        : { summaries: { [other]: { error: "model timed out" } } },
+    );
+    await renderPage();
+    const button = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent?.trim() === "Summarize",
+    )!;
+    button.click();
+    await vi.advanceTimersByTimeAsync(0);
+    flushSync();
+    expect(lifecycleApi.summaries.mock.calls).toEqual([
+      [{ ids: [id], on_demand: true }],
+      [{ ids: [other], on_demand: true }],
+    ]);
+    expect(text()).toContain("Cart page done");
+    expect(flash).toHaveBeenCalledWith("1 summary could not be made", { tone: "danger" });
   });
 
   describe("New session", () => {

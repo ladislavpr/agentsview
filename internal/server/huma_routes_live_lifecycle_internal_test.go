@@ -578,6 +578,22 @@ func TestLiveSummaries(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), `"code":"summaries_off"`)
 		assert.Zero(t, print.calls)
 	})
+	t.Run("off, asked for by the user", func(t *testing.T) {
+		src := &liveTestSource{}
+		src.set(session)
+		f := newLiveFixture(t, src)
+		print := &fakePrint{}
+		useLifecycle(t, f.srv, newLifecycleWorld(), livecfg.Defaults(), print)
+		onDemand := map[string]any{"ids": []string{session.ID}, "on_demand": true}
+		rec := serveJSON(t, f.handler, http.MethodPost, "/api/v1/live/summaries", onDemand)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+		got := decodeBody[liveSummariesResponse](t, rec.Body.Bytes())
+		result := got.Summaries[session.ID]
+		require.NotNil(t, result.Summary, result.Error)
+		assert.Equal(t, "Adding the dark mode toggle.", result.Summary.Text)
+		assert.Equal(t, 1, print.calls)
+	})
 	t.Run("on", func(t *testing.T) {
 		src := &liveTestSource{}
 		src.set(session)

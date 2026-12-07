@@ -473,5 +473,18 @@
   "settings_live_import_reason_default": "əvvəlki tətbiqin standart dəyəri; bu tətbiq öz dəyərini saxlayır",
   "settings_live_import_reason_not_carried_over": "bu tətbiqdə belə ayar yoxdur",
   "settings_live_import_reason_unreadable": "fayl oxuna bilmir",
-  "settings_live_import_reason_full": "daha çox başlıq dəyişikliyi üçün yer yoxdur"
+  "settings_live_import_reason_full": "daha çox başlıq dəyişikliyi üçün yer yoxdur",
+  "live_summarize": "Xülasə et",
+  "live_summarize_busy": "Xülasə edilir…",
+  "live_summarize_title": "Göstərilən sessiyaları indi xülasə et. Hər xülasə kiçik modeldə claude -p işlədir və token xərcləyir.",
+  "live_summarize_failed": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} xülasə hazırlana bilmədi",
+        "countPlural=other": "{countLabel} xülasə hazırlana bilmədi"
+      }
+    }
+  ]
 }

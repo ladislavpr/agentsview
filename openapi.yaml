@@ -6313,6 +6313,9 @@ components:
           maxItems: 200
           minItems: 1
           type: array
+        on_demand:
+          description: The user asked for these summaries; they are made even while the Live settings leave automatic summaries off
+          type: boolean
       required:
         - ids
       type: object

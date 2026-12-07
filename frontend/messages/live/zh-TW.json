@@ -473,5 +473,18 @@
   "settings_live_import_reason_default": "早期應用程式的預設值；本應用程式保留自己的值",
   "settings_live_import_reason_not_carried_over": "本應用程式沒有此設定",
   "settings_live_import_reason_unreadable": "無法讀取該檔案",
-  "settings_live_import_reason_full": "沒有空間容納更多標題覆寫"
+  "settings_live_import_reason_full": "沒有空間容納更多標題覆寫",
+  "live_summarize": "摘要",
+  "live_summarize_busy": "正在摘要…",
+  "live_summarize_title": "立即為顯示的工作階段產生摘要。每次摘要都會以小型模型執行 claude -p 並消耗 token。",
+  "live_summarize_failed": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 個摘要無法產生",
+        "countPlural=other": "{countLabel} 個摘要無法產生"
+      }
+    }
+  ]
 }

@@ -473,5 +473,18 @@
   "settings_live_import_reason_default": "以前のアプリの既定値のため、このアプリの値を保持します",
   "settings_live_import_reason_not_carried_over": "このアプリにはこの設定がありません",
   "settings_live_import_reason_unreadable": "ファイルを読み取れません",
-  "settings_live_import_reason_full": "タイトルの上書きをこれ以上保存できません"
+  "settings_live_import_reason_full": "タイトルの上書きをこれ以上保存できません",
+  "live_summarize": "要約",
+  "live_summarize_busy": "要約しています…",
+  "live_summarize_title": "表示中のセッションを今すぐ要約します。要約ごとに小さなモデルで claude -p を実行し、トークンを消費します。",
+  "live_summarize_failed": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 件の要約を作成できませんでした",
+        "countPlural=other": "{countLabel} 件の要約を作成できませんでした"
+      }
+    }
+  ]
 }

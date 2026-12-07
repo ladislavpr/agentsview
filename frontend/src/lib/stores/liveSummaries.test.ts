@@ -186,6 +186,54 @@ describe("liveSummaries", () => {
     expect(summarize).toHaveBeenCalledTimes(2);
   });
 
+  it("summarizes the sessions the user asked for at once, and counts the failures", async () => {
+    summarize.mockResolvedValueOnce({ summaries: { [A]: { error: "model timed out" } } });
+    const done = store.summarizeNow([
+      { id: A, last_activity: "t1" },
+      { id: B, last_activity: "t1" },
+      // Nothing to summarize without a transcript.
+      { id: "pid-77", last_activity: "t1" },
+    ]);
+    expect(store.summarizing).toBe(2);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(summarize.mock.calls).toEqual([
+      [{ ids: [A], on_demand: true }],
+      [{ ids: [B], on_demand: true }],
+    ]);
+    await expect(done).resolves.toBe(1);
+    expect(store.summarizing).toBe(0);
+    expect(Object.keys(store.summaries)).toEqual([B]);
+  });
+
+  it("keeps the summaries the user asked for when the timer's queue is dropped", async () => {
+    const C = "0b6c3a52-1111-4222-8333-944455556603";
+    const D = "0b6c3a52-1111-4222-8333-944455556604";
+    const answers = new Map<string, (value: unknown) => void>();
+    summarize.mockImplementation(
+      ({ ids }: { ids: string[] }) => new Promise((resolve) => answers.set(ids[0]!, resolve)),
+    );
+    const done = store.summarizeNow([A, B, C, D].map((id) => ({ id, last_activity: "t1" })));
+    // Three run at once; D waits. With summaries off, the page drops the
+    // timer's queue on every snapshot.
+    store.stop();
+    for (const id of [A, B, C]) {
+      answers.get(id)!({ summaries: { [id]: { summary: summary("2026-05-01T10:00:00Z") } } });
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    expect(summarize).toHaveBeenLastCalledWith({ ids: [D], on_demand: true });
+    expect(store.summarizing).toBe(1);
+    answers.get(D)!({ summaries: { [D]: { summary: summary("2026-05-01T10:00:00Z") } } });
+    await expect(done).resolves.toBe(0);
+  });
+
+  it("does not ask twice for a summary already on its way", async () => {
+    summarize.mockImplementation(() => new Promise(() => {}));
+    store.watch([{ id: A, last_activity: "t1" }]);
+    await flushBatch();
+    await expect(store.summarizeNow([{ id: A, last_activity: "t1" }])).resolves.toBe(0);
+    expect(summarize).toHaveBeenCalledTimes(1);
+  });
+
   it("marks a summary older than the transcript's last change", () => {
     const s = summary("2026-05-01T10:00:00Z");
     expect(mod.summaryOutdated(s, "2026-05-01T10:05:00Z")).toBe(true);

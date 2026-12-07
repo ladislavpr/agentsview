@@ -473,5 +473,18 @@
   "settings_live_import_reason_default": "早期应用的默认值；本应用保留自己的值",
   "settings_live_import_reason_not_carried_over": "本应用没有此设置",
   "settings_live_import_reason_unreadable": "无法读取该文件",
-  "settings_live_import_reason_full": "没有空间容纳更多标题覆盖"
+  "settings_live_import_reason_full": "没有空间容纳更多标题覆盖",
+  "live_summarize": "总结",
+  "live_summarize_busy": "正在总结…",
+  "live_summarize_title": "立即总结显示的会话。每次总结都会用小模型运行 claude -p 并消耗 token。",
+  "live_summarize_failed": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} 个总结未能生成",
+        "countPlural=other": "{countLabel} 个总结未能生成"
+      }
+    }
+  ]
 }

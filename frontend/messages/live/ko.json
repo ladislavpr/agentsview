@@ -473,5 +473,18 @@
   "settings_live_import_reason_default": "이전 앱의 기본값이므로 이 앱의 값을 유지합니다",
   "settings_live_import_reason_not_carried_over": "이 앱에는 해당 설정이 없습니다",
   "settings_live_import_reason_unreadable": "파일을 읽을 수 없습니다",
-  "settings_live_import_reason_full": "제목 재정의를 더 저장할 공간이 없습니다"
+  "settings_live_import_reason_full": "제목 재정의를 더 저장할 공간이 없습니다",
+  "live_summarize": "요약",
+  "live_summarize_busy": "요약하는 중…",
+  "live_summarize_title": "표시된 세션을 지금 요약합니다. 요약마다 작은 모델로 claude -p를 실행하며 토큰을 사용합니다.",
+  "live_summarize_failed": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "요약 {countLabel}개를 만들 수 없습니다",
+        "countPlural=other": "요약 {countLabel}개를 만들 수 없습니다"
+      }
+    }
+  ]
 }

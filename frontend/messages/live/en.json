@@ -473,5 +473,18 @@
   "settings_live_import_reason_default": "the earlier app's default; this app keeps its own",
   "settings_live_import_reason_not_carried_over": "this app has no such setting",
   "settings_live_import_reason_unreadable": "the file can't be read",
-  "settings_live_import_reason_full": "no room for more title overrides"
+  "settings_live_import_reason_full": "no room for more title overrides",
+  "live_summarize": "Summarize",
+  "live_summarize_busy": "Summarizing…",
+  "live_summarize_title": "Summarize the shown sessions now. Each summary runs claude -p on a small model and spends tokens.",
+  "live_summarize_failed": [
+    {
+      "declarations": ["input count", "input countLabel", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{countLabel} summary could not be made",
+        "countPlural=other": "{countLabel} summaries could not be made"
+      }
+    }
+  ]
 }

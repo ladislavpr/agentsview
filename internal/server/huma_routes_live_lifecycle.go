@@ -537,6 +537,8 @@ func (s *Server) humaLiveReattachSession(
 
 type liveSummariesRequest struct {
 	IDs []string `json:"ids" minItems:"1" maxItems:"200" doc:"Live session IDs to summarize; IDs no running session has are left out"`
+	// OnDemand marks a request the user asked for: the Summarize button.
+	OnDemand bool `json:"on_demand,omitempty" doc:"The user asked for these summaries; they are made even while the Live settings leave automatic summaries off"`
 }
 
 type liveSummariesInput struct {
@@ -548,7 +550,7 @@ type liveSummariesResponse struct {
 }
 
 // humaLiveSummaries summarizes sessions with claude -p, which spends
-// tokens: only when the settings allow it.
+// tokens: only when the settings allow it or the user asked for them.
 func (s *Server) humaLiveSummaries(
 	ctx context.Context, in *liveSummariesInput,
 ) (*jsonOutput[liveSummariesResponse], error) {
@@ -556,7 +558,7 @@ func (s *Server) humaLiveSummaries(
 	if err != nil {
 		return nil, err
 	}
-	if !settings.Summaries {
+	if !settings.Summaries && !in.Body.OnDemand {
 		return nil, apiErrorWithCode(http.StatusConflict, "summaries_off", "summaries are off in the Live settings")
 	}
 	results, err := svc.Summaries(ctx, in.Body.IDs)

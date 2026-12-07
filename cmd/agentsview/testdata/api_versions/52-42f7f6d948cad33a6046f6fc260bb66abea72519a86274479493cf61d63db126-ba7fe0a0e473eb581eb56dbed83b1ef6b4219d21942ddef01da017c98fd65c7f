@@ -1,0 +1,1 @@
+New sessions start in any folder, with recent session folders listed, the Live settings hold a default folder instead of repository folders, an ended session's worktree can be cleaned up, commit-all takes the files the user confirmed, and fix_pr takes the fixes the user chose, and a summary the user asks for is made even while automatic summaries are off

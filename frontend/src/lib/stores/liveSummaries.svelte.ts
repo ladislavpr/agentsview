@@ -17,6 +17,12 @@ export const SUMMARY_CONCURRENCY = 3;
 
 type Summarizable = Pick<LiveSession, "id" | "last_activity">;
 
+interface Queued {
+  lastActivity: string | undefined;
+  /** Asked for by the user (the Summarize button), not by the timer. */
+  onDemand: boolean;
+}
+
 interface Requested {
   at: number;
   lastActivity: string | undefined;
@@ -50,14 +56,21 @@ function waitFor(session: Summarizable, last: Requested | undefined, now: number
  * when its minute is up. A failed summary is asked for again after
  * SUMMARY_RETRY_MS. Failures stay quiet: a card without a summary shows
  * its preview as before.
+ *
+ * The Summarize button asks for the shown sessions at once, whether or not
+ * the settings summarize them on their own.
  */
 class LiveSummaries {
   summaries: Record<string, LivelifecycleSummary> = $state({});
   /** Sessions whose summary is on its way. */
   pending: Record<string, true> = $state({});
+  /** How many summaries the user asked for are queued or on their way. */
+  summarizing = $state(0);
 
   #requested = new Map<string, Requested>();
-  #queue = new Map<string, string | undefined>();
+  #queue = new Map<string, Queued>();
+  #askedFailed = 0;
+  #askedDone: ((failed: number) => void)[] = [];
   #running = 0;
   #timer: ReturnType<typeof setTimeout> | null = null;
   /** Wakes the store when the next waiting session becomes due. */
@@ -72,7 +85,8 @@ class LiveSummaries {
       if (!hasTranscript(session)) continue;
       if (this.pending[session.id] || this.#queue.has(session.id)) continue;
       const wait = waitFor(session, this.#requested.get(session.id), now);
-      if (wait === 0) this.#queue.set(session.id, session.last_activity);
+      if (wait === 0)
+        this.#queue.set(session.id, { lastActivity: session.last_activity, onDemand: false });
       else next = Math.min(next, wait);
     }
     this.#scheduleRecheck(next);
@@ -84,13 +98,38 @@ class LiveSummaries {
     }
   }
 
-  /** Drops what is queued and waiting, as when summaries are turned off or
-   * the page closes. Requests in flight still land. */
+  /** Summarizes the given sessions now, whatever the settings say, and
+   * resolves with how many of them failed once all landed. Sessions whose
+   * summary is already on its way are not asked for twice. */
+  summarizeNow(sessions: readonly Summarizable[]): Promise<number> {
+    const done = new Promise<number>((resolve) => this.#askedDone.push(resolve));
+    for (const session of sessions) {
+      if (!hasTranscript(session) || this.pending[session.id]) continue;
+      if (this.#queue.get(session.id)?.onDemand) continue;
+      this.#queue.set(session.id, { lastActivity: session.last_activity, onDemand: true });
+      this.summarizing++;
+    }
+    if (this.summarizing === 0) this.#settleAsked();
+    else this.#pump();
+    return done;
+  }
+
+  #settleAsked() {
+    const failed = this.#askedFailed;
+    this.#askedFailed = 0;
+    for (const resolve of this.#askedDone.splice(0)) resolve(failed);
+  }
+
+  /** Drops what is queued and waiting for the timer, as when summaries are
+   * turned off or the page closes. Requests in flight still land, and so
+   * do the ones the user asked for. */
   stop() {
     if (this.#timer !== null) clearTimeout(this.#timer);
     this.#timer = null;
     this.#scheduleRecheck(Infinity);
-    this.#queue.clear();
+    for (const [id, queued] of this.#queue) {
+      if (!queued.onDemand) this.#queue.delete(id);
+    }
     this.#shown = [];
   }
 
@@ -109,23 +148,25 @@ class LiveSummaries {
     while (this.#running < SUMMARY_CONCURRENCY) {
       const first = this.#queue.entries().next();
       if (first.done) return;
-      const [id, lastActivity] = first.value;
+      const [id, queued] = first.value;
       this.#queue.delete(id);
       this.#running++;
-      void this.#fetch(id, lastActivity).finally(() => {
+      void this.#fetch(id, queued).finally(() => {
         this.#running--;
         this.#pump();
       });
     }
   }
 
-  async #fetch(id: string, lastActivity: string | undefined) {
+  async #fetch(id: string, { lastActivity, onDemand }: Queued) {
     const at = Date.now();
     this.#requested.set(id, { at, lastActivity, failed: false });
     this.pending = { ...this.pending, [id]: true };
     let failed = true;
     try {
-      const response = await LiveService.postApiV1LiveSummaries({ ids: [id] });
+      const response = await LiveService.postApiV1LiveSummaries(
+        onDemand ? { ids: [id], on_demand: true } : { ids: [id] },
+      );
       const summary = response.summaries?.[id]?.summary;
       if (summary) {
         this.summaries = { ...this.summaries, [id]: summary };
@@ -140,6 +181,11 @@ class LiveSummaries {
       const rest = { ...this.pending };
       delete rest[id];
       this.pending = rest;
+      if (onDemand) {
+        if (failed) this.#askedFailed++;
+        this.summarizing--;
+        if (this.summarizing === 0) this.#settleAsked();
+      }
     }
     // A failed session waits for its retry, and one that changed while it
     // was asked for waits for its minute: wake the store for them.

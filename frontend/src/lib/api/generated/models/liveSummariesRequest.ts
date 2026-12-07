@@ -9,4 +9,6 @@ export interface LiveSummariesRequest {
    * @maxItems 200
    */
   ids: string[];
+  /** The user asked for these summaries; they are made even while the Live settings leave automatic summaries off */
+  on_demand?: boolean;
 }
