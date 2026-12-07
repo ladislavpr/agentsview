@@ -226,11 +226,16 @@ describe("liveSummaries", () => {
     await expect(done).resolves.toBe(0);
   });
 
-  it("does not ask twice for a summary already on its way", async () => {
-    summarize.mockImplementation(() => new Promise(() => {}));
+  it("waits for a summary already on its way instead of asking twice, and counts its failure", async () => {
+    let fail!: (error: Error) => void;
+    summarize.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
     store.watch([{ id: A, last_activity: "t1" }]);
     await flushBatch();
-    await expect(store.summarizeNow([{ id: A, last_activity: "t1" }])).resolves.toBe(0);
+    const done = store.summarizeNow([{ id: A, last_activity: "t1" }]);
+    expect(store.summarizing).toBe(1);
+    fail(new Error("network down"));
+    await expect(done).resolves.toBe(1);
+    expect(store.summarizing).toBe(0);
     expect(summarize).toHaveBeenCalledTimes(1);
   });
 

@@ -17,12 +17,6 @@ export const SUMMARY_CONCURRENCY = 3;
 
 type Summarizable = Pick<LiveSession, "id" | "last_activity">;
 
-interface Queued {
-  lastActivity: string | undefined;
-  /** Asked for by the user (the Summarize button), not by the timer. */
-  onDemand: boolean;
-}
-
 interface Requested {
   at: number;
   lastActivity: string | undefined;
@@ -68,7 +62,10 @@ class LiveSummaries {
   summarizing = $state(0);
 
   #requested = new Map<string, Requested>();
-  #queue = new Map<string, Queued>();
+  #queue = new Map<string, string | undefined>();
+  /** Sessions the user asked for (the Summarize button) whose summary has
+   * not landed yet, whether queued, on its way, or asked for before. */
+  #asked = new Set<string>();
   #askedFailed = 0;
   #askedDone: ((failed: number) => void)[] = [];
   #running = 0;
@@ -85,8 +82,7 @@ class LiveSummaries {
       if (!hasTranscript(session)) continue;
       if (this.pending[session.id] || this.#queue.has(session.id)) continue;
       const wait = waitFor(session, this.#requested.get(session.id), now);
-      if (wait === 0)
-        this.#queue.set(session.id, { lastActivity: session.last_activity, onDemand: false });
+      if (wait === 0) this.#queue.set(session.id, session.last_activity);
       else next = Math.min(next, wait);
     }
     this.#scheduleRecheck(next);
@@ -99,15 +95,15 @@ class LiveSummaries {
   }
 
   /** Summarizes the given sessions now, whatever the settings say, and
-   * resolves with how many of them failed once all landed. Sessions whose
-   * summary is already on its way are not asked for twice. */
+   * resolves with how many of them failed once all landed. A summary
+   * already on its way is waited for, not asked for twice. */
   summarizeNow(sessions: readonly Summarizable[]): Promise<number> {
     const done = new Promise<number>((resolve) => this.#askedDone.push(resolve));
     for (const session of sessions) {
-      if (!hasTranscript(session) || this.pending[session.id]) continue;
-      if (this.#queue.get(session.id)?.onDemand) continue;
-      this.#queue.set(session.id, { lastActivity: session.last_activity, onDemand: true });
+      if (!hasTranscript(session) || this.#asked.has(session.id)) continue;
+      this.#asked.add(session.id);
       this.summarizing++;
+      if (!this.pending[session.id]) this.#queue.set(session.id, session.last_activity);
     }
     if (this.summarizing === 0) this.#settleAsked();
     else this.#pump();
@@ -127,8 +123,8 @@ class LiveSummaries {
     if (this.#timer !== null) clearTimeout(this.#timer);
     this.#timer = null;
     this.#scheduleRecheck(Infinity);
-    for (const [id, queued] of this.#queue) {
-      if (!queued.onDemand) this.#queue.delete(id);
+    for (const id of this.#queue.keys()) {
+      if (!this.#asked.has(id)) this.#queue.delete(id);
     }
     this.#shown = [];
   }
@@ -148,17 +144,18 @@ class LiveSummaries {
     while (this.#running < SUMMARY_CONCURRENCY) {
       const first = this.#queue.entries().next();
       if (first.done) return;
-      const [id, queued] = first.value;
+      const [id, lastActivity] = first.value;
       this.#queue.delete(id);
       this.#running++;
-      void this.#fetch(id, queued).finally(() => {
+      void this.#fetch(id, lastActivity).finally(() => {
         this.#running--;
         this.#pump();
       });
     }
   }
 
-  async #fetch(id: string, { lastActivity, onDemand }: Queued) {
+  async #fetch(id: string, lastActivity: string | undefined) {
+    const onDemand = this.#asked.has(id);
     const at = Date.now();
     this.#requested.set(id, { at, lastActivity, failed: false });
     this.pending = { ...this.pending, [id]: true };
@@ -181,7 +178,7 @@ class LiveSummaries {
       const rest = { ...this.pending };
       delete rest[id];
       this.pending = rest;
-      if (onDemand) {
+      if (this.#asked.delete(id)) {
         if (failed) this.#askedFailed++;
         this.summarizing--;
         if (this.summarizing === 0) this.#settleAsked();
