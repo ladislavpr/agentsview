@@ -6,7 +6,7 @@
   import { GitPullRequestCreateIcon } from "./liveIcons.js";
   import LiveFixButton from "./LiveFixButton.svelte";
   import LiveMergeButton from "./LiveMergeButton.svelte";
-  import { baseName, canTakePrompt, prsToFix, readyToMerge } from "./liveWork.js";
+  import { baseName, canTakePrompt, nextReasonId, prsToFix, readyToMerge } from "./liveWork.js";
 
   /**
    * The next steps a session's work offers: open a pull request for a
@@ -32,7 +32,7 @@
   const several = $derived(toFix.length + ready.length > 1);
   const any = $derived(unpushed.length + toFix.length + ready.length > 0);
   const shown = $derived(unpushed.length > 0 || (!prsInline && toFix.length + ready.length > 0));
-  const reasonId = $derived(`live-next-reason-${session.id}`);
+  const reasonId = $derived(nextReasonId(session.id));
   const errorId = $derived(`live-next-error-${session.id}`);
 
   function openPR(target: string) {
@@ -50,46 +50,46 @@
   <div class="live-next" onclick={(e) => e.stopPropagation()}>
     {#if any}
       {#if shown}
-      <div class="live-next__buttons">
-        {#each unpushed as ref (ref.path + ref.branch)}
-          <Button
-            size="sm"
-            tone="success"
-            disabled={!canSend || actionState.busy !== null}
-            busy={actionState.busy === actionKey("open_pr", ref.path)}
-            busyLabel={m.live_action_sending()}
-            ariaDescribedby={canSend ? undefined : reasonId}
-            title={m.live_next_open_pr_title({ branch: ref.branch ?? "", repo: ref.name })}
-            onclick={() => openPR(ref.path)}
-          >
-            <GitPullRequestCreateIcon size="14" strokeWidth="2" aria-hidden="true" />
-            {label(
-              ref.path,
-              unpushed.length > 1
-                ? m.live_next_open_pr_named({ repo: ref.name || baseName(ref.path) })
-                : m.live_next_open_pr(),
-            )}
-          </Button>
-        {/each}
-        {#if !prsInline}
-          {#each toFix as { pr } (pr.url)}
-            <LiveFixButton
-              {session}
-              {pr}
-              named={several}
-              describedBy={canSend ? undefined : reasonId}
-            />
+        <div class="live-next__buttons">
+          {#each unpushed as ref (ref.path + ref.branch)}
+            <Button
+              size="sm"
+              tone="success"
+              disabled={!canSend || actionState.busy !== null}
+              busy={actionState.busy === actionKey("open_pr", ref.path)}
+              busyLabel={m.live_action_sending()}
+              ariaDescribedby={canSend ? undefined : reasonId}
+              title={m.live_next_open_pr_title({ branch: ref.branch ?? "", repo: ref.name })}
+              onclick={() => openPR(ref.path)}
+            >
+              <GitPullRequestCreateIcon size="14" strokeWidth="2" aria-hidden="true" />
+              {label(
+                ref.path,
+                unpushed.length > 1
+                  ? m.live_next_open_pr_named({ repo: ref.name || baseName(ref.path) })
+                  : m.live_next_open_pr(),
+              )}
+            </Button>
           {/each}
-          {#each ready as pr (pr.url)}
-            <LiveMergeButton
-              {session}
-              {pr}
-              named={several}
-              describedBy={canSend ? undefined : reasonId}
-            />
-          {/each}
-        {/if}
-      </div>
+          {#if !prsInline}
+            {#each toFix as { pr } (pr.url)}
+              <LiveFixButton
+                {session}
+                {pr}
+                named={several}
+                describedBy={canSend ? undefined : reasonId}
+              />
+            {/each}
+            {#each ready as pr (pr.url)}
+              <LiveMergeButton
+                {session}
+                {pr}
+                named={several}
+                describedBy={canSend ? undefined : reasonId}
+              />
+            {/each}
+          {/if}
+        </div>
       {/if}
       {#if !canSend}
         <p id={reasonId} class="live-next__reason">{m.live_next_idle_only()}</p>

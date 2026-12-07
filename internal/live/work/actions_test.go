@@ -65,7 +65,7 @@ func TestCommitAllPromptCountsTheFilesWithoutNamingThem(t *testing.T) {
 
 func TestPromptCommitsAllOnlyTheFilesTheUserConfirmed(t *testing.T) {
 	w := sampleWork()
-	got, err := Prompt(w, ActionCommitAll, "/repos/others-only", []string{"c.ts", "a.ts", "b.ts"}, "")
+	got, err := Prompt(w, ActionCommitAll, "/repos/others-only", Choice{Paths: []string{"c.ts", "a.ts", "b.ts"}}, "")
 	require.NoError(t, err, "in any order")
 	assert.Contains(t, got, "the 3 entries")
 
@@ -77,7 +77,7 @@ func TestPromptCommitsAllOnlyTheFilesTheUserConfirmed(t *testing.T) {
 		"a duplicate":  {"a.ts", "b.ts", "b.ts"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := Prompt(w, ActionCommitAll, "/repos/others-only", confirmed, "")
+			_, err := Prompt(w, ActionCommitAll, "/repos/others-only", Choice{Paths: confirmed}, "")
 			assert.ErrorIs(t, err, ErrChangedFiles)
 		})
 	}
@@ -239,11 +239,7 @@ func TestPromptBuildsEachActionFromTheSessionsOwnWork(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(string(tt.kind)+" "+tt.target, func(t *testing.T) {
 			// The confirmed files for commit_all; every fix for fix_pr.
-			chosen := w.Changes[1].OtherPaths
-			if tt.kind == ActionFixPR {
-				chosen = nil
-			}
-			got, err := Prompt(w, tt.kind, tt.target, chosen, tt.custom)
+			got, err := Prompt(w, tt.kind, tt.target, Choice{Paths: w.Changes[1].OtherPaths}, tt.custom)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
@@ -258,18 +254,18 @@ func TestPromptAsksOnlyForTheChosenFixes(t *testing.T) {
 	w := SessionWork{PRs: []SessionPR{{URL: url, Status: &status, Fixes: prFixItems(status)}}}
 	require.Len(t, w.PRs[0].Fixes, 3)
 
-	got, err := Prompt(w, ActionFixPR, url, []string{"unresolved_threads", "conflicts"}, "")
+	got, err := Prompt(w, ActionFixPR, url, Choice{Fixes: []FixKind{"unresolved_threads", "conflicts"}}, "")
 	require.NoError(t, err)
 	// In the order to do them, not the order chosen.
 	assert.Equal(t, "Please work on this pull request. "+url+
 		": merge its base branch in and resolve the conflicts, then address the 2 unresolved review threads. Push when done.", got)
 
-	all, err := Prompt(w, ActionFixPR, url, nil, "")
+	all, err := Prompt(w, ActionFixPR, url, Choice{}, "")
 	require.NoError(t, err)
 	assert.Contains(t, all, "then fix the failing checks, then")
 
-	for _, chosen := range [][]string{{}, {"behind"}, {"changes_requested"}} {
-		_, err := Prompt(w, ActionFixPR, url, chosen, "")
+	for _, chosen := range [][]FixKind{{}, {"behind"}, {"changes_requested"}} {
+		_, err := Prompt(w, ActionFixPR, url, Choice{Fixes: chosen}, "")
 		assert.ErrorIs(t, err, ErrNoAction, "%v: nothing chosen that the pull request still needs", chosen)
 	}
 }
@@ -298,7 +294,7 @@ func TestPromptRefusesTargetsTheWorkDoesNotOffer(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := Prompt(w, tt.kind, tt.target, []string{"a.ts"}, "")
+			_, err := Prompt(w, tt.kind, tt.target, Choice{Paths: []string{"a.ts"}}, "")
 			assert.ErrorIs(t, err, ErrNoAction)
 		})
 	}
@@ -309,11 +305,11 @@ func TestPromptNeverCarriesAControlCharacter(t *testing.T) {
 	w.Changes[0].Branch = "feat\x1b[2J"
 	w.Unpushed[0].Branch = "feat\u009b2J"
 
-	_, err := Prompt(w, ActionCommit, "/repos/a", nil, "")
+	_, err := Prompt(w, ActionCommit, "/repos/a", Choice{}, "")
 	require.ErrorIs(t, err, ErrUnsafePrompt)
-	_, err = Prompt(w, ActionOpenPR, "/repos/a", nil, "")
+	_, err = Prompt(w, ActionOpenPR, "/repos/a", Choice{}, "")
 	require.ErrorIs(t, err, ErrUnsafePrompt)
-	_, err = Prompt(sampleWork(), ActionOpenPR, "/repos/a", nil, "/create-pr\x07")
+	_, err = Prompt(sampleWork(), ActionOpenPR, "/repos/a", Choice{}, "/create-pr\x07")
 	require.ErrorIs(t, err, ErrUnsafePrompt)
 }
 
@@ -328,7 +324,7 @@ func TestPromptNeverCarriesAFormatOrSeparatorCharacterOrInvalidUTF8(t *testing.T
 		t.Run(name, func(t *testing.T) {
 			w := sampleWork()
 			w.Changes[0].Branch = branch
-			_, err := Prompt(w, ActionCommit, "/repos/a", nil, "")
+			_, err := Prompt(w, ActionCommit, "/repos/a", Choice{}, "")
 			assert.ErrorIs(t, err, ErrUnsafePrompt)
 		})
 	}

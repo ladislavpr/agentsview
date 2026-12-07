@@ -252,15 +252,25 @@ type fixGroup struct {
 	items []FixItem
 }
 
+// Choice is what the user chose for a next action.
+type Choice struct {
+	// Paths is, for commit_all, the files the user confirmed, as the
+	// repo's OtherPaths listed them.
+	Paths []string
+	// Fixes is, for fix_pr, the fixes to ask for; nil asks for every fix
+	// the pull request needs.
+	Fixes []FixKind
+}
+
 // chosenFixes keeps the fixes whose kind is in chosen, in the order to do
 // them; nil chosen keeps them all.
-func chosenFixes(fixes []FixItem, chosen []string) []FixItem {
+func chosenFixes(fixes []FixItem, chosen []FixKind) []FixItem {
 	if chosen == nil {
 		return fixes
 	}
 	var kept []FixItem
 	for _, f := range fixes {
-		if slices.Contains(chosen, string(f.Kind)) {
+		if slices.Contains(chosen, f.Kind) {
 			kept = append(kept, f)
 		}
 	}
@@ -303,15 +313,13 @@ func mergePRPrompt(s PRStatus) string {
 // Prompt builds the one-line prompt of a next action from the session's
 // own work: target is a repo path from w.Changes (commit, commit_all) or w.Unpushed
 // (open_pr), or a pull request URL from w.PRs (fix_pr, merge_pr).
-// chosen is, for commit_all, the files the user confirmed, as the repo's
-// OtherPaths listed them; for fix_pr, the fix kinds to ask for (nil asks
-// for every fix the pull request needs; a chosen fix it no longer needs is
-// dropped). createPR, when set, replaces the built-in
+// choice holds what the user chose (see Choice); a chosen fix the pull
+// request no longer needs is dropped. createPR, when set, replaces the built-in
 // open_pr prompt (such as a slash command), collapsed to one line and
 // followed by the branch and repo it is for. ErrNoAction reports a target
 // the work does not offer the action for, ErrChangedFiles a commit_all
 // whose files changed since the user confirmed them.
-func Prompt(w SessionWork, kind ActionKind, target string, chosen []string, createPR string) (string, error) {
+func Prompt(w SessionWork, kind ActionKind, target string, choice Choice, createPR string) (string, error) {
 	prompt := ""
 	switch kind {
 	case ActionCommit:
@@ -329,7 +337,7 @@ func Prompt(w SessionWork, kind ActionKind, target string, chosen []string, crea
 			if c.Path != target || len(c.OwnFiles) > 0 || c.OtherFiles == 0 || len(c.OtherPaths) != c.OtherFiles {
 				continue
 			}
-			if !sameFiles(chosen, c.OtherPaths) {
+			if !sameFiles(choice.Paths, c.OtherPaths) {
 				return "", ErrChangedFiles
 			}
 			prompt = commitAllPrompt(c)
@@ -351,8 +359,10 @@ func Prompt(w SessionWork, kind ActionKind, target string, chosen []string, crea
 			if pr.URL != target || pr.Status == nil {
 				continue
 			}
-			if fixes := chosenFixes(pr.Fixes, chosen); kind == ActionFixPR && len(fixes) > 0 {
-				prompt = fixPRPrompt([]fixGroup{{url: pr.URL, items: fixes}})
+			if kind == ActionFixPR {
+				if fixes := chosenFixes(pr.Fixes, choice.Fixes); len(fixes) > 0 {
+					prompt = fixPRPrompt([]fixGroup{{url: pr.URL, items: fixes}})
+				}
 			}
 			if kind == ActionMergePR && pr.ReadyToMerge {
 				prompt = mergePRPrompt(*pr.Status)

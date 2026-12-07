@@ -40,9 +40,16 @@
     optionsOpen,
     ontoggleoptions,
   }: Props = $props();
+
+  let root: HTMLSpanElement;
+
+  /** Moves focus to the arrow, as when the options close under focus. */
+  export function focusOptions() {
+    root.querySelector<HTMLButtonElement>(".split-button__options")?.focus();
+  }
 </script>
 
-<span class="split-button">
+<span class="split-button" bind:this={root}>
   <Button
     class="split-button__action"
     {tone}

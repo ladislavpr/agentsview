@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Button, Checkbox } from "@kenn-io/kit-ui";
+  import { tick } from "svelte";
   import type { LiveSession, LiveworkSessionPR } from "../../api/generated/index";
   import { m } from "../../i18n/index.js";
   import { WrenchIcon } from "../../icons.js";
@@ -30,7 +31,10 @@
   // Unchecked fix kinds: a fix the pull request needs later starts checked.
   let skipped: string[] = $state([]);
   const chosen = $derived(pr.fixes.filter((fix) => !skipped.includes(fix.kind)));
-  const blocking = $derived(pr.fixes.some((fix) => fix.blocking));
+  // Red while a blocking fix is among the ones to ask for.
+  const blocking = $derived(chosen.some((fix) => fix.blocking));
+  let split: SplitButton;
+  let list: HTMLDivElement | undefined = $state();
 
   function toggle(kind: string) {
     skipped = skipped.includes(kind) ? skipped.filter((k) => k !== kind) : [...skipped, kind];
@@ -41,9 +45,15 @@
     // Every fix needed: no list, so a fix that turns up meanwhile is asked
     // for too.
     const kinds = chosen.length === pr.fixes.length ? undefined : chosen.map((fix) => fix.kind);
-    if (await liveNextActions.send(session.id, "fix_pr", pr.url, kinds)) {
+    if (await liveNextActions.send(session.id, "fix_pr", pr.url, { fixes: kinds })) {
+      // The list goes: focus in it moves to the arrow, not to the page.
+      const focusInList = list?.contains(document.activeElement) ?? false;
       open = false;
       skipped = [];
+      if (focusInList) {
+        await tick();
+        split.focusOptions();
+      }
     }
   }
 
@@ -71,6 +81,7 @@
 </script>
 
 <SplitButton
+  bind:this={split}
   tone={blocking ? "danger" : "neutral"}
   {disabled}
   busy={actionState.busy === key}
@@ -78,7 +89,7 @@
   ariaDescribedby={describedBy}
   {title}
   onclick={() => void send()}
-  optionsLabel={m.live_fix_choose()}
+  optionsLabel={m.live_fix_choose({ label: pr.label })}
   optionsOpen={open}
   ontoggleoptions={() => (open = !open)}
 >
@@ -86,7 +97,7 @@
   {text}
 </SplitButton>
 {#if open}
-  <div class="live-fix__list">
+  <div class="live-fix__list" bind:this={list}>
     {#each pr.fixes as fix (fix.kind)}
       <Checkbox
         checked={!skipped.includes(fix.kind)}
@@ -110,7 +121,6 @@
 {/if}
 
 <style>
-
   /* On its own line under the badges and buttons. */
   .live-fix__list {
     flex-basis: 100%;

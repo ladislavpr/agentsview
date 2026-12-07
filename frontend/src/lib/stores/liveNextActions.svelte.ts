@@ -1,7 +1,7 @@
 import { LiveService, type LiveNextActionRequest } from "../api/generated/index";
 import { ApiError } from "../api/runtime.js";
 import { m } from "../i18n/index.js";
-import { nextActionBody } from "../components/live/liveWork.js";
+import { nextActionBody, type NextActionChoice } from "../components/live/liveWork.js";
 import { failureMessage } from "../utils/failure.js";
 
 export type NextActionKind = LiveNextActionRequest["kind"];
@@ -52,14 +52,13 @@ class LiveNextActions {
     return this.#states[sessionId] ?? IDLE;
   }
 
-  /** Sends the action; resolves true when the server typed it. chosen is
-   * what the user chose: the files they confirmed for commit_all, the
-   * fixes they checked for fix_pr. */
+  /** Sends the action, with what the user chose for it; resolves true when
+   * the server typed it. */
   async send(
     sessionId: string,
     kind: NextActionKind,
     target: string,
-    chosen?: string[],
+    choice?: NextActionChoice,
   ): Promise<boolean> {
     if (this.state(sessionId).busy !== null) return false;
     const key = actionKey(kind, target);
@@ -70,7 +69,7 @@ class LiveNextActions {
     try {
       await LiveService.postApiV1LiveSessionsByIdNextAction(
         { id: sessionId },
-        nextActionBody(kind, target, chosen),
+        nextActionBody(kind, target, choice),
       );
     } catch (err) {
       this.#states[sessionId] = { busy: null, done: null, error: nextActionError(err) };

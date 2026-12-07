@@ -68,7 +68,7 @@
   function commitAll() {
     reviewing = false;
     // The server asks the session only while these are still the changes.
-    void liveNextActions.send(session.id, "commit_all", changes.path, reviewed.paths);
+    void liveNextActions.send(session.id, "commit_all", changes.path, { paths: reviewed.paths });
   }
 </script>
 

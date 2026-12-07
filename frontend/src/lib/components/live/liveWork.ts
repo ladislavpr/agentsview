@@ -1,6 +1,5 @@
 import type {
   LiveNextActionRequest,
-  LiveNextActionRequestFixesItem,
   LiveSession,
   LiveworkFixItem,
   LiveworkPRStatus,
@@ -31,6 +30,12 @@ export const TIP_FILES = 5;
  * the same before it types. */
 export function canTakePrompt(session: Pick<LiveSession, "pid" | "status">): boolean {
   return session.pid > 0 && session.status === "idle";
+}
+
+/** The id of the note LiveNextActions shows while the session cannot take
+ * a prompt; the next-action buttons, wherever they sit, point at it. */
+export function nextReasonId(sessionId: string): string {
+  return `live-next-reason-${sessionId}`;
 }
 
 /** The last segment of a path. */
@@ -343,18 +348,17 @@ export function readyToMerge(prs: readonly LiveworkSessionPR[]): LiveworkSession
   return prs.filter((pr) => pr.ready_to_merge);
 }
 
+/** What the user chose for a next action: for commit_all the files they
+ * confirmed, for fix_pr the fixes they checked. */
+export type NextActionChoice = Pick<LiveNextActionRequest, "paths" | "fixes">;
+
 /** The request body of a next action: the server builds the prompt from
  * the session's own work, so only the kind and its target travel, and what
- * the user chose: for commit_all the files they confirmed, for fix_pr the
- * fixes they checked. */
+ * the user chose. */
 export function nextActionBody(
   kind: LiveNextActionRequest["kind"],
   target: string,
-  chosen?: string[],
+  choice: NextActionChoice = {},
 ): LiveNextActionRequest {
-  if (!chosen) return { kind, target };
-  if (kind === "fix_pr") {
-    return { kind, target, fixes: chosen as LiveNextActionRequestFixesItem[] };
-  }
-  return { kind, target, paths: chosen };
+  return { kind, target, ...choice };
 }

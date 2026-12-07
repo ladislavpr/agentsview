@@ -313,12 +313,14 @@ describe("nextActionBody", () => {
   });
 
   it("sends the confirmed files of a commit-all and the checked fixes of a fix", () => {
-    expect(nextActionBody("commit_all", "/work/shop", ["a.ts"])).toEqual({
+    expect(nextActionBody("commit_all", "/work/shop", { paths: ["a.ts"] })).toEqual({
       kind: "commit_all",
       target: "/work/shop",
       paths: ["a.ts"],
     });
-    expect(nextActionBody("fix_pr", "https://github.com/acme/shop/pull/7", ["conflicts"])).toEqual({
+    expect(
+      nextActionBody("fix_pr", "https://github.com/acme/shop/pull/7", { fixes: ["conflicts"] }),
+    ).toEqual({
       kind: "fix_pr",
       target: "https://github.com/acme/shop/pull/7",
       fixes: ["conflicts"],

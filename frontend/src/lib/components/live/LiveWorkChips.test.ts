@@ -50,7 +50,7 @@ function renderActions(session: LiveSession) {
   flushSync();
 }
 
-const ARROW = '[aria-label="Choose what to fix"]';
+const ARROW = '[aria-label^="Choose what to fix"]';
 
 /** The steps' buttons, without the arrow that opens a fix's list. */
 function buttons(): HTMLButtonElement[] {
@@ -465,7 +465,9 @@ describe("pull request actions by their badges", () => {
     });
     const s = freshSession({ work: work({ prs: [pr] }) });
     renderCard(s);
-    const arrow = document.querySelector<HTMLButtonElement>('[aria-label="Choose what to fix"]')!;
+    const arrow = document.querySelector<HTMLButtonElement>(ARROW)!;
+    // Named after its pull request: a card may show several.
+    expect(arrow.getAttribute("aria-label")).toBe(`Choose what to fix in ${pr.label}`);
     expect(arrow.getAttribute("aria-expanded")).toBe("false");
     arrow.click();
     flushSync();
@@ -480,16 +482,19 @@ describe("pull request actions by their badges", () => {
       ...document.querySelectorAll<HTMLButtonElement>(".live-fix__list button"),
     ].at(-1)!;
     expect(sendChosen.textContent).toContain("Send 2 of 3");
+    sendChosen.focus();
     sendChosen.click();
     await settle();
     expect(nextAction).toHaveBeenCalledWith(
       { id: s.id },
       { kind: "fix_pr", target: pr.url, fixes: ["conflicts", "unresolved_threads"] },
     );
-    // Sent: the list closes, and the next fixes start checked again.
+    // Sent: the list closes, its focus moves to the arrow, and the next
+    // fixes start checked again.
     await settle();
     expect(document.querySelector(".live-fix__list")).toBeNull();
-    document.querySelector<HTMLButtonElement>('[aria-label="Choose what to fix"]')!.click();
+    expect(document.activeElement).toBe(document.querySelector(ARROW));
+    document.querySelector<HTMLButtonElement>(ARROW)!.click();
     flushSync();
     expect(
       [
@@ -520,7 +525,7 @@ describe("pull request actions by their badges", () => {
       ],
     });
     renderCard(freshSession({ work: work({ prs: [pr] }) }));
-    document.querySelector<HTMLButtonElement>('[aria-label="Choose what to fix"]')!.click();
+    document.querySelector<HTMLButtonElement>(ARROW)!.click();
     flushSync();
     for (const box of document.querySelectorAll<HTMLInputElement>(
       '.live-fix__list input[type="checkbox"]',
@@ -542,7 +547,7 @@ describe("pull request actions by their badges", () => {
         work: work({ prs: [sessionPr({ fixes: [{ kind: "conflicts", blocking: true }] })] }),
       }),
     );
-    document.querySelector<HTMLButtonElement>('[aria-label="Choose what to fix"]')!.click();
+    document.querySelector<HTMLButtonElement>(ARROW)!.click();
     flushSync();
     const boxes = document.querySelectorAll<HTMLInputElement>(
       '.live-fix__list input[type="checkbox"]',

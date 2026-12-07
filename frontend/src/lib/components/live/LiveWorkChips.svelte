@@ -8,6 +8,7 @@
   import LivePrBadge from "./LivePrBadge.svelte";
   import {
     canTakePrompt,
+    nextReasonId,
     changesAt,
     hiddenPrsLabel,
     hiddenPrsTip,
@@ -37,7 +38,7 @@
   let { session, compact = false, commitOnClick = true, prActions = false }: Props = $props();
   // The note LiveNextActions shows while the session cannot take a prompt.
   const reasonId = $derived(
-    canTakePrompt(session) ? undefined : `live-next-reason-${session.id}`,
+    canTakePrompt(session) ? undefined : nextReasonId(session.id),
   );
 
   const work = $derived(session.work);
